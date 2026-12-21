@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: node --check "mod/Dosimeter HUD/PrismaUI_F4/views/DosimeterHUD/hud.js"
+      - run: node --check "mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/hud.js"
       - run: pip install pytest playwright jsonschema
       - run: python -m playwright install --with-deps chromium
       - run: python tools/replay.py
@@ -69,16 +69,16 @@ jobs:
           $env:COMMONLIBF4_PATH = Join-Path $env:GITHUB_WORKSPACE 'commonlib/VR'
           xmake f -m release -y --vs=2022
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          xmake build DosimeterHUD
+          xmake build ScintillaUI
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          xmake build dosimeter-tests
+          xmake build scintilla-tests
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\build\tests\dosimeter-tests.exe
+          .\build\tests\scintilla-tests.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: og-dll
-          path: OG/build/release/DosimeterHUD.dll
+          path: OG/build/release/ScintillaUI.dll
           if-no-files-found: error
 
   ae-build:
@@ -107,7 +107,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ae-dll
-          path: AE/build/ae-experimental/DosimeterHUD.dll
+          path: AE/build/ae-experimental/ScintillaUI.dll
           if-no-files-found: error
 
   release:
@@ -131,14 +131,14 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          foreach ($v in @(@{Dir='OG'; Dll='dl/og/DosimeterHUD.dll'; Name="DosimeterHUD-$version-OG-1.10.163-NG-1.10.984.zip"}, @{Dir='AE'; Dll='dl/ae/DosimeterHUD.dll'; Name="DosimeterHUD-$version-AE-1.11.240-experimental.zip"})) {
-            $mod = Join-Path $v.Dir 'mod/Dosimeter HUD'
+          foreach ($v in @(@{Dir='OG'; Dll='dl/og/ScintillaUI.dll'; Name="ScintillaUI-$version-OG-1.10.163-NG-1.10.984.zip"}, @{Dir='AE'; Dll='dl/ae/ScintillaUI.dll'; Name="ScintillaUI-$version-AE-1.11.240-experimental.zip"})) {
+            $mod = Join-Path $v.Dir 'mod/ScintillaUI'
             $plugins = Join-Path $mod 'F4SE/Plugins'
-            New-Item -ItemType Directory -Force -Path (Join-Path $plugins 'DosimeterHUD') | Out-Null
+            New-Item -ItemType Directory -Force -Path (Join-Path $plugins 'ScintillaUI') | Out-Null
             Copy-Item -LiteralPath $v.Dll -Destination $plugins -Force
-            if ($v.Dir -eq 'AE') { Copy-Item -LiteralPath 'AE/ae/DosimeterHUD.ini' -Destination $plugins -Force }
-            Copy-Item -LiteralPath (Join-Path $v.Dir 'examples/messages.jsonl') -Destination (Join-Path $plugins 'DosimeterHUD/replay.jsonl') -Force
-            Copy-Item -LiteralPath (Join-Path $v.Dir 'schema/hud-messages.schema.json') -Destination (Join-Path $plugins 'DosimeterHUD') -Force
+            if ($v.Dir -eq 'AE') { Copy-Item -LiteralPath 'AE/ae/ScintillaUI.ini' -Destination $plugins -Force }
+            Copy-Item -LiteralPath (Join-Path $v.Dir 'examples/messages.jsonl') -Destination (Join-Path $plugins 'ScintillaUI/replay.jsonl') -Force
+            Copy-Item -LiteralPath (Join-Path $v.Dir 'schema/hud-messages.schema.json') -Destination (Join-Path $plugins 'ScintillaUI') -Force
             Copy-Item -LiteralPath (Join-Path $v.Dir 'third_party/licenses') -Destination $mod -Recurse -Force
             Compress-Archive -Path (Join-Path $mod '*') -DestinationPath (Join-Path 'dist' $v.Name) -Force
           }
@@ -148,5 +148,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME @((Get-ChildItem dist -Filter *.zip).FullName) --draft --title "Dosimeter HUD $env:GITHUB_REF_NAME" --generate-notes
+          gh release create $env:GITHUB_REF_NAME @((Get-ChildItem dist -Filter *.zip).FullName) --draft --title "ScintillaUI $env:GITHUB_REF_NAME" --generate-notes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
