@@ -1,0 +1,10 @@
+/.tools/
+/.xmake/
+/build/
+/dist/
+/test-output/
+__pycache__/
+*.pyc
+mod/Dosimeter HUD/F4SE/Plugins/*.dll
+mod/Dosimeter HUD/F4SE/Plugins/*.pdb
+/.build/

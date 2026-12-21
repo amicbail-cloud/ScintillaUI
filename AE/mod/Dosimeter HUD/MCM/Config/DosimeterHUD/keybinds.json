@@ -1,0 +1,15 @@
+{
+  "modName": "DosimeterHUD",
+  "keybinds": [
+    {
+      "id": "PerkChoicesKey",
+      "desc": "Dosimeter HUD: hold to show perk choices on containers and bodies",
+      "action": {
+        "type": "CallGlobalFunction",
+        "script": "DosimeterHUD",
+        "function": "PerkChoicesKey",
+        "params": []
+      }
+    }
+  ]
+}
