@@ -12,6 +12,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HUD = pathlib.Path(os.environ.get("SCINTILLA_TEST_MOD", ROOT / "mod/ScintillaUI")) / "PrismaUI_F4/views/ScintillaUI/index.html"
 
 
+def png_pixels(data):
+    """The decoded picture only: two copies may carry different metadata chunks but must draw the same."""
+    pos, idat = 8, b""
+    while pos < len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind == b"IDAT":
+            idat += data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+    return zlib.decompress(idat)
+
+
 def png_alpha_rows(data):
     pos, idat = 8, b""
     while pos < len(data):
@@ -1134,7 +1145,7 @@ class HudTests(unittest.TestCase):
         if not other.is_dir():
             self.skipTest("sibling tree not present")
         for part in parts:
-            self.assertEqual((figures / (part + ".png")).read_bytes(), (other / (part + ".png")).read_bytes(), part)
+            self.assertEqual(png_pixels((figures / (part + ".png")).read_bytes()), png_pixels((other / (part + ".png")).read_bytes()), part)
 
     def test_vault_boy_and_figure_type_setting_stay_removed(self):
         """Catches the Vault Boy / Vault Girl canvas, its figure/gear data keys or its settings control coming back."""
