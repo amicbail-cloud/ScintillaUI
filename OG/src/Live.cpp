@@ -1574,6 +1574,17 @@ bool ClipFlag(const GValue& v, const char* name) {
     return v.IsObject() && v.GetMember(name, &m) && m.IsBoolean() && m.GetBoolean();
 }
 
+// One array element. Some CommonLib builds have no GetElement, and Scaleform also serves an array's items by index name.
+template <class V>
+bool ArrayItem(const V& array, std::uint32_t index, V* out) {
+    if constexpr (requires { array.GetElement(index, out); }) {
+        return array.GetElement(index, out);
+    } else {
+        const auto key = std::to_string(index);
+        return array.GetMember(key.c_str(), out);
+    }
+}
+
 Json ReadDialogue(bool replace) {
     static std::uintptr_t identity = 0;
     static std::map<std::string, double> hiddenFrom;  // each part's alpha before we touched it
@@ -1625,7 +1636,7 @@ Json ReadDialogue(bool replace) {
     const bool choosing = Shown(list) && entries.GetArraySize() > 0;
     for (std::uint32_t i = 0; choosing && i < entries.GetArraySize() && i < 40; ++i) {
         GValue entry;
-        if (!entries.GetElement(i, &entry)) continue;
+        if (!ArrayItem(entries, i, &entry)) continue;
         if (entry.IsString()) {
             options.push_back(Json{{"text", Scintilla::DialogueText(ToUtf8(entry.GetString()), 0, 0)}});
             continue;
