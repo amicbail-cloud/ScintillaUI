@@ -9,7 +9,7 @@ if (Test-Path -LiteralPath (Join-Path $projectRoot '.tools\browsers')) {
 }
 Push-Location $projectRoot
 try {
-    & .\build\tests\dosimeter-tests.exe
+    & .\build\tests\scintilla-tests.exe
     if ($LASTEXITCODE -ne 0) { throw 'Core tests failed' }
     & $Python -m unittest discover -s tests -v
     if ($LASTEXITCODE -ne 0) { throw 'Regression suite failed' }

@@ -3,7 +3,7 @@
 #include <functional>
 #include <string_view>
 
-namespace Dosimeter::ModData {
+namespace Scintilla::ModData {
 std::string Slug(std::string_view text);
 std::optional<std::string_view> KarmaTitle(int index);
 std::optional<std::string_view> ReputationTitle(int index);

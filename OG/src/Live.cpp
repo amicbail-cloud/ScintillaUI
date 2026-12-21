@@ -7,7 +7,7 @@
 #include <RE/Fallout.h>
 #include <Windows.h>
 #include <spdlog/spdlog.h>
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #endif
 #include <algorithm>
@@ -21,7 +21,7 @@
 #include <optional>
 #include <vector>
 
-namespace Dosimeter::Live {
+namespace Scintilla::Live {
 namespace {
 constexpr const char* kKnownMenus[] = {
     "PipboyMenu", "ContainerMenu", "BarterMenu", "ExamineMenu", "TerminalMenu", "LockpickingMenu",
@@ -65,11 +65,11 @@ Equipped ReadEquipped(RE::Actor& actor) {
     auto* process = actor.currentProcess;
     auto* middleHigh = process ? process->middleHigh : nullptr;
     if (!middleHigh) return out;
-#if !defined(DOSIMETER_AE)
-    if (!Dosimeter::EngineLayout::EquippedItemsPlausible(*middleHigh)) return out;
+#if !defined(SCINTILLA_AE)
+    if (!Scintilla::EngineLayout::EquippedItemsPlausible(*middleHigh)) return out;
 #endif
-    RE::BSAutoLock lock{Dosimeter::EngineLayout::EquippedItemsLock(*middleHigh)};
-    for (auto& equipped : Dosimeter::EngineLayout::EquippedItems(*middleHigh)) {
+    RE::BSAutoLock lock{Scintilla::EngineLayout::EquippedItemsLock(*middleHigh)};
+    for (auto& equipped : Scintilla::EngineLayout::EquippedItems(*middleHigh)) {
         auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
         if (!weapon) continue;
         if (IsThrown(*weapon)) {
@@ -80,10 +80,10 @@ Equipped ReadEquipped(RE::Actor& actor) {
         out.weapon = weapon;
         out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
         const RE::TESObjectWEAP::InstanceData& data = out.instance ? *out.instance : weapon->weaponData;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         auto* state = equipped.data ? RE::fallout_cast<RE::EquippedWeaponData*>(equipped.data.get()) : nullptr;
 #else
-        auto* state = equipped.data ? Dosimeter::EngineLayout::NgSafeCast<RE::EquippedWeaponData*>(equipped.data.get()) : nullptr;
+        auto* state = equipped.data ? Scintilla::EngineLayout::NgSafeCast<RE::EquippedWeaponData*>(equipped.data.get()) : nullptr;
 #endif
         out.ammo = state && state->ammo ? state->ammo : data.ammo;
         if (out.ammo && IsGun(*weapon)) {
@@ -171,7 +171,7 @@ std::string ToUtf8(std::string_view text) {
 }
 
 double Heading() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bCompass", 0.0);
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -257,7 +257,7 @@ Json ReadContext(Raw& raw) {
     const bool ads = IsAds();
     bool photo = false;
     for (const auto& m : menus) if (m == "PhotoMenu" || m == "ScreenArcherMenu") photo = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     const bool thirdPerson = AE::options.ReadIf("bCrosshair", [] {
         auto* camera = RE::PlayerCamera::GetSingleton();
         return camera && camera->currentState && camera->currentState->id.get() == RE::CameraStates::k3rdPerson;
@@ -291,9 +291,9 @@ Json ReadSlow(Raw& raw) {
 
     raw.level = player->GetLevel();
     raw.experience = Value(*player, av->experience);
-    raw.perks = std::max<int>(0, Dosimeter::EngineLayout::PerkCount(*player));
+    raw.perks = std::max<int>(0, Scintilla::EngineLayout::PerkCount(*player));
     out["level"] = raw.level;
-    out["xp"] = Round1(Dosimeter::XpFraction(raw.level, raw.experience), 0.001);
+    out["xp"] = Round1(Scintilla::XpFraction(raw.level, raw.experience), 0.001);
     out["perkPoints"] = raw.perks;
 
     std::string location, region;
@@ -376,7 +376,7 @@ std::pair<const char*, const char*> Classify(const RE::AlchemyItem& item, std::s
 }
 
 Json ReadEffects(std::string& key, float maxSeconds) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bEffects", Json::array());
 #endif
     Json out = Json::array();
@@ -436,7 +436,7 @@ const char* MarkerType(int type) {
 
 namespace {
 double HeightThreshold() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bMarkerHeights", 250.0);
 #endif
     if (auto* gmst = RE::GameSettingCollection::GetSingleton()) {
@@ -453,7 +453,7 @@ void AddHeight(Json& marker, double dzUnits, double threshold) {
 }
 std::map<std::uint32_t, std::optional<double>> mapMarkerZ;
 std::optional<double> MapMarkerZ(std::uint32_t formId) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bMarkerHeights", std::nullopt);
 #endif
     if (!formId) return std::nullopt;
@@ -473,7 +473,7 @@ std::chrono::steady_clock::time_point lastZScan{};
 std::uint32_t markerSpace = 0;
 
 void ResolveMarkerHeights(const std::vector<std::pair<std::uint32_t, std::pair<double, double>>>& want) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bMarkerHeights", );
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -484,7 +484,7 @@ void ResolveMarkerHeights(const std::vector<std::pair<std::uint32_t, std::pair<d
         if (auto* data = RE::TESDataHandler::GetSingleton()) {
             for (auto* other : data->GetFormArray<RE::TESObjectCELL>()) {
                 if (other && other != cell && other->IsExterior() && other->worldSpace == cell->worldSpace &&
-                    #if defined(DOSIMETER_AE)
+                    #if defined(SCINTILLA_AE)
                     other->cellState == RE::TESObjectCELL::CELL_STATE::kAttached
 #else
                     other->cellState.get() == RE::TESObjectCELL::CELL_STATE::kAttached
@@ -527,7 +527,7 @@ void ResetCompass() {
 }
 
 Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bCompass", (Json{{"markers", Json::array()}, {"tracker", nullptr}}));
 #endif
     Json out{{"markers", Json::array()}, {"tracker", nullptr}};
@@ -540,7 +540,7 @@ Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters) {
         ResetCompass();
         markerSpace = space;
     }
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     const double px = player->data.location.x, py = player->data.location.y;
     const double pz = AE::Enabled("bMarkerHeights") ? player->data.location.z : 0.0;
 #else
@@ -588,7 +588,7 @@ Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters) {
                     {"dist", std::lround(dist)}, {"label", DoorGroupLabel(m.name, groupSize[i])},
                     {"active", groupActive[i] != 0}};
         if ((m.pipId & 0x80000000u) && m.hasZ) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             if (AE::Enabled("bMarkerHeights"))
 #endif
             if (dist < 300) AddHeight(marker, m.z - pz, zThreshold);
@@ -655,17 +655,17 @@ Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters) {
 }
 
 Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string* log) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bQuickLoot", nullptr);
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     auto* favorites = RE::FavoritesManager::GetSingleton();
 #else
     static REL::Relocation<RE::FavoritesManager**> singleton{ REL::RelocationID(198281, 2694399) };
     auto* favorites = *singleton;
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!player || !favorites) aeReadScope.Fail();
 #endif
     if (!player || !favorites) return nullptr;
@@ -737,7 +737,7 @@ bool SettingWanted(std::string_view key) {
 }
 
 void LogCompassSettings() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bCompass", );
 #endif
     static bool done = false;
@@ -762,13 +762,13 @@ void LogCompassSettings() {
 }
 
 Json ReadEnemies() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bEnemies", Json::array());
 #endif
     Json out = Json::array();
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* lists = RE::ProcessLists::GetSingleton();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!player || !lists) aeReadScope.Fail();
 #endif
     if (!player || !lists) return out;
@@ -807,7 +807,7 @@ Json ReadEnemies() {
         char id[16];
         std::snprintf(id, sizeof(id), "e%08x", actor->GetFormID());
         Json marker{{"id", id}, {"t", "enemy"}, {"b", Round1(b, 1)}, {"dist", std::lround(dist)}};
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         if (AE::Enabled("bMarkerHeights"))
 #endif
         AddHeight(marker, actor->data.location.z - player->data.location.z, zThreshold);
@@ -836,7 +836,7 @@ void ForEachActiveEffect(Visit&& visit) {
 }
 
 std::map<std::string, float> ReadIllnesses(float timescale) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bSurvival", {});
 #endif
     std::map<std::string, float> out;
@@ -862,14 +862,14 @@ std::uint32_t ReadArmorSlots() {
     auto* process = player ? player->currentProcess : nullptr;
     auto* middleHigh = process ? process->middleHigh : nullptr;
     std::uint32_t slots = 0;
-#if !defined(DOSIMETER_AE)
-    if (middleHigh && !Dosimeter::EngineLayout::EquippedItemsPlausible(*middleHigh)) middleHigh = nullptr;
+#if !defined(SCINTILLA_AE)
+    if (middleHigh && !Scintilla::EngineLayout::EquippedItemsPlausible(*middleHigh)) middleHigh = nullptr;
 #endif
     if (!middleHigh) return slots;
-    RE::BSAutoLock lock{Dosimeter::EngineLayout::EquippedItemsLock(*middleHigh)};
-    for (auto& equipped : Dosimeter::EngineLayout::EquippedItems(*middleHigh)) {
+    RE::BSAutoLock lock{Scintilla::EngineLayout::EquippedItemsLock(*middleHigh)};
+    for (auto& equipped : Scintilla::EngineLayout::EquippedItems(*middleHigh)) {
         auto* armor = equipped.item.object ? equipped.item.object->As<RE::TESObjectARMO>() : nullptr;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         if (armor) slots |= armor->bipedModelData.bipedObjectSlots;
 #else
         if (armor) slots |= armor->RE::BGSBipedObjectForm::GetFilledSlots();
@@ -881,7 +881,7 @@ std::uint32_t ReadArmorSlots() {
 
 Json ReadLimbStatus(const LimbFractions& limbs) {
     bool infectionVisible = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     infectionVisible = AE::Enabled("bSurvival");
 #endif
     bool infected = false;
@@ -897,14 +897,14 @@ Json ReadLimbStatus(const LimbFractions& limbs) {
 }
 
 Json ReadParty(Json* allyMarkers) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bCompanions", Json::array());
 #endif
     Json out = Json::array();
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* lists = RE::ProcessLists::GetSingleton();
     auto* av = RE::ActorValue::GetSingleton();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!player || !lists || !av) aeReadScope.Fail();
 #endif
     if (!player || !lists || !av) return out;
@@ -929,7 +929,7 @@ Json ReadParty(Json* allyMarkers) {
             if (b < 0) b += 360;
             Json marker{{"id", "ally:" + name}, {"t", "ally"}, {"b", Round1(b, 1)},
                         {"dist", std::lround(std::sqrt(dx * dx + dy * dy) / 70.0)}, {"label", name}};
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             if (AE::Enabled("bMarkerHeights"))
 #endif
             AddHeight(marker, actor->data.location.z - player->data.location.z, HeightThreshold());
@@ -963,11 +963,11 @@ void SetSurvivalMessageStages(const std::array<int, 3>& stages) {
 }
 
 Json ReadSurvival() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bSurvival", (Json{{"survival", Json{{"on", false}}}}));
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!player) aeReadScope.Fail();
 #endif
     if (!player) return Json::object();
@@ -1050,7 +1050,7 @@ Json ReadWeight() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* av = RE::ActorValue::GetSingleton();
     if (!player || !av) return nullptr;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     return Json{{"cur", std::lround(player->GetWeightInContainer())}, {"max", std::lround(Value(*player, av->carryWeight))}};
 #else
     using func_t = float (*)(RE::TESObjectREFR*);
@@ -1073,18 +1073,18 @@ Json TargetJson(RE::Actor& actor, RE::ActorValue& av) {
 }
 
 Json ReadTarget(std::uint32_t lastHitId, bool recentHit) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bTarget", nullptr);
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!player) aeReadScope.Fail();
 #endif
     auto* av = RE::ActorValue::GetSingleton();
     if (!player || !av) return nullptr;
     RE::NiPointer<RE::Actor> aimed;
     {
-        auto& autoAim = Dosimeter::EngineLayout::AutoAimActor(*player);
+        auto& autoAim = Scintilla::EngineLayout::AutoAimActor(*player);
         RE::BSAutoLock lock{autoAim.dataLock};
         if (autoAim.optionalValue.has_value()) aimed = autoAim.optionalValue.value().get();
     }
@@ -1122,7 +1122,7 @@ RE::Scaleform::GFx::Movie* HudMovie() {
     return activeHudMovie;
 }
 bool Var(RE::Scaleform::GFx::Movie* movie, const char* path, GValue& out) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     const bool ok = movie && movie->GetVariable(&out, path) && out.IsObject();
     AE::Observe(path, ok);
     if (ok) AE::SelfCheckOnce(path);
@@ -1172,7 +1172,7 @@ constexpr const char* kRollover = "root.CenterGroup_mc.RolloverWidget_mc";
 
 namespace {
 bool HudHidden() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bNativeHudText", false);
 #endif
     auto* movie = HudMovie();
@@ -1187,12 +1187,12 @@ bool HudHidden() {
 
 namespace {
 HudText ReadHudText(bool gamepad) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bNativeHudText", {});
 #endif
     HudText out;
     auto* movie = HudMovie();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!movie) aeReadScope.Fail();
 #endif
     if (!movie) return out;
@@ -1275,7 +1275,7 @@ HudText ReadHudText(bool gamepad) {
 }
 
 void ShrinkVanillaText(bool hide, bool keepSubtitles) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bHideVanilla") || !AE::Enabled("bNativeHudText")) return;
 #endif
     auto* movie = HudMovie();
@@ -1299,7 +1299,7 @@ constexpr const char* kCrosshairClips = "root.CenterGroup_mc.HUDCrosshair_mc.Cro
 }
 
 Json ReadCrosshair() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bCrosshair", nullptr);
 #endif
     auto* movie = HudMovie();
@@ -1343,7 +1343,7 @@ constexpr const char* kFlashlight = "root.RightMeters_mc.FlashLightWidget_mc";
 }
 
 bool ReadFlashlight() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bFlashlight", false);
 #endif
     auto* movie = HudMovie();
@@ -1374,7 +1374,7 @@ void FadeCompassChildren(GValue& parent, bool hide, std::string& layout, int dep
     }
 }
 void ShrinkVanillaCompass(bool hide) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bHideVanilla") || !AE::Enabled("bCompass")) return;
 #endif
     static std::string lastLayout;
@@ -1397,7 +1397,7 @@ void ShrinkVanillaCompass(bool hide) {
 }
 
 void ShrinkVanillaFlashlight(bool hide) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bHideVanilla") || !AE::Enabled("bFlashlight")) return;
 #endif
     auto* movie = HudMovie();
@@ -1411,7 +1411,7 @@ void ShrinkVanillaFlashlight(bool hide) {
 }
 
 void HideVanillaCrosshair(bool hide) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bHideVanilla") || !AE::Enabled("bCrosshair")) return;
 #endif
     auto* movie = HudMovie();
@@ -1422,7 +1422,7 @@ void HideVanillaCrosshair(bool hide) {
 }
 
 namespace {
-// Parts of the original HUD that Dosimeter replaces. They are read where ours needs the game's own trigger,
+// Parts of the original HUD that Scintilla replaces. They are read where ours needs the game's own trigger,
 // then shrunk out of sight (not suppressed, so the game keeps updating them).
 constexpr const char* kCritMeter = "root.BottomCenterGroup_mc.CritMeter_mc";
 constexpr const char* kPerkBoy = "root.BottomCenterGroup_mc.PerkVaultBoy_mc";
@@ -1548,7 +1548,7 @@ Json ReadExtras() {
 }
 
 void HideReplacedClips(bool hide, bool hideBattery) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bHideVanilla") || !AE::Enabled("bNativeHudText")) return;
 #endif
     auto* movie = HudMovie();
@@ -1566,16 +1566,105 @@ void HideReplacedClips(bool hide, bool hideBattery) {
 }
 }
 
+namespace {
+// Extended Dialogue Interface's list: ours is drawn from it and XDI keeps the controls.
+// Its parts are made see-through rather than hidden, so it carries on working underneath.
+bool ClipFlag(const GValue& v, const char* name) {
+    GValue m;
+    return v.IsObject() && v.GetMember(name, &m) && m.IsBoolean() && m.GetBoolean();
+}
+
+Json ReadDialogue(bool replace) {
+    static std::uintptr_t identity = 0;
+    static std::map<std::string, double> hiddenFrom;  // each part's alpha before we touched it
+    static bool missingLogged = false;
+    static std::string lastSeen;
+    static int lines = 0;
+    auto* ui = RE::UI::GetSingleton();
+    auto menu = ui && ui->GetMenuOpen(RE::BSFixedString("DialogueMenu")) ? ui->GetMenu(RE::BSFixedString("DialogueMenu")) : nullptr;
+    if (!menu || !menu->uiMovie) {
+        identity = 0;
+        hiddenFrom.clear();
+        return nullptr;
+    }
+    auto movie = menu->uiMovie;
+    if (const auto now = reinterpret_cast<std::uintptr_t>(movie.get()); now != identity) {
+        identity = now;
+        hiddenFrom.clear();
+    }
+    GValue list, name, entries;
+    if (!movie->GetVariable(&list, "root.List_mc") || !list.IsObject() || !movie->GetVariable(&name, "root.name_tf") ||
+        !name.IsObject() || !list.GetMember("entryList", &entries) || !entries.IsArray()) {
+        if (!missingLogged) {
+            missingLogged = true;
+            spdlog::warn("Dialogue menu has no Extended Dialogue Interface list; leaving the original box");
+        }
+        return nullptr;
+    }
+    const int parts = static_cast<int>(Number(list, "numChildren", 0));
+    for (int i = 0; i < parts && i < 16; ++i) {
+        GValue child;
+        if (!list.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
+        const auto id = Member(child, "name");
+        if (replace) {
+            const double alpha = Number(child, "alpha", 1.0);
+            hiddenFrom.try_emplace(id, alpha);
+            if (alpha != 0.0) child.SetMember("alpha", GValue(0.0));
+        } else if (const auto it = hiddenFrom.find(id); it != hiddenFrom.end()) {
+            child.SetMember("alpha", GValue(it->second));
+        }
+    }
+    if (!replace) {
+        if (!hiddenFrom.empty()) name.SetMember("visible", GValue(ClipFlag(list, "visible")));
+        hiddenFrom.clear();
+        return nullptr;
+    }
+    if (ClipFlag(name, "visible")) name.SetMember("visible", GValue(false));
+
+    Json options = Json::array();
+    const bool choosing = Shown(list) && entries.GetArraySize() > 0;
+    for (std::uint32_t i = 0; choosing && i < entries.GetArraySize() && i < 40; ++i) {
+        GValue entry;
+        if (!entries.GetElement(i, &entry)) continue;
+        if (entry.IsString()) {
+            options.push_back(Json{{"text", Scintilla::DialogueText(ToUtf8(entry.GetString()), 0, 0)}});
+            continue;
+        }
+        if (!entry.IsObject()) continue;
+        Json option{{"text", Scintilla::DialogueText(Member(entry, "text"), static_cast<int>(Number(entry, "type", 0)),
+                                                     static_cast<int>(Number(entry, "val", 0)))}};
+        const auto tag = Scintilla::TagDialogue(static_cast<int>(Number(entry, "challengeLevel", 0)),
+                                                static_cast<int>(Number(entry, "challengeResult", 0)),
+                                                ClipFlag(entry, "isBarterOption"), ClipFlag(entry, "isInventoryOption"),
+                                                ClipFlag(entry, "endsScene"));
+        if (!tag.tag.empty()) option["tag"] = std::string(tag.tag);
+        if (tag.level > 0) option["level"] = tag.level;
+        if (ClipFlag(entry, "said")) option["said"] = true;
+        options.push_back(std::move(option));
+    }
+    const int selected = choosing ? static_cast<int>(Number(list, "selectedIndex", -1)) : -1;
+    const auto speaker = Trim(Member(name, "text"));
+    // First few changes only: enough to check these readers against the game.
+    const auto seen = std::format("{} replies, highlighted {}", options.size(), selected);
+    if (seen != lastSeen && lines < 30) {
+        spdlog::info("Dialogue list: {}", seen);
+        lastSeen = seen;
+        ++lines;
+    }
+    return Json{{"speaker", speaker}, {"choices", choosing}, {"selected", selected}, {"options", std::move(options)}};
+}
+}
+
 NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
     static std::uintptr_t movieIdentity = 0;
     static NativeHudRequest appliedHiding;
     NativeHudSnapshot snapshot;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!request.capture && !request.hideCompass && !appliedHiding.hideText && !appliedHiding.hideCrosshair &&
-        !appliedHiding.hideFlashlight && !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery) {
+        !appliedHiding.hideFlashlight && !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery && !appliedHiding.dialogue) {
 #else
     if (!request.capture && !appliedHiding.hideText && !appliedHiding.hideCrosshair && !appliedHiding.hideFlashlight &&
-        !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery) {
+        !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery && !appliedHiding.dialogue) {
 #endif
         snapshot.visibilityApplied = true;
         return snapshot;
@@ -1603,7 +1692,7 @@ NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
         snapshot.crosshair = ReadCrosshair();
         snapshot.flashlight = ReadFlashlight();
         snapshot.hidden = HudHidden();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         if (AE::Enabled("bNativeHudText") && AE::Enabled("bHideVanilla")) snapshot.extras = ReadExtras();
 #else
         snapshot.extras = ReadExtras();
@@ -1615,6 +1704,7 @@ NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
     if (request.hideCompass || appliedHiding.hideCompass) ShrinkVanillaCompass(request.hideCompass);
     if (request.hideExtras || appliedHiding.hideExtras || request.hidePaBattery || appliedHiding.hidePaBattery)
         HideReplacedClips(request.hideExtras, request.hidePaBattery);
+    if (request.dialogue || appliedHiding.dialogue) snapshot.dialogue = ReadDialogue(request.dialogue);
     appliedHiding = request;
     snapshot.visibilityApplied = true;
     return snapshot;
@@ -1639,13 +1729,14 @@ void ScheduleNativeHud() {
 
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }
 void RequestNativeHud(NativeHudRequest request) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     request.hideText &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
     request.hideCrosshair &= AE::Enabled("bHideVanilla") && AE::Enabled("bCrosshair");
     request.hideFlashlight &= AE::Enabled("bHideVanilla") && AE::Enabled("bFlashlight");
     request.hideCompass &= AE::Enabled("bHideVanilla") && AE::Enabled("bCompass");
     request.hideExtras &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
     request.hidePaBattery &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
+    request.dialogue &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
     request.capture &= AE::Enabled("bNativeHudText") || AE::Enabled("bCrosshair") || AE::Enabled("bFlashlight");
 #endif
     if (nativeHud.Submit(request)) ScheduleNativeHud();
@@ -1666,7 +1757,7 @@ void LogXpSettings() {
         else if (setting->GetType() == RE::Setting::SETTING_TYPE::kInt) spdlog::info("Game setting {} = {}", name, setting->GetInt());
     }
 }
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 void LogAeSelfCheck(const Json& snapshot, const Pipboy::Snapshot& pip) {
     spdlog::info("AE self-check: runtime {}; F4SE {}; PrismaUI V12 ABI 139 acquired", AE::runtime, AE::f4seVersion);
     for (const char* key : {"level", "hp", "hpMax", "ap", "apMax", "rads", "weapon", "clip", "clipMax", "reserve", "survival", "food", "water", "sleep"}) {

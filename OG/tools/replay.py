@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay Dosimeter HUD messages against index.html, with no game running.
+"""Replay ScintillaUI messages against index.html, with no game running.
 
 Checks, in order:
   1. every line is valid JSON and matches schema/hud-messages.schema.json (if `jsonschema` is installed)
@@ -9,7 +9,7 @@ Checks, in order:
 Usage:
   pip install playwright jsonschema && python -m playwright install chromium
   python tools/replay.py                                   # examples/messages.jsonl against mod/.../index.html
-  python tools/replay.py my_log.jsonl --shots out_dir      # replay lines copied from DosimeterHUD.log, screenshot each
+  python tools/replay.py my_log.jsonl --shots out_dir      # replay lines copied from ScintillaUI.log, screenshot each
   python tools/replay.py --hud path/to/index.html --delay 400
 
 Exit code 0 when everything passes, 1 otherwise.
@@ -17,7 +17,7 @@ Exit code 0 when everything passes, 1 otherwise.
 import argparse, asyncio, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DEF_HUD = ROOT / "mod" / "Dosimeter HUD" / "PrismaUI_F4" / "views" / "DosimeterHUD" / "index.html"
+DEF_HUD = ROOT / "mod" / "ScintillaUI" / "PrismaUI_F4" / "views" / "ScintillaUI" / "index.html"
 DEF_MSGS = ROOT / "examples" / "messages.jsonl"
 SCHEMA = ROOT / "schema" / "hud-messages.schema.json"
 

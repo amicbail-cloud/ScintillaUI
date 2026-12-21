@@ -5,7 +5,7 @@
 #include <timeapi.h>
 #include <PrismaUI_F4_API.h>
 #include <spdlog/spdlog.h>
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #endif
 #include <spdlog/sinks/rotating_file_sink.h>
@@ -31,10 +31,10 @@
 static_assert(static_cast<unsigned>(PRISMA_UI_API::InterfaceVersion::V12) == 139,
               "Use the ABI-safe PrismaUI 2.1.1 mod-root header, not its old F4SE/plugins copy");
 
-namespace Dosimeter::Plugin {
-using Dosimeter::Json;
+namespace Scintilla::Plugin {
+using Scintilla::Json;
 using API = PRISMA_UI_API::IVPrismaUI12;
-using Clock = Dosimeter::Replay::Clock;
+using Clock = Scintilla::Replay::Clock;
 
 struct PluginOptions {
     bool live = true; bool hideVanilla = true; int locationMeters = 100;
@@ -55,7 +55,7 @@ extern std::atomic<bool> toggleRequested;
 extern std::size_t perfSends, perfBytes;
 extern double perfSendMs, perfSendMaxMs;
 extern std::atomic<unsigned> generation;
-extern Dosimeter::Replay replay;
+extern Scintilla::Replay replay;
 extern PluginOptions options;
 extern std::atomic<std::uint32_t> lastHitId;
 extern std::atomic<std::int64_t> lastHitAt;
@@ -65,6 +65,7 @@ extern std::map<std::string, float> affinitySeen;
 extern std::string effectsKey;
 extern float maxEffectSeconds;
 extern bool dropMarkers;
+extern bool dialogueBox;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;
 
@@ -85,11 +86,11 @@ void ResetHitEvents();
 std::int64_t NowMs();
 void StopLive();
 void Poll(std::stop_token stop);
-void QuestEvents(const Dosimeter::Pipboy::Snapshot& pip, Json& message);
-void HudTextFields(Json& current, Json& message, const Dosimeter::Live::HudText& t);
-void ModFields(Json& current, const Dosimeter::Pipboy::Snapshot& pip, int enemies);
+void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message);
+void HudTextFields(Json& current, Json& message, const Scintilla::Live::HudText& t);
+void ModFields(Json& current, const Scintilla::Pipboy::Snapshot& pip, int enemies);
 void ModEvents(const Json& current);
-Dosimeter::Ini ReadIni(const std::filesystem::path& path);
+Scintilla::Ini ReadIni(const std::filesystem::path& path);
 void SendSettings();
 void AutoTestTick();
 }

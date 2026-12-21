@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 
-namespace Dosimeter {
+namespace Scintilla {
 template <class T> class EventInbox {
 public:
     struct Batch { std::vector<T> events; std::size_t dropped = 0; };

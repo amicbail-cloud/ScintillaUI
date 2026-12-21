@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace Dosimeter::Plugin {
+namespace Scintilla::Plugin {
 std::atomic<std::uint32_t> lastHitId{0};
 std::atomic<std::int64_t> lastHitAt{0};
 namespace {
@@ -14,7 +14,7 @@ std::int64_t NowMs() {
 }
 namespace {
 RE::BSTEventSource<RE::TESHitEvent>* HitEventSource() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bTarget", nullptr);
     return RE::TESHitEvent::GetEventSource();
 #else
@@ -25,8 +25,8 @@ RE::BSTEventSource<RE::TESHitEvent>* HitEventSource() {
 }
 class HitWatch final : public RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& event, RE::BSTEventSource<RE::TESHitEvent>*) override {
-#if defined(DOSIMETER_AE)
-        if (!Dosimeter::AE::Enabled("bTarget")) return RE::BSEventNotifyControl::kContinue;
+#if defined(SCINTILLA_AE)
+        if (!Scintilla::AE::Enabled("bTarget")) return RE::BSEventNotifyControl::kContinue;
 #endif
         try {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -78,7 +78,7 @@ struct QuestSeen { std::string text; std::vector<std::pair<std::string, bool>> o
 std::map<std::uint32_t, QuestSeen> questsSeen;
 }
 bool questBaseline = false;
-void QuestEvents(const Dosimeter::Pipboy::Snapshot& pip, Json& message) {
+void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message) {
     if (!pip.connected || pip.quests.empty()) { questBaseline = false; return; }
     std::map<std::uint32_t, QuestSeen> now;
     for (const auto& q : pip.quests) {
@@ -96,7 +96,7 @@ void QuestEvents(const Dosimeter::Pipboy::Snapshot& pip, Json& message) {
         };
         if (before == questsSeen.end()) {
             if (id == 0) continue;
-            Json banner{{"eyebrow", "Quest started"}, {"title", Dosimeter::Live::CleanName(q.text, false)}};
+            Json banner{{"eyebrow", "Quest started"}, {"title", Scintilla::Live::CleanName(q.text, false)}};
             if (auto open = firstOpen(); !open.empty()) banner["objectives"] = Json::array({Json{{"t", open}}});
             banners.push_back(std::move(banner));
             continue;
@@ -110,13 +110,13 @@ void QuestEvents(const Dosimeter::Pipboy::Snapshot& pip, Json& message) {
         for (const auto& [text, done] : q.objectives) {
             allDone = allDone && done;
             const int was = wasDone(text);
-            if (was == 0 && done) lines.push_back(Json{{"text", text}, {"sub", "Objective completed · " + Dosimeter::Live::CleanName(q.text, false)}, {"kind", "quest"}});
-            else if (was == -1 && !done) lines.push_back(Json{{"text", text}, {"sub", id == 0 ? std::string("Miscellaneous") : Dosimeter::Live::CleanName(q.text, false)}, {"kind", "quest"}});
+            if (was == 0 && done) lines.push_back(Json{{"text", text}, {"sub", "Objective completed · " + Scintilla::Live::CleanName(q.text, false)}, {"kind", "quest"}});
+            else if (was == -1 && !done) lines.push_back(Json{{"text", text}, {"sub", id == 0 ? std::string("Miscellaneous") : Scintilla::Live::CleanName(q.text, false)}, {"kind", "quest"}});
         }
         if (id != 0 && allDone && !allDoneBefore) {
             Json last = Json::array();
             if (!q.objectives.empty()) last.push_back(Json{{"t", q.objectives.back().first}, {"done", true}});
-            banners.push_back(Json{{"eyebrow", "Quest completed"}, {"title", Dosimeter::Live::CleanName(q.text, false)}, {"objectives", last}, {"tone", "good"}});
+            banners.push_back(Json{{"eyebrow", "Quest completed"}, {"title", Scintilla::Live::CleanName(q.text, false)}, {"objectives", last}, {"tone", "good"}});
         }
     }
     questsSeen = std::move(now);
@@ -134,16 +134,16 @@ namespace {
 std::vector<std::string> shownMessages;
 }
 bool messagesBaseline = false;
-void HudTextFields(Json& current, Json& message, const Dosimeter::Live::HudText& t) {
+void HudTextFields(Json& current, Json& message, const Scintilla::Live::HudText& t) {
     if (!t.ok) return;
     if (t.rolloverShown) {
         Json keys = Json::array();
         for (const auto& [key, label] : t.keys) {
-            Json k{{"text", Dosimeter::Live::CleanName(label, false)}};
+            Json k{{"text", Scintilla::Live::CleanName(label, false)}};
             if (!key.empty()) k["key"] = key;
             keys.push_back(std::move(k));
         }
-        Json p{{"name", Dosimeter::Live::CleanName(t.rolloverName, false)}, {"keys", keys}};
+        Json p{{"name", Scintilla::Live::CleanName(t.rolloverName, false)}, {"keys", keys}};
         if (t.crime) p["crime"] = true;
         current["prompt"] = std::move(p);
     } else current["prompt"] = nullptr;
@@ -160,11 +160,11 @@ void HudTextFields(Json& current, Json& message, const Dosimeter::Live::HudText&
     };
     bool first = true;
     for (const auto& text : fresh) {
-        if (auto done = Dosimeter::Mods::ChallengeFromMessage(text)) { Send(Json{{"challengeComplete", *done}}); continue; }
-        Dosimeter::Live::NoteSurvivalMessage(text);
-        if (Dosimeter::Mods::HasKarma() && has(text, "karma")) continue;
-        if (Dosimeter::Mods::HasReputation() && (has(text, "fame") || has(text, "infamy"))) continue;
-        Json line{{"text", Dosimeter::Live::CleanName(text, false)}, {"kind", "item"}};
+        if (auto done = Scintilla::Mods::ChallengeFromMessage(text)) { Send(Json{{"challengeComplete", *done}}); continue; }
+        Scintilla::Live::NoteSurvivalMessage(text);
+        if (Scintilla::Mods::HasKarma() && has(text, "karma")) continue;
+        if (Scintilla::Mods::HasReputation() && (has(text, "fame") || has(text, "infamy"))) continue;
+        Json line{{"text", Scintilla::Live::CleanName(text, false)}, {"kind", "item"}};
         if (first && !message.contains("notify")) message["notify"] = std::move(line);
         else Send(Json{{"notify", line}});
         first = false;
@@ -175,13 +175,13 @@ std::map<std::string, float> affinitySeen;
 std::optional<std::string> localFactionSeen;
 bool localFactionBaseline = false;
 
-void ModFields(Json& current, const Dosimeter::Pipboy::Snapshot& pip, int enemies) {
-    if (auto karma = Dosimeter::Mods::ReadKarma(); !karma.is_null()) current["karma"] = std::move(karma);
-    if (Dosimeter::Mods::HasArmorPlates()) current["armor"] = Dosimeter::Mods::ReadArmorPlates();
-    if (auto challenges = Dosimeter::Mods::ReadChallenges(pip); !challenges.is_null()) current["challenges"] = std::move(challenges);
-    current["settlementAttack"] = Dosimeter::Mods::ReadAttack(pip, enemies);
+void ModFields(Json& current, const Scintilla::Pipboy::Snapshot& pip, int enemies) {
+    if (auto karma = Scintilla::Mods::ReadKarma(); !karma.is_null()) current["karma"] = std::move(karma);
+    if (Scintilla::Mods::HasArmorPlates()) current["armor"] = Scintilla::Mods::ReadArmorPlates();
+    if (auto challenges = Scintilla::Mods::ReadChallenges(pip); !challenges.is_null()) current["challenges"] = std::move(challenges);
+    current["settlementAttack"] = Scintilla::Mods::ReadAttack(pip, enemies);
     Json status;
-    const auto faction = Dosimeter::Mods::LocalFaction(&status);
+    const auto faction = Scintilla::Mods::LocalFaction(&status);
     if (!localFactionBaseline || faction != localFactionSeen) {
         if (faction) Send(Json{{"reputation", status}});
         localFactionSeen = faction;
@@ -190,7 +190,7 @@ void ModFields(Json& current, const Dosimeter::Pipboy::Snapshot& pip, int enemie
     current["faction"] = faction ? Json(*faction) : Json(nullptr);
 }
 void ModEvents(const Json& current) {
-    for (auto& e : Dosimeter::Mods::ReputationEvents()) { Send(Json{{"reputation", e}}); lastRepEvent = Clock::now(); }
+    for (auto& e : Scintilla::Mods::ReputationEvents()) { Send(Json{{"reputation", e}}); lastRepEvent = Clock::now(); }
     if (current.contains("party")) {
         const bool baseline = !affinitySeen.empty();
         std::map<std::string, float> now;

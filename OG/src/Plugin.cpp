@@ -1,6 +1,6 @@
 #include "PluginState.h"
 
-namespace Dosimeter::Plugin {
+namespace Scintilla::Plugin {
 API* api = nullptr;
 bool liveStarted = false, liveShown = false;
 bool nativeHudActive = false, nativeRestorePending = false;
@@ -8,6 +8,7 @@ PluginOptions options;
 std::string effectsKey;
 float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
+bool dialogueBox = true;
 std::string dialogueRule = "recommended";
 namespace {
 std::atomic<bool> tickQueued{false};
@@ -15,9 +16,9 @@ std::atomic<bool> mineQueued{false};
 Json lastMines = Json::array();
 bool lastAds = false, lastSneak = false;
 bool pausedSent = false;
-Dosimeter::Delta delta;
-Dosimeter::RadiationEvents radiation;
-Dosimeter::Live::Raw raw;
+Scintilla::Delta delta;
+Scintilla::RadiationEvents radiation;
+Scintilla::Live::Raw raw;
 Clock::time_point lastSlow{}, lastTick{};
 Clock::time_point liveStartedAt{};
 bool pipNoticeSent = false;
@@ -42,7 +43,7 @@ std::string KeyFor(const char* event) {
 }
 Json LootNow() {
     std::string line;
-    auto loot = Dosimeter::Live::ReadLoot(KeyFor, &line);
+    auto loot = Scintilla::Live::ReadLoot(KeyFor, &line);
     const auto id = line.substr(0, 8);
     if (id != lastLootId) {
         if (!line.empty()) spdlog::info("Quick loot: {}", line);
@@ -60,16 +61,16 @@ int lastStealthRaw = -9999;
 Clock::time_point lastRepEvent{};
 
 void StopLive() {
-    Dosimeter::Live::ResetNativeHud();
-    Dosimeter::EngineQuests::Reset();
+    Scintilla::Live::ResetNativeHud();
+    Scintilla::EngineQuests::Reset();
     liveStarted = false;
     liveShown = false;
     delta.Clear();
     ResetHitEvents();
-    Dosimeter::Mods::ResetSession();
-    Dosimeter::Mines::Reset();
+    Scintilla::Mods::ResetSession();
+    Scintilla::Mines::Reset();
     lastMines = Json::array();
-    Dosimeter::Live::ResetCompass();
+    Scintilla::Live::ResetCompass();
     localFactionSeen.reset();
     localFactionBaseline = false;
     affinitySeen.clear();
@@ -81,7 +82,7 @@ void StopLive() {
 namespace {
 void PumpMines() {
     std::vector<std::string> exploded;
-    Json list = Dosimeter::Mines::Read(&exploded);
+    Json list = Scintilla::Mines::Read(&exploded);
     Json message = Json::object();
     if (list != lastMines) {
         lastMines = list;
@@ -98,58 +99,58 @@ double HourGap(double a, double b) {
     return d;
 }
 
-Dosimeter::Pipboy::Snapshot QuestData() {
-#if defined(DOSIMETER_AE)
-    if (!Dosimeter::AE::Enabled("bCompass") || !Dosimeter::AE::Enabled("bEngineQuests"))
-        return Dosimeter::Pipboy::Latest();
+Scintilla::Pipboy::Snapshot QuestData() {
+#if defined(SCINTILLA_AE)
+    if (!Scintilla::AE::Enabled("bCompass") || !Scintilla::AE::Enabled("bEngineQuests"))
+        return Scintilla::Pipboy::Latest();
 #endif
     if (options.engineQuests) {
-        static Dosimeter::Pipboy::Snapshot cached;
+        static Scintilla::Pipboy::Snapshot cached;
         static Clock::time_point cachedAt{};
         const auto now = Clock::now();
         if (!cached.connected || now - cachedAt > std::chrono::milliseconds(200)) {
-            cached = Dosimeter::EngineQuests::Read();
+            cached = Scintilla::EngineQuests::Read();
             cachedAt = now;
         }
         if (cached.connected) return cached;
     }
-    return Dosimeter::Pipboy::Latest();
+    return Scintilla::Pipboy::Latest();
 }
 
 void LiveTick() {
-    Dosimeter::QuickLootFirst::Maintain();
+    Scintilla::QuickLootFirst::Maintain();
     const auto now = Clock::now();
     const bool blocked = BlockingMenu();
     if (!liveStarted) {
-#if defined(DOSIMETER_AE)
-        Dosimeter::AE::ResetObservations();
+#if defined(SCINTILLA_AE)
+        Scintilla::AE::ResetObservations();
 #endif
-        auto snap = Dosimeter::Live::ReadSlow(raw);
+        auto snap = Scintilla::Live::ReadSlow(raw);
         if (!raw.valid) return;
-        snap.update(Dosimeter::Live::ReadFast(raw));
-        snap.update(Dosimeter::Live::ReadVitals(raw));
+        snap.update(Scintilla::Live::ReadFast(raw));
+        snap.update(Scintilla::Live::ReadVitals(raw));
         snap["loot"] = LootNow();
         Json startAllies = Json::array();
-        snap["party"] = Dosimeter::Live::ReadParty(&startAllies);
-        snap.update(Dosimeter::Live::ReadSurvival());
-        snap["weight"] = Dosimeter::Live::ReadWeight();
-        snap["target"] = Dosimeter::Live::ReadTarget(lastHitId.load(), NowMs() - lastHitAt.load() < 6000);
-        snap["stealth"] = Dosimeter::Live::ReadStealth(nullptr);
+        snap["party"] = Scintilla::Live::ReadParty(&startAllies);
+        snap.update(Scintilla::Live::ReadSurvival());
+        snap["weight"] = Scintilla::Live::ReadWeight();
+        snap["target"] = Scintilla::Live::ReadTarget(lastHitId.load(), NowMs() - lastHitAt.load() < 6000);
+        snap["stealth"] = Scintilla::Live::ReadStealth(nullptr);
         questBaseline = false;
         const auto pip = QuestData();
-        snap.update(Dosimeter::Live::ReadQuests(pip, options.locationMeters));
-        auto enemies = Dosimeter::Live::ReadEnemies();
+        snap.update(Scintilla::Live::ReadQuests(pip, options.locationMeters));
+        auto enemies = Scintilla::Live::ReadEnemies();
         const int enemyCount = static_cast<int>(enemies.size());
         for (auto& enemy : enemies) snap["markers"].push_back(std::move(enemy));
         for (auto& ally : startAllies) snap["markers"].push_back(std::move(ally));
         ModFields(snap, pip, enemyCount);
-        Dosimeter::Mods::ReputationEvents();
+        Scintilla::Mods::ReputationEvents();
         for (const auto& m : snap["party"])
             if (m.contains("affinity") && m["affinity"].is_number()) affinitySeen[m.value("name", std::string{})] = m["affinity"].get<float>();
         if (snap.contains("karma")) karmaSeen = snap["karma"].value("value", 0.0);
         delta.Clear();
         delta.Changes(snap);
-        snap["effects"] = Dosimeter::Live::ReadEffects(effectsKey, maxEffectSeconds);
+        snap["effects"] = Scintilla::Live::ReadEffects(effectsKey, maxEffectSeconds);
         lastEffects = now;
         snap["snapshot"] = true;
         snap["paused"] = raw.menuOpen;
@@ -159,13 +160,13 @@ void LiveTick() {
         Send(Json{{"reset", true}});
         if (localFactionSeen) {
             Json status;
-            if (Dosimeter::Mods::LocalFaction(&status)) Send(Json{{"reputation", status}});
+            if (Scintilla::Mods::LocalFaction(&status)) Send(Json{{"reputation", status}});
         }
-#if defined(DOSIMETER_AE)
-        Dosimeter::Live::LogAeSelfCheck(snap, pip);
+#if defined(SCINTILLA_AE)
+        Scintilla::Live::LogAeSelfCheck(snap, pip);
 #endif
         Send(snap);
-        illnesses = Dosimeter::Live::ReadIllnesses(raw.timescale);
+        illnesses = Scintilla::Live::ReadIllnesses(raw.timescale);
         for (const auto& [id, left] : illnesses) {
             Json ill{{"id", id}, {"quiet", true}};
             if (left >= 0) ill["hoursLeft"] = std::round(left * 10) / 10;
@@ -199,30 +200,30 @@ void LiveTick() {
     lastTick = now;
     if (!raw.menuOpen && predHour >= 0) predHour = std::fmod(predHour + dt * predScale / 3600.0, 24.0);
 
-    Json current = Dosimeter::Live::ReadVitals(raw);
+    Json current = Scintilla::Live::ReadVitals(raw);
     const bool slow = now - lastSlow >= std::chrono::milliseconds(250);
     if (slow) {
-        current.update(Dosimeter::Live::ReadSlow(raw));
+        current.update(Scintilla::Live::ReadSlow(raw));
         const auto pip = QuestData();
-        current.update(Dosimeter::Live::ReadQuests(pip, options.locationMeters));
-        auto enemies = Dosimeter::Live::ReadEnemies();
+        current.update(Scintilla::Live::ReadQuests(pip, options.locationMeters));
+        auto enemies = Scintilla::Live::ReadEnemies();
         const int enemyCount = static_cast<int>(enemies.size());
         for (auto& enemy : enemies) current["markers"].push_back(std::move(enemy));
         Json allies = Json::array();
-        current["party"] = Dosimeter::Live::ReadParty(&allies);
+        current["party"] = Scintilla::Live::ReadParty(&allies);
         for (auto& ally : allies) current["markers"].push_back(std::move(ally));
         static Clock::time_point lastCompare{};
         if (options.engineQuests && now - liveStartedAt > std::chrono::seconds(10) && now - lastCompare > std::chrono::seconds(15)) {
             lastCompare = now;
-            if (const auto feed = Dosimeter::Pipboy::Latest(); feed.connected) Dosimeter::EngineQuests::Compare(pip, feed);
+            if (const auto feed = Scintilla::Pipboy::Latest(); feed.connected) Scintilla::EngineQuests::Compare(pip, feed);
         }
         if (!pipNoticeSent && !pip.connected && now - liveStartedAt > std::chrono::seconds(20)
-#if defined(DOSIMETER_AE)
-            && Dosimeter::AE::Enabled("bPipboyFeed")
+#if defined(SCINTILLA_AE)
+            && Scintilla::AE::Enabled("bPipboyFeed")
 #endif
         ) {
             pipNoticeSent = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             const char* sub = "AE needs the Pip-Boy Companion App Enabler (AE) mod for quest and location markers";
 #else
             const char* sub = "Turn on Settings > Gameplay > Pip-Boy App for quest and location markers";
@@ -231,31 +232,31 @@ void LiveTick() {
             spdlog::warn("Pip-Boy feed still unreachable 20 s after the HUD started; showed the compass notice");
         }
         ModFields(current, pip, enemyCount);
-        for (auto& m : Dosimeter::Mods::LegendaryLootEvents(dropMarkers)) Send(m);
+        for (auto& m : Scintilla::Mods::LegendaryLootEvents(dropMarkers)) Send(m);
         ModEvents(current);
-        current.update(Dosimeter::Live::ReadSurvival());
-        current["weight"] = Dosimeter::Live::ReadWeight();
+        current.update(Scintilla::Live::ReadSurvival());
+        current["weight"] = Scintilla::Live::ReadWeight();
         int stealthRaw = 0;
-        current["stealth"] = Dosimeter::Live::ReadStealth(&stealthRaw);
+        current["stealth"] = Scintilla::Live::ReadStealth(&stealthRaw);
         if (current["stealth"].value("sneaking", false) && std::abs(stealthRaw - lastStealthRaw) >= 10) {
             spdlog::debug("Detection level against player: {}", stealthRaw);
             lastStealthRaw = stealthRaw;
         }
         lastSlow = now;
     }
-    current.update(Dosimeter::Live::ReadFast(raw));
+    current.update(Scintilla::Live::ReadFast(raw));
     if (!raw.valid) return;
-    const bool ads = Dosimeter::Live::IsAds(), sneak = Dosimeter::Live::IsSneaking();
+    const bool ads = Scintilla::Live::IsAds(), sneak = Scintilla::Live::IsSneaking();
     if (!slow && ads != lastAds) {
-        if (auto context = Dosimeter::Live::ReadContext(raw); !context.is_null()) current["context"] = std::move(context);
+        if (auto context = Scintilla::Live::ReadContext(raw); !context.is_null()) current["context"] = std::move(context);
     }
-    if (!slow && sneak != lastSneak) current["stealth"] = Dosimeter::Live::ReadStealth(nullptr);
+    if (!slow && sneak != lastSneak) current["stealth"] = Scintilla::Live::ReadStealth(nullptr);
     lastAds = ads;
     lastSneak = sneak;
     PumpMines();
     current["loot"] = LootNow();
-    current["target"] = Dosimeter::Live::ReadTarget(lastHitId.load(), NowMs() - lastHitAt.load() < 6000);
-    const auto nativeHud = Dosimeter::Live::LatestNativeHud();
+    current["target"] = Scintilla::Live::ReadTarget(lastHitId.load(), NowMs() - lastHitAt.load() < 6000);
+    const auto nativeHud = Scintilla::Live::LatestNativeHud();
     current["crosshair"] = nativeHud.crosshair;
     current["flashlight"] = nativeHud.flashlight;
     Json feedLines = Json::object();
@@ -269,6 +270,15 @@ void LiveTick() {
         if (!standingIn || raw.powerArmor) extras.update(Json{{"crit", nullptr}, {"threats", Json::array()}, {"perk", nullptr}});
         if (!standingIn || !raw.powerArmor) extras["fusionLow"] = false;
         current.update(extras);
+    }
+    // Ours stands in for the dialogue list only once it has been read.
+    const bool ownDialogue = dialogueBox && options.hideVanilla && liveShown && nativeHud.dialogue.is_object();
+    current["dialogue"] = nullptr;
+    if (ownDialogue) {
+        Json dialogue = nativeHud.dialogue;
+        const bool takesSubtitle = options.hideText && !raw.powerArmor && nativeHud.text.subtitleShown;
+        dialogue["line"] = takesSubtitle ? nativeHud.text.line : std::string{};
+        current["dialogue"] = std::move(dialogue);
     }
     Json message = delta.Changes(current);
     if (message.contains("limbs") && current.contains("limbStatus")) message["limbStatus"] = current["limbStatus"];
@@ -308,26 +318,26 @@ void LiveTick() {
             predScale = raw.timescale;
         }
         if (raw.level != lastLevel || std::abs(raw.experience - lastExp) >= 1.0F) {
-            message.update(Dosimeter::ProgressEvents(lastLevel, lastExp, raw.level, raw.experience));
+            message.update(Scintilla::ProgressEvents(lastLevel, lastExp, raw.level, raw.experience));
             spdlog::debug("XP: level {} -> {}, experience {:.1f} -> {:.1f}", lastLevel, raw.level, lastExp, raw.experience);
             lastLevel = raw.level;
             lastExp = raw.experience;
         }
         std::string key;
-        auto effects = Dosimeter::Live::ReadEffects(key, maxEffectSeconds);
+        auto effects = Scintilla::Live::ReadEffects(key, maxEffectSeconds);
         for (const auto& e : effects) {
             const auto kind = e.value("kind", std::string{});
             const auto id = e.value("id", std::string{});
             if (effectsKey.find(id) != std::string::npos) continue;
-            if (kind == "food") Dosimeter::Live::ClearSurvivalMessage("food");
-            if (kind == "drink") Dosimeter::Live::ClearSurvivalMessage("water");
+            if (kind == "food") Scintilla::Live::ClearSurvivalMessage("food");
+            if (kind == "drink") Scintilla::Live::ClearSurvivalMessage("water");
         }
         if (key != effectsKey || now - lastEffects >= std::chrono::seconds(5)) {
             message["effects"] = std::move(effects);
             effectsKey = key;
             lastEffects = now;
         }
-        const auto now_ill = Dosimeter::Live::ReadIllnesses(raw.timescale);
+        const auto now_ill = Scintilla::Live::ReadIllnesses(raw.timescale);
         for (const auto& [id, left] : now_ill) {
             if (illnesses.contains(id)) continue;
             Json ill{{"id", id}};
@@ -346,12 +356,13 @@ void LiveTick() {
     const bool hide = options.hideVanilla && !raw.powerArmor;
     auto* uiNow = RE::UI::GetSingleton();
     const bool dialogueOpen = uiNow && uiNow->GetMenuOpen(RE::BSFixedString("DialogueMenu"));
-    Dosimeter::Live::RequestNativeHud({true, api && api->IsUsingGamepad(), hide && options.hideText,
+    Scintilla::Live::RequestNativeHud({true, api && api->IsUsingGamepad(), hide && options.hideText,
                                     hide && options.hideCrosshair && liveShown, hide && options.hideFlashlight && liveShown,
                                     hide && options.hideWidgets && !((options.keepWidgetMask >> 4) & 1),
-                                    Dosimeter::KeepGameSubtitles(dialogueOpen, dialogueRule),
+                                    Scintilla::KeepGameSubtitles(dialogueOpen, dialogueRule) && !ownDialogue,
                                     hide && options.hideWidgets && liveShown,
-                                    options.hideVanilla && options.hideWidgets && liveShown});
+                                    options.hideVanilla && options.hideWidgets && liveShown,
+                                    dialogueBox && options.hideVanilla && liveShown});
     nativeHudActive = true;
     nativeRestorePending = false;
 }
@@ -360,13 +371,13 @@ void Tick() {
     if (!session || !options.live || displaying || !domReady) {
         if (nativeHudActive) RestoreNativeHud();
         if (nativeRestorePending) {
-            if (Dosimeter::Live::LatestNativeHud().visibilityApplied) nativeRestorePending = false;
-            else Dosimeter::Live::RequestNativeHud({});
+            if (Scintilla::Live::LatestNativeHud().visibilityApplied) nativeRestorePending = false;
+            else Scintilla::Live::RequestNativeHud({});
         }
     }
     const bool capture = dataReady && session && options.live && !displaying && domReady && ViewValid();
-    Dosimeter::Mods::SetEventCapture(capture);
-    Dosimeter::Mines::SetEventCapture(capture);
+    Scintilla::Mods::SetEventCapture(capture);
+    Scintilla::Mines::SetEventCapture(capture);
     if (!dataReady) return;
     AutoTestTick();
     if (!ViewValid()) {
@@ -383,7 +394,7 @@ void Tick() {
     if (toggleRequested.exchange(false)) ToggleReplay();
     if (!session) return;
     if (probeRequested.exchange(false) && liveStarted && options.engineProbe)
-        Dosimeter::EngineProbe::Run(Dosimeter::Pipboy::Latest(), "Ctrl+F11");
+        Scintilla::EngineProbe::Run(Scintilla::Pipboy::Latest(), "Ctrl+F11");
     if (!displaying) {
         if (options.live) LiveTick();
         return;
@@ -433,7 +444,7 @@ void SamplePerf(Clock::time_point begin, Clock::time_point end) {
     if (end - p.windowStart < std::chrono::seconds(5)) return;
     spdlog::info("Perf: {} ticks, tick mean {:.2f} ms max {:.2f} ms, longest gap between ticks {:.1f} ms, {} sends {} KB, send mean {:.2f} ms max {:.2f} ms, mines {}",
                  p.ticks, p.sumMs / std::max(1, p.ticks), p.maxMs, p.maxGapMs, perfSends, perfBytes / 1024,
-                 perfSendMs / std::max<std::size_t>(1, perfSends), perfSendMaxMs, Dosimeter::Mines::Active() ? "active" : "idle");
+                 perfSendMs / std::max<std::size_t>(1, perfSends), perfSendMaxMs, Scintilla::Mines::Active() ? "active" : "idle");
     p = TickPerf{};
     p.windowStart = end;
     perfSends = 0;
@@ -447,7 +458,7 @@ void Poll(std::stop_token stop) {
     Clock::time_point lastFull{};
     timeBeginPeriod(1);
     while (!stop.stop_requested()) {
-        const bool minesActive = Dosimeter::Mines::Active();
+        const bool minesActive = Scintilla::Mines::Active();
         std::this_thread::sleep_for(std::chrono::milliseconds(minesActive ? 5 : 20));
         if (stop.stop_requested()) break;
         if (minesActive && !mineQueued.exchange(true)) {
@@ -470,7 +481,7 @@ void Poll(std::stop_token stop) {
                                (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_F11) & 0x8000);
         if (probeDown && !probeWasDown) probeRequested.store(true);
         probeWasDown = probeDown;
-        Dosimeter::QuickLootFirst::Update(foregroundPID == GetCurrentProcessId());
+        Scintilla::QuickLootFirst::Update(foregroundPID == GetCurrentProcessId());
         if (!tickQueued.exchange(true)) {
             const auto epoch = generation.load();
             if (!Queue([epoch] {
@@ -493,10 +504,10 @@ constexpr std::uint32_t kCoSaveId = 0x444F5348;
 constexpr std::uint32_t kSurvivalRecord = 0x53555256;
 constexpr std::uint32_t kSurvivalVersion = 1;
 void F4SEAPI OnCoSaveRevert(const F4SE::SerializationInterface*) {
-    Dosimeter::Live::SetSurvivalMessageStages({-1, -1, -1});
+    Scintilla::Live::SetSurvivalMessageStages({-1, -1, -1});
 }
 void F4SEAPI OnCoSaveSave(const F4SE::SerializationInterface* serialization) {
-    const auto stages = Dosimeter::Live::SurvivalMessageStages();
+    const auto stages = Scintilla::Live::SurvivalMessageStages();
     const std::int32_t data[3] = {stages[0], stages[1], stages[2]};
     if (!serialization->WriteRecord(kSurvivalRecord, kSurvivalVersion, data, sizeof(data)))
         spdlog::warn("Co-save: could not write survival stages");
@@ -507,8 +518,8 @@ void F4SEAPI OnCoSaveLoad(const F4SE::SerializationInterface* serialization) {
         if (type != kSurvivalRecord || version != kSurvivalVersion || length != 3 * sizeof(std::int32_t)) continue;
         std::int32_t data[3] = {-1, -1, -1};
         if (serialization->ReadRecordData(data, sizeof(data)) != sizeof(data)) continue;
-        Dosimeter::Live::SetSurvivalMessageStages({data[0], data[1], data[2]});
-        const auto stages = Dosimeter::Live::SurvivalMessageStages();
+        Scintilla::Live::SetSurvivalMessageStages({data[0], data[1], data[2]});
+        const auto stages = Scintilla::Live::SurvivalMessageStages();
         spdlog::info("Co-save: survival message stages restored (food {}, water {}, rest {})", stages[0], stages[1], stages[2]);
     }
 }
@@ -516,17 +527,17 @@ void F4SEAPI OnCoSaveLoad(const F4SE::SerializationInterface* serialization) {
 
 extern "C" __declspec(dllexport) constinit auto F4SEPlugin_Version = []() noexcept {
     F4SE::PluginVersionData version{};
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     version.PluginVersion({1, 0, 0, 0});
 #else
     version.PluginVersion({1, 0, 0, 0});
 #endif
-    version.PluginName("DosimeterHUD");
-    version.AuthorName("Dosimeter HUD, based on Phosphor HUD");
+    version.PluginName("ScintillaUI");
+    version.AuthorName("ScintillaUI, based on Phosphor HUD");
     version.UsesAddressLibrary(true);
     version.UsesSigScanning(false);
     version.HasNoStructUse(false);
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     version.IsLayoutDependent(false);
     version.CompatibleVersions({F4SE::RUNTIME_1_11_240});
     version.MinimumRequiredXSEVersion({0, 7, 9, 0});
@@ -541,50 +552,50 @@ extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Query(
     const F4SE::QueryInterface* f4se, F4SE::PluginInfo* info) {
     if (!f4se || !info) return false;
     info->infoVersion = F4SE::PluginInfo::kVersion;
-    info->name = "DosimeterHUD";
+    info->name = "ScintillaUI";
     info->version = 4;
-#if defined(DOSIMETER_AE)
-    return !f4se->IsEditor() && Dosimeter::AE::RuntimeAllowed(f4se->RuntimeVersion());
+#if defined(SCINTILLA_AE)
+    return !f4se->IsEditor() && Scintilla::AE::RuntimeAllowed(f4se->RuntimeVersion());
 #else
     return !f4se->IsEditor() && (f4se->RuntimeVersion() == F4SE::RUNTIME_1_10_163 || f4se->RuntimeVersion() == F4SE::RUNTIME_1_10_984);
 #endif
 }
 
 extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* f4se) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!f4se || f4se->IsEditor()) return false;
 #else
     if (!f4se || f4se->IsEditor() || (f4se->RuntimeVersion() != F4SE::RUNTIME_1_10_163 && f4se->RuntimeVersion() != F4SE::RUNTIME_1_10_984)) return false;
 #endif
     try {
-        std::filesystem::create_directories("Data/F4SE/Plugins/DosimeterHUD");
-        auto logger = spdlog::rotating_logger_mt("DosimeterHUD", "Data/F4SE/Plugins/DosimeterHUD.log", 2 * 1024 * 1024, 2);
+        std::filesystem::create_directories("Data/F4SE/Plugins/ScintillaUI");
+        auto logger = spdlog::rotating_logger_mt("ScintillaUI", "Data/F4SE/Plugins/ScintillaUI.log", 2 * 1024 * 1024, 2);
         logger->set_level(spdlog::level::debug);
         logger->flush_on(spdlog::level::debug);
         spdlog::set_default_logger(logger);
-#if defined(DOSIMETER_AE)
-        if (!Dosimeter::AE::RuntimeAllowed(f4se->RuntimeVersion())) {
+#if defined(SCINTILLA_AE)
+        if (!Scintilla::AE::RuntimeAllowed(f4se->RuntimeVersion())) {
             spdlog::error("unsupported runtime {}: AE experimental requires 1.11.240.0; staying inert", f4se->RuntimeVersion().string());
             return false;
         }
-        Dosimeter::AE::runtime = f4se->RuntimeVersion().string();
-        Dosimeter::AE::f4seVersion = f4se->F4SEVersion().string();
-        Dosimeter::AE::Initialize();
+        Scintilla::AE::runtime = f4se->RuntimeVersion().string();
+        Scintilla::AE::f4seVersion = f4se->F4SEVersion().string();
+        Scintilla::AE::Initialize();
 #endif
         F4SE::Init(f4se, false);
         const auto* messaging = F4SE::GetMessagingInterface();
-        if (!messaging || !messaging->RegisterListener(Dosimeter::Plugin::HandleMessage)) return false;
+        if (!messaging || !messaging->RegisterListener(Scintilla::Plugin::HandleMessage)) return false;
         if (const auto* serialization = F4SE::GetSerializationInterface()) {
             serialization->SetUniqueID(kCoSaveId);
             serialization->SetRevertCallback(OnCoSaveRevert);
             serialization->SetSaveCallback(OnCoSaveSave);
             serialization->SetLoadCallback(OnCoSaveLoad);
         } else spdlog::warn("Co-save unavailable: survival stages from game messages will not survive a save load");
-#if defined(DOSIMETER_AE)
-        spdlog::info("Dosimeter HUD 1.0.0-ae1 EXPERIMENTAL built for AE 1.11.240; in-game behavior UNVERIFIED");
+#if defined(SCINTILLA_AE)
+        spdlog::info("ScintillaUI 1.0.0-ae1 EXPERIMENTAL built for AE 1.11.240; in-game behavior UNVERIFIED");
 #else
-        if (f4se->RuntimeVersion() == F4SE::RUNTIME_1_10_984) spdlog::info("Dosimeter HUD 1.0.0 loaded for NG 1.10.984; live HUD");
-        else spdlog::info("Dosimeter HUD 1.0.0 loaded for OG 1.10.163; live HUD");
+        if (f4se->RuntimeVersion() == F4SE::RUNTIME_1_10_984) spdlog::info("ScintillaUI 1.0.0 loaded for NG 1.10.984; live HUD");
+        else spdlog::info("ScintillaUI 1.0.0 loaded for OG 1.10.163; live HUD");
 #endif
         return true;
     } catch (const std::exception& e) {

@@ -10,7 +10,7 @@ def main():
     parser.add_argument("--replay", action="store_true", help="also require a completed replay")
     args = parser.parse_args()
     text = args.log.read_text(encoding="utf-8", errors="replace")
-    start = text.rfind("Dosimeter HUD 0.")
+    start = text.rfind("ScintillaUI 0.")
     if start >= 0:
         text = text[start:]
     required = ["Connected to PrismaUI V12 (ABI 139)",

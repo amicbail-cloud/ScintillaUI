@@ -1,4 +1,4 @@
-"""MCM integration matrix; set DOSIMETER_TEST_MOD to test extracted release assets."""
+"""MCM integration matrix; set SCINTILLA_TEST_MOD to test extracted release assets."""
 import copy
 import itertools
 import json
@@ -10,9 +10,9 @@ import unittest
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MOD = pathlib.Path(os.environ.get("DOSIMETER_TEST_MOD", ROOT / "mod/Dosimeter HUD"))
-HUD = MOD / "PrismaUI_F4/views/DosimeterHUD/index.html"
-MCM = MOD / "MCM/Config/DosimeterHUD"
+MOD = pathlib.Path(os.environ.get("SCINTILLA_TEST_MOD", ROOT / "mod/ScintillaUI"))
+HUD = MOD / "PrismaUI_F4/views/ScintillaUI/index.html"
+MCM = MOD / "MCM/Config/ScintillaUI"
 ALL_CONTROLS = [c for c in json.loads((MCM / "config.json").read_text(encoding="utf-8"))["content"] if "id" in c]
 ELEMENTS = dict(zip(['iHealth', 'iStamina', 'iStatusIcons', 'iLevelBar', 'iLocation', 'iCompass', 'iQuestTracker', 'iCompanions', 'iWeapon', 'iLimbs', 'iEffects', 'iCrosshair'], ['health', 'stamina', 'status', 'level', 'location', 'compass', 'tracker', 'companions', 'weapon', 'limbs', 'effects', 'crosshair']))
 PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS}
@@ -25,7 +25,7 @@ CONTEXTS = dict(zip(
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
-BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth")
+BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox")
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),
                 "vitals compass kit party tracker effects cross".split()))
 ENUMS = {"iTextReadability": ("textReadability", ["off", "subtle", "strong"]),
@@ -40,7 +40,7 @@ RECOMMENDED = dict(ads="s", scope="d", vats="s", dialogue="h", wheel="d", worksh
 
 
 def native(overrides, elements=False):
-    result = subprocess.run([str(ROOT / "build/tests/dosimeter-tests.exe"), "--mcm-settings", str(MCM / "settings.ini")],
+    result = subprocess.run([str(ROOT / "build/tests/scintilla-tests.exe"), "--mcm-settings", str(MCM / "settings.ini")],
                             input=json.dumps(overrides), capture_output=True, text=True, timeout=10)
     if result.returncode:
         raise AssertionError(result.stderr)
@@ -171,7 +171,7 @@ class McmRegressionTests(unittest.TestCase):
             self.assertEqual(result["quickLootFirst"], bool(value))
             self.assertEqual(result["settings"], self.defaults, "The switch never changes the HUD page")
         binds = json.loads((MCM / "keybinds.json").read_text(encoding="utf-8"))
-        self.assertEqual(binds["modName"], "DosimeterHUD")
+        self.assertEqual(binds["modName"], "ScintillaUI")
         self.assertEqual([b["id"] for b in binds["keybinds"]], ["PerkChoicesKey"])
         self.assertNotIn("PerkChoicesKey", (MCM / "settings.ini").read_text(encoding="utf-8"), "No default key: the player picks it")
 

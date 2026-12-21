@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "dosimeter-hud/hud-messages.schema.json",
-  "title": "Dosimeter HUD message",
+  "$id": "scintilla-hud/hud-messages.schema.json",
+  "title": "ScintillaUI message",
   "description": "One argument to hudUpdate(). Every field is optional.",
   "type": "object",
   "additionalProperties": false,
@@ -422,6 +422,7 @@
         "showCrosshair": {
           "type": "boolean"
         },
+        "dialogueBox": {"type": "boolean"},
         "hitMarkerOpacity": {
           "type": "number",
           "minimum": 0.1,
@@ -1049,6 +1050,7 @@
         }
       ]
     },
+    "dialogue": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["choices", "options"], "additionalProperties": false, "properties": {"speaker": {"type": "string"}, "choices": {"type": "boolean"}, "selected": {"type": "integer", "minimum": -1}, "line": {"type": "string"}, "options": {"type": "array", "maxItems": 40, "items": {"type": "object", "required": ["text"], "additionalProperties": false, "properties": {"text": {"type": "string"}, "tag": {"enum": ["persuade", "trade", "inventory", "leave"]}, "level": {"type": "integer", "minimum": 1, "maximum": 3}, "said": {"type": "boolean"}}}}}}]},
     "subtitle": {
       "oneOf": [
         {

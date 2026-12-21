@@ -1,8 +1,8 @@
-# Dosimeter HUD
+# ScintillaUI
 
 A STALKER 2 styled player HUD for Fallout 4, running on PrismaUI F4.
 
-It is a fork of [Phosphor HUD](https://github.com/PRISMA-USER-INTERFACE-FRAMEWORK/phosphorHUD) 0.9.28 (MIT), used with the author's permission. The game-side plugin, its message format and most of the page script are Phosphor's work. Dosimeter changes the names, the look, the health and AP bars and the compass position. Keep the licence files when you share it.
+It is a fork of [Phosphor HUD](https://github.com/PRISMA-USER-INTERFACE-FRAMEWORK/phosphorHUD) 0.9.28 (MIT), used with the author's permission. The game-side plugin, its message format and most of the page script are Phosphor's work. Scintilla changes the names, the look, the health and AP bars and the compass position. Keep the licence files when you share it.
 
 | Folder | Game version |
 |---|---|
@@ -30,13 +30,13 @@ You need F4SE, Address Library and PrismaUI F4. MCM is optional. Install the zip
 
 The files land here:
 
-- `Data/F4SE/Plugins/DosimeterHUD.dll` and `DosimeterHUD.ini`
-- `Data/PrismaUI_F4/views/DosimeterHUD/`
-- `Data/MCM/Config/DosimeterHUD/`
+- `Data/F4SE/Plugins/ScintillaUI.dll` and `ScintillaUI.ini`
+- `Data/PrismaUI_F4/views/ScintillaUI/`
+- `Data/MCM/Config/ScintillaUI/`
 
 ## Options
 
-With MCM installed, open **Mod Config > Dosimeter HUD** from the pause menu. Changes apply when you close the menu.
+With MCM installed, open **Mod Config > ScintillaUI** from the pause menu. Changes apply when you close the menu.
 
 - **Show on screen:** health, stamina, status icons, level bar, location, compass, quest tracker, companions, weapon, limb figure, effects and crosshair each have **Dynamic**, **Always on** and **Always off**. Dynamic parts appear when they matter and then fade. Compass and crosshair start as Always on; the rest start as Dynamic.
 - **Enemies and notices:** enemy health bars, boss health bars, enemies on compass, notices and the stealth meter are on or off. "Boss" means a legendary (starred) enemy.
@@ -46,7 +46,7 @@ Menus and the Pip-Boy can still hide parts that are set to Always on.
 ## Check it in game
 
 1. Load a save. The new HUD should appear and the vanilla meters should be gone.
-2. Look in `Data/F4SE/Plugins/DosimeterHUD.log` for errors.
+2. Look in `Data/F4SE/Plugins/ScintillaUI.log` for errors.
 3. Press **Ctrl+F10** to replay the sample messages.
 4. Check the Pip-Boy, dialogue, a loading screen, VATS, a scope and power armour.
 5. If the HUD looks wrong with ENB or at 4K, try `bAcceleratedRendering=0` in `PrismaUI_F4.ini`.

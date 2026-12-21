@@ -7,7 +7,7 @@
 #include <string>
 #include <type_traits>
 
-namespace Dosimeter::EngineLayout {
+namespace Scintilla::EngineLayout {
 struct TeleportLinkM {
     RE::TESObjectREFR* door;
     RE::NiPoint3 doorTeleportLocation;
@@ -78,7 +78,7 @@ inline bool Readable(const void* p, std::size_t n) {
 }
 
 inline std::string PoolText(const void* entry) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     auto* leaf = static_cast<const RE::BSStringPool::Entry*>(entry);
     for (unsigned depth = 0; depth < 64; ++depth) {
         if (!Readable(leaf, sizeof(*leaf))) return {};
@@ -110,7 +110,7 @@ inline const std::uint8_t* MapMarkerBytes(RE::TESObjectREFR* ref) {
     const void* data = extra ? static_cast<const void*>(extra->mapMarkerData) : nullptr;
     return data && Readable(data, 0x18) ? static_cast<const std::uint8_t*>(data) : nullptr;
 }
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 inline RE::BSSpinLock& EquippedItemsLock(RE::MiddleHighProcessData& middleHigh) { return middleHigh.equippedItemsLock; }
 inline RE::BSTArray<RE::EquippedItem>& EquippedItems(RE::MiddleHighProcessData& middleHigh) { return middleHigh.equippedItems; }
 inline RE::BSTValueEventSource<RE::PlayerAutoAimActorEvent>& AutoAimActor(RE::PlayerCharacter& player) { return player.autoAimActor; }
@@ -180,6 +180,6 @@ static_assert(offsetof(RE::Actor, currentProcess) == 0x300);
 static_assert(offsetof(RE::AIProcess, middleHigh) == 0x08);
 #endif
 }
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/EngineLayoutChecks.h"
 #endif

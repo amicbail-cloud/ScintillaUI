@@ -4,14 +4,14 @@ from pathlib import Path
 p = argparse.ArgumentParser(); p.add_argument('--vcvars', required=True); a = p.parse_args()
 root = Path(__file__).resolve().parents[1]; out = root / '.build/ae-engine-heights'; out.mkdir(exist_ok=True)
 text = (root / 'src/EngineQuests.cpp').read_text(encoding='utf-8')
-blocks = re.findall(r'(?:#if defined\(DOSIMETER_AE\)\n\s*if \(Dosimeter::AE::Enabled\("bMarkerHeights"\)\) \{\n#endif\n)?\s*marker.z = (?:door|ref)->data.location.z;\n\s*marker.hasZ = true;(?:\n#if defined\(DOSIMETER_AE\)\n\s*}\n#endif)?', text)
+blocks = re.findall(r'(?:#if defined\(SCINTILLA_AE\)\n\s*if \(Scintilla::AE::Enabled\("bMarkerHeights"\)\) \{\n#endif\n)?\s*marker.z = (?:door|ref)->data.location.z;\n\s*marker.hasZ = true;(?:\n#if defined\(SCINTILLA_AE\)\n\s*}\n#endif)?', text)
 assert len(blocks) == 2
 source = r'''
 #include "AeOptions.h"
 #include <sstream>
 #include <cassert>
 #include <iostream>
-namespace Dosimeter::AE { Options options; bool Enabled(std::string_view k) { return options.Enabled(k); } }
+namespace Scintilla::AE { Options options; bool Enabled(std::string_view k) { return options.Enabled(k); } }
 int reads;
 struct Z { operator double() const { ++reads; return 123; } };
 struct Ref { struct { struct { Z z; } location; } data; };
@@ -21,7 +21,7 @@ int main() {
     Ref ref; int cases=0;
     for(int enabled : {0,1}) {
         std::istringstream ini("[Experimental]\nbMarkerHeights=" + std::to_string(enabled));
-        Dosimeter::AE::options.Read(ini);
+        Scintilla::AE::options.Read(ini);
         for(auto read : {read0, read1}) {
             reads=0; auto marker=read(&ref,&ref);
             assert(marker.hasZ == bool(enabled) && reads == enabled);
@@ -33,5 +33,5 @@ int main() {
 }
 '''
 (out/'probe.cpp').write_text(source)
-cmd=out/'run.cmd';cmd.write_text(f'@echo off\ncall "{a.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc /DDOSIMETER_AE=1 /I"{root}/ae" "{out}/probe.cpp" /Fe"{out}/probe.exe" /Fo"{out}/probe.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/probe.exe"\nexit /b %errorlevel%\n')
+cmd=out/'run.cmd';cmd.write_text(f'@echo off\ncall "{a.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc /DSCINTILLA_AE=1 /I"{root}/ae" "{out}/probe.cpp" /Fe"{out}/probe.exe" /Fo"{out}/probe.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/probe.exe"\nexit /b %errorlevel%\n')
 subprocess.run(['cmd','/d','/c',str(cmd)],cwd=root,check=True)

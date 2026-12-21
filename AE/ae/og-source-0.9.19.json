@@ -1,7 +1,7 @@
 {
  "version": "0.9.19",
  "reviewed": "2026-10-18",
- "note": "SHA-256 of OG-active tokens (DOSIMETER_AE blocks removed, comments and whitespace ignored). Reviewed against the 0.9.18 tree in .build/og-crosshair-calm/before: only Core.cpp (crosshair, hit-marker and out-of-combat settings) and Plugin.cpp (version 0.9.19) changed. Regenerate only after reviewing an intended OG change. Re-reviewed 2026-10-18: Core.cpp gained the bShowWeaponLegendary -> showWeaponLegendary setting (one line).",
+ "note": "SHA-256 of OG-active tokens (SCINTILLA_AE blocks removed, comments and whitespace ignored). Reviewed against the 0.9.18 tree in .build/og-crosshair-calm/before: only Core.cpp (crosshair, hit-marker and out-of-combat settings) and Plugin.cpp (version 0.9.19) changed. Regenerate only after reviewing an intended OG change. Re-reviewed 2026-10-18: Core.cpp gained the bShowWeaponLegendary -> showWeaponLegendary setting (one line).",
  "files": {
   "Core.cpp": "6481194411360275834246d55504adab4b5308360fc054bf01fade11df8abba5",
   "Core.h": "56de74c1f76502c082ea659f188697b2884d75ec43833e49d874b6707ad8dafc",

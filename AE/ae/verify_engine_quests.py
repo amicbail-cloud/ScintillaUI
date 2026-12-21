@@ -21,18 +21,18 @@ source = r'''
 #include <cassert>
 #include <iostream>
 #include <sstream>
-namespace Dosimeter::AE { Options options; bool Enabled(std::string_view k) { return options.Enabled(k); } }
+namespace Scintilla::AE { Options options; bool Enabled(std::string_view k) { return options.Enabled(k); } }
 namespace Pipboy { struct Snapshot { bool connected = false; }; }
 using Pipboy::Snapshot;
 int engineReads = 0, readNo = 0;
 void Step(const char*) {}
-#define AE_GATE(key, ...) if (!Dosimeter::AE::Enabled(key)) return __VA_ARGS__
+#define AE_GATE(key, ...) if (!Scintilla::AE::Enabled(key)) return __VA_ARGS__
 ''' + '\n'.join(pieces) + r'''
 int main() {
     int cases = 0;
     for (int compass : {0,1}) for (int quests : {0,1}) {
         std::istringstream ini("[Experimental]\nbCompass=" + std::to_string(compass) + "\nbEngineQuests=" + std::to_string(quests));
-        Dosimeter::AE::options.Read(ini);
+        Scintilla::AE::options.Read(ini);
         engineReads = 0;
         assert(read().connected == bool(compass && quests));
         probe();
@@ -44,5 +44,5 @@ int main() {
 '''
 (out / 'probe.cpp').write_text(source, encoding='utf-8')
 cmd = out / 'run.cmd'
-cmd.write_text(f'@echo off\ncall "{a.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc /DDOSIMETER_AE=1 /I"{root}/ae" "{out}/probe.cpp" /Fe"{out}/probe.exe" /Fo"{out}/probe.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/probe.exe"\nexit /b %errorlevel%\n')
+cmd.write_text(f'@echo off\ncall "{a.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc /DSCINTILLA_AE=1 /I"{root}/ae" "{out}/probe.cpp" /Fe"{out}/probe.exe" /Fo"{out}/probe.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/probe.exe"\nexit /b %errorlevel%\n')
 subprocess.run(['cmd', '/d', '/c', str(cmd)], cwd=root, check=True)

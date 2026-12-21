@@ -24,7 +24,7 @@ for name,sources,pch in [('shared',list((shared/'src').rglob('*.cpp')),shared/'s
   commands += [f'lib @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
   continue
  f=flags.copy()
- if name=='plugin':f+=['/DDOSIMETER_AE=1']
+ if name=='plugin':f+=['/DSCINTILLA_AE=1']
  if pch:
   stub=d/'pch.cpp';stub.write_text('// generated PCH translation unit\n')
   rsp=d/'pch.rsp';rsp.write_text(' '.join(f+[f'/FI"{pch}"',f'/Yc"{pch}"',f'/Fp"{d}/pch.pch"','/c',f'"{stub}"',f'/Fo"{d}/pch.obj"']))
@@ -40,7 +40,7 @@ rsp=core_dir/'compile.rsp';rsp.write_text(' '.join(flags+['/MP2','/c']+[f'"{root
 commands += [f'cl @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
 rsp=core_dir/'archive.rsp';rsp.write_text(f'/NOLOGO /OUT:"{core}" "{core_dir}/Core.obj" "{core_dir}/ModData.obj"')
 commands += [f'lib @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
-rsp=out/'link.rsp';rsp.write_text(' '.join(['/NOLOGO','/DLL','/OPT:REF','/OPT:ICF',f'/OUT:"{out}/DosimeterHUD.dll"']+[f'"{f}"' for f in objects]+[f'"{core}"',f'"{Path(a.spdlog)}/lib/spdlog.lib"']+[n+'.lib' for n in ['Advapi32','Bcrypt','D3d11','D3dcompiler','Dbghelp','Dxgi','Ole32','OleAut32','Shell32','User32','Version','Winmm','Ws2_32']]))
+rsp=out/'link.rsp';rsp.write_text(' '.join(['/NOLOGO','/DLL','/OPT:REF','/OPT:ICF',f'/OUT:"{out}/ScintillaUI.dll"']+[f'"{f}"' for f in objects]+[f'"{core}"',f'"{Path(a.spdlog)}/lib/spdlog.lib"']+[n+'.lib' for n in ['Advapi32','Bcrypt','D3d11','D3dcompiler','Dbghelp','Dxgi','Ole32','OleAut32','Shell32','User32','Version','Winmm','Ws2_32']]))
 commands += [f'link @"{rsp}"','exit /b %errorlevel%']
 bat=out/'build.cmd';bat.write_text('\n'.join(commands)+'\n')
 with (out/'build.log').open('w') as log:r=subprocess.run(['cmd','/d','/c',str(bat)],cwd=root,stdout=log,stderr=subprocess.STDOUT)

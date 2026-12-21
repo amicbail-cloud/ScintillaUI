@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace Dosimeter::EngineLayout {
+namespace Scintilla::EngineLayout {
 struct TeleportLinkM {
     RE::TESObjectREFR* door;
     RE::NiPoint3 doorTeleportLocation;
@@ -76,7 +76,7 @@ inline bool Readable(const void* p, std::size_t n) {
 }
 
 inline std::string PoolText(const void* entry) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     auto* leaf = static_cast<const RE::BSStringPool::Entry*>(entry);
     for (unsigned depth = 0; depth < 64; ++depth) {
         if (!Readable(leaf, sizeof(*leaf))) return {};
@@ -109,6 +109,6 @@ inline const std::uint8_t* MapMarkerBytes(RE::TESObjectREFR* ref) {
     return data && Readable(data, 0x18) ? static_cast<const std::uint8_t*>(data) : nullptr;
 }
 }
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/EngineLayoutChecks.h"
 #endif

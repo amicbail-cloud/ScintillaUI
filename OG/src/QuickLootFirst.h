@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Dosimeter::QuickLootFirst {
+namespace Scintilla::QuickLootFirst {
 void DataReady();
 void Maintain();
 void Configure(bool enabled, int keyCode, int modifiers);

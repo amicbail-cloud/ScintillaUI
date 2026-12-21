@@ -9,7 +9,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-using namespace Dosimeter;
+using namespace Scintilla;
 using namespace std::chrono_literals;
 int failures = 0;
 void Check(bool value, const char* name) {
@@ -79,9 +79,16 @@ int main(int argc, char** argv) {
                                 {{"iShowWeight", 99}, {"bMineWarnings", -1}});
     Check(invalid.value("showWeight", "") == "always" && !invalid.value("mineWarnings", true),
           "Out-of-range override preserves valid default");
-    Check(settings.size() == 40 && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
+    Check(settings.size() == 41 && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
           settings.value("showWeaponLegendary", false) == true && settings.value("showArmorWheel", false) == true,
           "All HUD settings supplied with safe defaults");
+    Check(DialogueText("<font color='#ff0000'>Fine.</font> 2 < 3", 0, 0) == "Fine. 2 < 3" &&
+          DialogueText("Pay $$val caps", 1, 100) == "Pay < 100 > caps" && DialogueText("Keep $$val", 0, 5) == "Keep $$val",
+          "Dialogue replies lose markup and show the chosen amount");
+    Check(TagDialogue(2, -1, true, false, true).tag == "persuade" && TagDialogue(6, -1, false, false, false).level == 2 &&
+          TagDialogue(1, 1, true, false, false).tag == "trade" && TagDialogue(0, -1, false, true, false).tag == "inventory" &&
+          TagDialogue(0, -1, false, false, true).tag == "leave" && TagDialogue(0, -1, false, false, false).tag.empty(),
+          "Dialogue tags follow XDI's order");
     Check(!MakeSettings({}, {}).value("hideThirdPersonAimCrosshair", true), "Third-person aim crosshair is visible by default");
     Check(MakeSettings({}, {}).value("showUndiscovered", false) && !MakeSettings({}, {{"bShowUndiscovered", 0}}).value("showUndiscovered", true),
           "Undiscovered locations show by default and the MCM can hide them");
@@ -178,7 +185,7 @@ int main(int argc, char** argv) {
     Check(invalidTypes.messages.empty() && !invalidTypes.errors.empty(), "Schema-invalid records prevent any replay output");
     std::ifstream examples("examples/messages.jsonl");
     auto allExamples = ReadReplay(examples, schema);
-    Check(allExamples.errors.empty() && allExamples.messages.size() == 103, "Canonical examples pass native replay validation");
+    Check(allExamples.errors.empty() && allExamples.messages.size() == 105, "Canonical examples pass native replay validation");
     std::istringstream unicode("{\"explosive\":{\"short\":\"★☢★☢★☢\"}}\n");
     Check(ReadReplay(unicode, schema).errors.empty(), "Schema lengths count Unicode characters, not UTF-8 bytes");
 
@@ -330,8 +337,8 @@ int main(int argc, char** argv) {
 
     Check(!KeepGameSubtitles(false, "recommended") && !KeepGameSubtitles(false, "show"), "Outside dialogue the game's subtitle stays hidden");
     Check(KeepGameSubtitles(true, "recommended") && KeepGameSubtitles(true, "hide"),
-          "In dialogue the game's subtitle shows while Dosimeter's stands down");
-    Check(!KeepGameSubtitles(true, "show"), "Dialogue set to Show everything: Dosimeter's subtitle only, never doubled");
+          "In dialogue the game's subtitle shows while Scintilla's stands down");
+    Check(!KeepGameSubtitles(true, "show"), "Dialogue set to Show everything: Scintilla's subtitle only, never doubled");
     {
         const auto rules = MakeSettings({}, {{"iCtxDialogue", 1}})["contextRules"];
         Check(rules.value("dialogue", "") == "show", "iCtxDialogue 1 maps to the rule the subtitle decision reads");
@@ -342,18 +349,18 @@ int main(int argc, char** argv) {
     {
         const auto bind = [](const char* text) {
             std::istringstream input(text);
-            return FindKeybind(input, "DosimeterHUD", "PerkChoicesKey");
+            return FindKeybind(input, "ScintillaUI", "PerkChoicesKey");
         };
         const auto g = bind(R"({"keybinds":[{"id":"Respond","keycode":67,"modName":"PressXtoRespond","modifiers":0},
-                                {"id":"PerkChoicesKey","keycode":71,"modName":"DosimeterHUD","modifiers":3}],"version":1})");
+                                {"id":"PerkChoicesKey","keycode":71,"modName":"ScintillaUI","modifiers":3}],"version":1})");
         Check(g && g->code == 71 && g->modifiers == 3, "The perk-choices key and its modifiers are read from Keybinds.json");
         Check(!bind(R"({"keybinds":[{"id":"Respond","keycode":67,"modName":"PressXtoRespond","modifiers":0}]})"),
               "No entry means no key: the feature waits for the player to pick one");
-        Check(!bind(R"({"keybinds":[{"id":"PerkChoicesKey","keycode":0,"modName":"DosimeterHUD","modifiers":0}]})"),
+        Check(!bind(R"({"keybinds":[{"id":"PerkChoicesKey","keycode":0,"modName":"ScintillaUI","modifiers":0}]})"),
               "An unbound key is ignored");
-        Check(!bind("not json") && !bind("{}") && !bind(R"({"keybinds":[{"id":"PerkChoicesKey","keycode":"G","modName":"DosimeterHUD"}]})"),
+        Check(!bind("not json") && !bind("{}") && !bind(R"({"keybinds":[{"id":"PerkChoicesKey","keycode":"G","modName":"ScintillaUI"}]})"),
               "Broken or unexpected Keybinds.json content is ignored");
-        const auto noMods = bind(R"({"keybinds":[{"id":"PerkChoicesKey","keycode":20,"modName":"DosimeterHUD"}]})");
+        const auto noMods = bind(R"({"keybinds":[{"id":"PerkChoicesKey","keycode":20,"modName":"ScintillaUI"}]})");
         Check(noMods && noMods->code == 20 && noMods->modifiers == 0, "Missing modifiers mean none");
     }
     {

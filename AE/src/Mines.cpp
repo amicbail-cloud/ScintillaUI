@@ -1,14 +1,14 @@
 #include "Mines.h"
 #include "Live.h"
 #include "EventInbox.h"
-#if !defined(DOSIMETER_AE)
+#if !defined(SCINTILLA_AE)
 #include "EngineLayout.h"
 #endif
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
 #include <Windows.h>
 #include <spdlog/spdlog.h>
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #endif
 #include <algorithm>
@@ -21,7 +21,7 @@
 #include <numbers>
 #include <set>
 
-namespace Dosimeter::Mines {
+namespace Scintilla::Mines {
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr double kUnitsPerMeter = 70.0;
@@ -34,10 +34,10 @@ bool sinkRegistered = false;
 
 RE::Projectile* AsMine(RE::TESObjectREFR* ref) {
     if (!ref) return nullptr;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     auto* projectile = RE::fallout_cast<RE::Projectile*>(ref);
 #else
-    auto* projectile = Dosimeter::EngineLayout::NgSafeCast<RE::Projectile*>(ref);
+    auto* projectile = Scintilla::EngineLayout::NgSafeCast<RE::Projectile*>(ref);
 #endif
     return projectile && projectile->IsMine() ? projectile : nullptr;
 }
@@ -45,11 +45,11 @@ RE::Projectile* AsMine(RE::TESObjectREFR* ref) {
 class AttachWatch final : public RE::BSTEventSink<RE::TESCellAttachDetachEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESCellAttachDetachEvent& event,
                                          RE::BSTEventSource<RE::TESCellAttachDetachEvent>*) override {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         if (!AE::Enabled("bMines")) return RE::BSEventNotifyControl::kContinue;
 #endif
         try {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             if (!event.refr) return RE::BSEventNotifyControl::kContinue;
             attachEvents.Push(AttachNote{event.refr->GetFormID(), event.isAttaching});
 #else
@@ -111,7 +111,7 @@ void ScanAttachedCells(Clock::time_point now) {
             if (auto* data = RE::TESDataHandler::GetSingleton()) {
                 for (auto* neighbor : data->GetFormArray<RE::TESObjectCELL>()) {
                     if (!neighbor || neighbor == cell || !neighbor->IsExterior() ||
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
                         neighbor->cellState != RE::TESObjectCELL::CELL_STATE::kAttached) continue;
 #else
                         neighbor->cellState.get() != RE::TESObjectCELL::CELL_STATE::kAttached) continue;
@@ -163,11 +163,11 @@ bool Project(const RE::NiPoint3& p, double& fx, double& fy) {
 }
 
 void RegisterSinks() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bMines", );
 #endif
     if (sinkRegistered) return;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     auto* source = RE::TESCellAttachDetachEvent::GetEventSource();
     if (!source) { AE::Observe("bMines event source", false); return; }
     source->RegisterSink(&attachWatch);
@@ -206,7 +206,7 @@ void SetEnabled(bool on) {
 bool Active() { return active.load(); }
 
 Json Read(std::vector<std::string>* exploded) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bMines", Json::array());
 #endif
     Json out = Json::array();
@@ -217,7 +217,7 @@ Json Read(std::vector<std::string>* exploded) {
     }
     DrainAttachEvents();
     auto* player = RE::PlayerCharacter::GetSingleton();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!player) aeReadScope.Fail();
 #endif
     if (!player) { active.store(false); return out; }

@@ -1,4 +1,4 @@
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #endif
 #include <winsock2.h>
@@ -18,7 +18,7 @@
 #include <unordered_set>
 #include <variant>
 
-namespace Dosimeter::Pipboy {
+namespace Scintilla::Pipboy {
 namespace {
 using List = std::vector<std::uint32_t>;
 using Object = std::map<std::string, std::uint32_t>;
@@ -119,7 +119,7 @@ public:
         return std::nullopt;
     }
     static bool Flag(const Value* v) { auto n = Num(v); return n && *n != 0; }
-    static std::string Str(const Value* v) { auto s = v ? std::get_if<std::string>(v) : nullptr; return s ? Dosimeter::Live::ToUtf8(*s) : std::string{}; }
+    static std::string Str(const Value* v) { auto s = v ? std::get_if<std::string>(v) : nullptr; return s ? Scintilla::Live::ToUtf8(*s) : std::string{}; }
 
     Json Dump(std::uint32_t id, int depth, std::unordered_set<std::uint32_t>& seen) const {
         const auto* v = Get(id);
@@ -127,11 +127,11 @@ public:
         Json out;
         if (auto o = std::get_if<Object>(v)) {
             out = Json::object();
-            for (const auto& [k, ref] : *o) out[Dosimeter::Live::ToUtf8(k)] = k == "Inventory" ? Json("(skipped)") : Dump(ref, depth + 1, seen);
+            for (const auto& [k, ref] : *o) out[Scintilla::Live::ToUtf8(k)] = k == "Inventory" ? Json("(skipped)") : Dump(ref, depth + 1, seen);
         } else if (auto l = std::get_if<List>(v)) {
             out = Json::array();
             for (auto ref : *l) out.push_back(Dump(ref, depth + 1, seen));
-        } else if (auto s = std::get_if<std::string>(v)) out = Dosimeter::Live::ToUtf8(*s);
+        } else if (auto s = std::get_if<std::string>(v)) out = Scintilla::Live::ToUtf8(*s);
         else if (auto b = std::get_if<bool>(v)) out = *b;
         else if (auto i = std::get_if<std::int64_t>(v)) out = *i;
         else if (auto d = std::get_if<double>(v)) out = *d;
@@ -241,7 +241,7 @@ void RunFeed(std::stop_token stop) {
         address.sin_port = htons(27000);
         inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
         if (s == INVALID_SOCKET || connect(s, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             AE::Observe("bPipboyFeed", false);
 #endif
             if (s != INVALID_SOCKET) closesocket(s);
@@ -282,7 +282,7 @@ void RunFeed(std::stop_token stop) {
             Snapshot snapshot;
             snapshot.connected = true;
             Extract(db, snapshot);
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             AE::Observe("bPipboyFeed", true);
 #endif
             {
@@ -334,8 +334,8 @@ void Run(std::stop_token stop) {
 }
 
 void Start(const std::string& dumpPath) {
-#if defined(DOSIMETER_AE)
-    if (!Dosimeter::AE::Enabled("bPipboyFeed")) return;
+#if defined(SCINTILLA_AE)
+    if (!Scintilla::AE::Enabled("bPipboyFeed")) return;
 #endif
     if (g_started.exchange(true)) return;
     g_dumpPath = dumpPath;
@@ -343,8 +343,8 @@ void Start(const std::string& dumpPath) {
 }
 void Stop() { g_stop.request_stop(); }
 Snapshot Latest() {
-#if defined(DOSIMETER_AE)
-    if (!Dosimeter::AE::Enabled("bPipboyFeed")) return {};
+#if defined(SCINTILLA_AE)
+    if (!Scintilla::AE::Enabled("bPipboyFeed")) return {};
 #endif
     std::scoped_lock lock(g_lock);
     return g_snapshot;

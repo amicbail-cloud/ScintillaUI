@@ -1,6 +1,6 @@
 #include "PluginState.h"
 
-namespace Dosimeter::Plugin {
+namespace Scintilla::Plugin {
 namespace {
 struct AutoTest {
     bool checked = false;
@@ -19,7 +19,7 @@ void AutoTestQueueLoad(const char* what) {
 void AutoTestTick() {
     if (!autotest.checked) {
         autotest.checked = true;
-        const auto ini = ReadIni("Data/F4SE/Plugins/DosimeterHUD/autotest.ini");
+        const auto ini = ReadIni("Data/F4SE/Plugins/ScintillaUI/autotest.ini");
         if (const auto it = ini.find("iInGameLoads"); it != ini.end()) autotest.wanted = std::clamp(it->second, 0, 20);
         if (autotest.wanted > 0) spdlog::info("Autotest: on, {} in-game loads planned", autotest.wanted);
     }
@@ -33,7 +33,7 @@ void AutoTestTick() {
     switch (autotest.phase) {
     case 0: {
         if (session) {
-            std::ofstream("Data/F4SE/Plugins/DosimeterHUD/autotest.ini", std::ios::trunc) << "[Main]\niInGameLoads=0\n";
+            std::ofstream("Data/F4SE/Plugins/ScintillaUI/autotest.ini", std::ios::trunc) << "[Main]\niInGameLoads=0\n";
             autotest.phase = 1; autotest.at = {};
             break;
         }

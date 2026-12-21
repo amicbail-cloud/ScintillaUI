@@ -9,7 +9,7 @@ import zlib
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-HUD = pathlib.Path(os.environ.get("DOSIMETER_TEST_MOD", ROOT / "mod/Dosimeter HUD")) / "PrismaUI_F4/views/DosimeterHUD/index.html"
+HUD = pathlib.Path(os.environ.get("SCINTILLA_TEST_MOD", ROOT / "mod/ScintillaUI")) / "PrismaUI_F4/views/ScintillaUI/index.html"
 
 
 def png_alpha_rows(data):
@@ -1130,7 +1130,7 @@ class HudTests(unittest.TestCase):
             table = re.search(r"FIG_BOX = \{[^}]*\}", (HUD.parent / "hud.js").read_text(encoding="utf-8")).group()
             box = re.search(part + r": \[(\d+), (\d+)\]", table)
             self.assertEqual(tuple(map(int, box.groups())), png_alpha_rows(data), part + " fallback gauge box must match the art's alpha")
-        other = ROOT.parent / ("AE" if ROOT.name == "OG" else "OG") / "mod/Dosimeter HUD/PrismaUI_F4/views/DosimeterHUD/figures"
+        other = ROOT.parent / ("AE" if ROOT.name == "OG" else "OG") / "mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/figures"
         if not other.is_dir():
             self.skipTest("sibling tree not present")
         for part in parts:
@@ -1250,6 +1250,39 @@ class HudTests(unittest.TestCase):
         self.send({"snapshot": True, "limbs": {"torso": 0.3}})
         self.send({"snapshot": True, "limbs": {"torso": 0.9}})
         self.assertNotEqual(self.zone("torso")[0], "rgb(255, 253, 244)")
+
+    def test_dialogue_box(self):
+        """Catches the dialogue box losing the highlight, tags, speaker or subtitle, or lingering after the talk."""
+        options = [{"text": f"Reply {i}"} for i in range(8)]
+        options[1] = {"text": "Walk away.", "tag": "persuade", "level": 3}
+        options[2] = {"text": "Old news.", "said": True, "tag": "leave"}
+        self.send({"context": {"menus": ["DialogueMenu"]},
+                   "dialogue": {"speaker": "Carla", "choices": True, "selected": 1, "line": "Caps first.", "options": options}})
+        self.page.wait_for_timeout(400)
+        rows = self.page.locator("#dlgList li")
+        self.assertEqual(rows.count(), 8)
+        self.assertEqual(rows.nth(1).get_attribute("class"), "sel")
+        self.assertEqual(rows.nth(1).locator(".dlg-tag.hard").inner_text(), "Persuade")
+        self.assertIn("said", rows.nth(2).get_attribute("class"))
+        self.assertEqual(self.page.locator("#dlgWho").inner_text(), "Carla")
+        self.assertEqual(self.page.locator("#dlgLine").inner_text(), "Caps first.")
+        middle = lambda loc: loc.evaluate("e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }")
+        mark = self.page.locator(".dlg-mark")
+        self.assertLess(abs(middle(rows.nth(1)) - middle(mark)), 8)
+        for group in ("effects", "compass", "vitals"):
+            self.assertEqual(self.page.locator(f'[data-g="{group}"]').first.evaluate("e => getComputedStyle(e).visibility"), "hidden")
+        self.assertEqual(self.page.locator('[data-g="feed"]').first.evaluate("e => getComputedStyle(e).visibility"), "visible")
+        self.send({"dialogue": {"speaker": "Carla", "choices": True, "selected": 6, "line": "", "options": options}})
+        self.page.wait_for_timeout(400)
+        self.assertLess(abs(middle(rows.nth(6)) - middle(mark)), 8)
+        self.send({"dialogue": {"speaker": "Carla", "choices": False, "selected": -1, "line": "Mostly there.", "options": []}})
+        self.page.wait_for_timeout(400)
+        self.assertEqual(self.page.locator(".dlg-choices").evaluate("e => getComputedStyle(e).opacity"), "0")
+        self.assertEqual(self.page.locator("#dlgLine").inner_text(), "Mostly there.")
+        self.send({"dialogue": None})
+        self.page.wait_for_timeout(400)
+        self.assertEqual(self.page.locator("#dlg").evaluate("e => getComputedStyle(e).visibility"), "hidden")
+        self.assertEqual(self.errors, [])
 
     def test_hit_marker_opacity_setting(self):
         """Catches the opacity slider not reaching the marker."""

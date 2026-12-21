@@ -11,7 +11,7 @@ using LIFE_STATE = ACTOR_LIFE_STATE;
 enum class DIFFICULTY_LEVEL { kSurvival = static_cast<int>(DifficultyLevel::kTrueSurvival) };
 }
 
-namespace Dosimeter::AE {
+namespace Scintilla::AE {
 inline Options options;
 inline std::string runtime, f4seVersion;
 inline std::string modDetection = "optional-mod detection disabled/not resolved";
@@ -35,5 +35,5 @@ public:
 }
 
 #define AE_GATE(key, ...) \
-    if (!Dosimeter::AE::Enabled(key)) return __VA_ARGS__; \
-    Dosimeter::AE::ReadScope aeReadScope{key}
+    if (!Scintilla::AE::Enabled(key)) return __VA_ARGS__; \
+    Scintilla::AE::ReadScope aeReadScope{key}

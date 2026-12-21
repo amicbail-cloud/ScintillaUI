@@ -15,8 +15,8 @@ source = r'''
 #include "AeOptions.h"
 #include <sstream>
 #include <iostream>
-namespace Dosimeter::AE { inline Options options; inline bool Enabled(std::string_view key) { return options.Enabled(key); } }
-namespace AE = Dosimeter::AE;
+namespace Scintilla::AE { inline Options options; inline bool Enabled(std::string_view key) { return options.Enabled(key); } }
+namespace AE = Scintilla::AE;
 namespace RE {
 struct CameraStates { enum { k3rdPerson = 8 }; };
 struct State { struct Id { int value = 8; int get() const { return value; } } id; };
@@ -40,7 +40,7 @@ int main() {
         std::istringstream ini("[Experimental]\nbCrosshair=" + std::to_string(enabled) + "\n");
         AE::options.Read(ini);
         RE::PlayerCamera::calls = 0;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         const bool expected = enabled != 0;
 #else
         const bool expected = true;
@@ -61,7 +61,7 @@ int main() {
 '''
 (out / 'probe.cpp').write_text(source, encoding='utf-8')
 for mode in ('ae', 'og'):
-    define = '/DDOSIMETER_AE=1' if mode == 'ae' else ''
+    define = '/DSCINTILLA_AE=1' if mode == 'ae' else ''
     cmd = out / (mode + '.cmd')
     cmd.write_text(f'@echo off\ncall "{args.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc {define} /I"{root}/ae" "{out}/probe.cpp" /Fe"{out}/{mode}.exe" /Fo"{out}/{mode}.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/{mode}.exe"\nexit /b %errorlevel%\n')
     result = subprocess.run(['cmd', '/d', '/c', str(cmd)], cwd=root)

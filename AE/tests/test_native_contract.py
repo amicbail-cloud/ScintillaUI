@@ -8,7 +8,7 @@ import jsonschema
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "schema/hud-messages.schema.json"
-NATIVE = ROOT / "build/tests/dosimeter-tests.exe"
+NATIVE = ROOT / "build/tests/scintilla-tests.exe"
 
 
 class NativeContractTests(unittest.TestCase):

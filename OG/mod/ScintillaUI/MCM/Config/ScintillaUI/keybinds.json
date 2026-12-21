@@ -1,0 +1,15 @@
+{
+  "modName": "ScintillaUI",
+  "keybinds": [
+    {
+      "id": "PerkChoicesKey",
+      "desc": "ScintillaUI: hold to show perk choices on containers and bodies",
+      "action": {
+        "type": "CallGlobalFunction",
+        "script": "ScintillaUI",
+        "function": "PerkChoicesKey",
+        "params": []
+      }
+    }
+  ]
+}

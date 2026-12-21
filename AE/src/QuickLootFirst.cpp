@@ -13,15 +13,15 @@
 #include <string>
 #include <vector>
 
-#if defined(DOSIMETER_AE)
-namespace Dosimeter::QuickLootFirst {
+#if defined(SCINTILLA_AE)
+namespace Scintilla::QuickLootFirst {
 void DataReady() {}
 void Maintain() {}
 void Configure(bool, int, int) {}
 void Update(bool) {}
 }
 #else
-namespace Dosimeter::QuickLootFirst {
+namespace Scintilla::QuickLootFirst {
 namespace {
 constexpr std::size_t kEntryPointByte = 0x10, kTabCountByte = 0x12, kFunctionData = 0x18, kConditions = 0x20,
                       kOwnerPerk = 0x28, kEntrySize = 0x30;

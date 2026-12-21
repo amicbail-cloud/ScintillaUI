@@ -5,6 +5,6 @@
 /test-output/
 __pycache__/
 *.pyc
-mod/Dosimeter HUD/F4SE/Plugins/*.dll
-mod/Dosimeter HUD/F4SE/Plugins/*.pdb
+mod/ScintillaUI/F4SE/Plugins/*.dll
+mod/ScintillaUI/F4SE/Plugins/*.pdb
 /.build/

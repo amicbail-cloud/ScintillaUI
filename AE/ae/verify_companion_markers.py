@@ -26,8 +26,8 @@ source=r'''
 #include <sstream>
 #include <iostream>
 using Json=nlohmann::json;
-namespace Dosimeter::AE { inline Options options; bool Enabled(std::string_view k) {return options.Enabled(k);} struct ReadScope {ReadScope(std::string_view) {}}; }
-namespace AE=Dosimeter::AE;
+namespace Scintilla::AE { inline Options options; bool Enabled(std::string_view k) {return options.Enabled(k);} struct ReadScope {ReadScope(std::string_view) {}}; }
+namespace AE=Scintilla::AE;
 ''' + gate + r'''
 int actorReads=0, heightReads=0;
 struct Actor { struct { struct {double x=0,y=0,z=0;} location; } data; };
@@ -55,7 +55,7 @@ int main() {
     for(int companions:{0,1}) for(int heights:{0,1}) {
         std::istringstream ini("[Experimental]\nbCompanions="+std::to_string(companions)+"\nbMarkerHeights="+std::to_string(heights)+"\n");
         AE::options.Read(ini);
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         bool enabled=companions, heightEnabled=companions && heights;
 #else
         bool enabled=true, heightEnabled=true;
@@ -79,7 +79,7 @@ int main() {
         std::istringstream ini("[Experimental]\nbPipboyFeed="+std::to_string(feed)+"\n");AE::options.Read(ini);
         for(bool sent:{false,true}) for(bool connected:{false,true}) for(int ms:{0,19999,20000,20001}) {
             bool expected=!sent && !connected && ms>20000;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             expected=expected && feed;
 #endif
             assert(showNotice(sent,connected,ms)==expected);++notices;
@@ -90,7 +90,7 @@ int main() {
 '''
 (out/'probe.cpp').write_text(source,encoding='utf-8')
 for mode in ('ae','og'):
-    define='/DDOSIMETER_AE=1' if mode=='ae' else ''
+    define='/DSCINTILLA_AE=1' if mode=='ae' else ''
     cmd=out/(mode+'.cmd')
     cmd.write_text(f'@echo off\ncall "{a.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc {define} /I"{root}/ae" /I"{Path(a.json).resolve()}/include" "{out}/probe.cpp" /Fe"{out}/{mode}.exe" /Fo"{out}/{mode}.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/{mode}.exe"\nexit /b %errorlevel%\n')
     r=subprocess.run(['cmd','/d','/c',str(cmd)],cwd=root)

@@ -4,13 +4,13 @@
 #include <mutex>
 #include <set>
 
-namespace Dosimeter::AE {
+namespace Scintilla::AE {
 namespace {
 std::mutex observationsMutex;
 std::set<std::pair<std::string, bool>> observations;
 }
 void Initialize() {
-    std::ifstream input("Data/F4SE/Plugins/DosimeterHUD.ini");
+    std::ifstream input("Data/F4SE/Plugins/ScintillaUI.ini");
     options.Read(input);
     spdlog::info("AE EXPERIMENTAL 1.0.0-ae1; runtime behavior UNVERIFIED");
     for (auto key : kSwitches) spdlog::info("AE Experimental: {}={}", key, Enabled(key) ? 1 : 0);

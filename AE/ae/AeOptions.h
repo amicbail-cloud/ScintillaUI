@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-namespace Dosimeter::AE {
+namespace Scintilla::AE {
 inline constexpr std::array<std::string_view, 16> kSwitches{
     "bCompass", "bEnemies", "bMarkerHeights", "bMines", "bTarget", "bQuickLoot",
     "bNativeHudText", "bCrosshair", "bFlashlight", "bSurvival", "bEffects",

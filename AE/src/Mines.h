@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace Dosimeter::Mines {
+namespace Scintilla::Mines {
 void RegisterSinks();
 void Reset();
 void SetEventCapture(bool enabled);

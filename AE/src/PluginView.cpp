@@ -1,6 +1,6 @@
 #include "PluginState.h"
 
-namespace Dosimeter::Plugin {
+namespace Scintilla::Plugin {
 PrismaView g_view = 0;
 bool domReady = false, dataReady = false, session = false, displaying = false;
 bool realMenuPaused = false, replayPaused = false, settingsDirty = true;
@@ -8,7 +8,7 @@ std::atomic<bool> toggleRequested{false};
 std::atomic<unsigned> generation{0};
 std::size_t perfSends = 0, perfBytes = 0;
 double perfSendMs = 0, perfSendMaxMs = 0;
-Dosimeter::Replay replay;
+Scintilla::Replay replay;
 
 namespace {
 bool hookedMenus = false;
@@ -22,8 +22,8 @@ bool ViewValid() { return api && g_view && api->IsValid(g_view); }
 
 void Guard(const std::function<void()>& task) noexcept {
     try { task(); }
-    catch (const std::exception& e) { spdlog::error("Dosimeter task failed: {}", e.what()); }
-    catch (...) { spdlog::error("Dosimeter task failed with an unknown exception"); }
+    catch (const std::exception& e) { spdlog::error("Scintilla task failed: {}", e.what()); }
+    catch (...) { spdlog::error("Scintilla task failed with an unknown exception"); }
 }
 bool Queue(std::function<void()> task) {
     if (!api) return false;
@@ -62,12 +62,12 @@ void SetWidgets(const char* const* list, std::size_t count, bool on, int bit0) {
     for (std::size_t i = 0; i < count; ++i) {
         if ((options.keepWidgetMask >> (bit0 + static_cast<int>(i))) & 1) continue;
         if (std::string_view{list[i]} == "HUDCompass") continue;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         const std::string_view widget{list[i]};
-        if ((widget == "HUDCompass" && !Dosimeter::AE::Enabled("bCompass")) ||
-            (widget == "HUDActiveEffectsDisplay" && !Dosimeter::AE::Enabled("bEffects")) ||
-            (widget == "HUDQuickContainer" && !Dosimeter::AE::Enabled("bQuickLoot")) ||
-            (widget == "HUDEnemyHealthMeter" && !Dosimeter::AE::Enabled("bTarget"))) continue;
+        if ((widget == "HUDCompass" && !Scintilla::AE::Enabled("bCompass")) ||
+            (widget == "HUDActiveEffectsDisplay" && !Scintilla::AE::Enabled("bEffects")) ||
+            (widget == "HUDQuickContainer" && !Scintilla::AE::Enabled("bQuickLoot")) ||
+            (widget == "HUDEnemyHealthMeter" && !Scintilla::AE::Enabled("bTarget"))) continue;
 #endif
         const bool ok = api->SuppressHUDWidget(list[i], on);
         spdlog::info("{} vanilla {}: {}", on ? "Hiding" : "Restoring", list[i], ok ? "ok" : "refused");
@@ -76,7 +76,7 @@ void SetWidgets(const char* const* list, std::size_t count, bool on, int bit0) {
 }
 
 void SetSuppressed(bool on, bool quests) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bHideVanilla", );
 #endif
     on = on && options.hideVanilla && options.hideWidgets;
@@ -104,10 +104,10 @@ void HideReplay() {
 }
 
 void RestoreNativeHud() {
-    Dosimeter::Live::ResetNativeHud();
+    Scintilla::Live::ResetNativeHud();
     nativeHudActive = false;
     nativeRestorePending = true;
-    Dosimeter::Live::RequestNativeHud({});
+    Scintilla::Live::RequestNativeHud({});
 }
 void EndSession() {
     generation.fetch_add(1);
@@ -152,7 +152,7 @@ void CreateView() {
     domReady = false;
     displaying = false;
     replay.Stop();
-    g_view = api->CreateView("DosimeterHUD/index.html", DomReady);
+    g_view = api->CreateView("ScintillaUI/index.html", DomReady);
     if (!g_view) {
         if (!waitingForPrismaLogged) {
             spdlog::info("Waiting for PrismaUI initialization before creating HUD view");
@@ -184,16 +184,16 @@ void ToggleReplay() {
         spdlog::info("Replay hidden");
         return;
     }
-    const auto path = "Data/F4SE/Plugins/DosimeterHUD/replay.jsonl";
+    const auto path = "Data/F4SE/Plugins/ScintillaUI/replay.jsonl";
     std::ifstream file(path, std::ios::binary);
     if (!file) { spdlog::error("Replay file unavailable: {}", path); return; }
     const auto bytes = std::filesystem::file_size(path);
     if (bytes > 4 * 1024 * 1024) { spdlog::error("Replay exceeds 4 MiB limit"); return; }
-    std::ifstream schemaFile("Data/F4SE/Plugins/DosimeterHUD/hud-messages.schema.json");
-    if (!schemaFile) { spdlog::error("Replay schema unavailable; reinstall Dosimeter HUD"); return; }
+    std::ifstream schemaFile("Data/F4SE/Plugins/ScintillaUI/hud-messages.schema.json");
+    if (!schemaFile) { spdlog::error("Replay schema unavailable; reinstall ScintillaUI"); return; }
     const auto schema = Json::parse(schemaFile, nullptr, false);
-    if (!schema.is_object()) { spdlog::error("Replay schema is invalid; reinstall Dosimeter HUD"); return; }
-    auto loaded = Dosimeter::ReadReplay(file, schema);
+    if (!schema.is_object()) { spdlog::error("Replay schema is invalid; reinstall ScintillaUI"); return; }
+    auto loaded = Scintilla::ReadReplay(file, schema);
     if (!loaded.errors.empty()) {
         for (const auto& error : loaded.errors) spdlog::error("Replay rejected: {}", error);
         return;
@@ -216,9 +216,9 @@ class MenuWatch final : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
             const std::string name(event.menuName.c_str());
             const bool opening = event.opening;
             if (opening && name == "LoadingMenu") {
-                Dosimeter::Live::ResetNativeHud();
-                Dosimeter::Mods::SetEventCapture(false);
-                Dosimeter::Mines::SetEventCapture(false);
+                Scintilla::Live::ResetNativeHud();
+                Scintilla::Mods::SetEventCapture(false);
+                Scintilla::Mines::SetEventCapture(false);
             }
             if (opening && (name == "LoadingMenu" || name == "FaderMenu") && ViewValid()) {
                 api->Hide(g_view);
@@ -227,7 +227,7 @@ class MenuWatch final : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
             }
             Queue([name, opening] {
                 if (name == "PauseMenu" && !opening) settingsDirty = true;
-                if (name == "SleepWaitMenu" && !opening) Dosimeter::Live::ClearSurvivalMessage("rest");
+                if (name == "SleepWaitMenu" && !opening) Scintilla::Live::ClearSurvivalMessage("rest");
                 if (name == "MainMenu" && opening) EndSession();
             });
         });
@@ -241,7 +241,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
     Guard([&] {
         using Messaging = F4SE::MessagingInterface;
         if (message->type == Messaging::kPostLoad) {
-            const auto ini = ReadIni("Data/F4SE/Plugins/DosimeterHUD.ini");
+            const auto ini = ReadIni("Data/F4SE/Plugins/ScintillaUI.ini");
             if (const auto it = ini.find("bLiveHud"); it != ini.end()) options.live = it->second != 0;
             if (const auto it = ini.find("bHideVanillaMeters"); it != ini.end()) options.hideVanilla = it->second != 0;
             if (const auto it = ini.find("iLocationMarkerMeters"); it != ini.end()) options.locationMeters = std::max(0, it->second);
@@ -258,13 +258,13 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                          options.live, options.hideVanilla, options.hideWidgets, options.hideText, options.hideCrosshair,
                          options.hideFlashlight, options.keepWidgetMask);
             if (options.messageLog) {
-                messageLog = spdlog::rotating_logger_mt("DosimeterMessages", "Data/F4SE/Plugins/DosimeterHUD/messages.jsonl", 2 * 1024 * 1024, 2);
+                messageLog = spdlog::rotating_logger_mt("ScintillaMessages", "Data/F4SE/Plugins/ScintillaUI/messages.jsonl", 2 * 1024 * 1024, 2);
                 messageLog->set_pattern("%v");
                 messageLog->set_level(spdlog::level::debug);
                 messageLog->flush_on(spdlog::level::debug);
             }
             api = PRISMA_UI_API::RequestPluginAPI<API>();
-            if (!api) spdlog::warn("PrismaUI V12 unavailable; Dosimeter HUD disabled");
+            if (!api) spdlog::warn("PrismaUI V12 unavailable; ScintillaUI disabled");
             else spdlog::info("Connected to PrismaUI V12 (ABI 139)");
             return;
         }
@@ -288,22 +288,22 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                         hookedMenus = true;
                     }
                 }
-                Dosimeter::Live::LogXpSettings();
-                Dosimeter::Mods::Resolve();
-                Dosimeter::QuickLootFirst::DataReady();
-                Dosimeter::Mods::RegisterSinks();
-                Dosimeter::Mines::RegisterSinks();
-                Dosimeter::Pipboy::Start("Data/F4SE/Plugins/DosimeterHUD/pipboy-tree.json");
+                Scintilla::Live::LogXpSettings();
+                Scintilla::Mods::Resolve();
+                Scintilla::QuickLootFirst::DataReady();
+                Scintilla::Mods::RegisterSinks();
+                Scintilla::Mines::RegisterSinks();
+                Scintilla::Pipboy::Start("Data/F4SE/Plugins/ScintillaUI/pipboy-tree.json");
                 CreateView();
                 if (!scheduler.joinable()) scheduler = std::jthread(Poll);
             });
             break;
         }
         case Messaging::kPreLoadGame:
-            Dosimeter::Live::SetNativeHudLoading(true);
+            Scintilla::Live::SetNativeHudLoading(true);
             generation.fetch_add(1);
-            Dosimeter::Mods::SetEventCapture(false);
-            Dosimeter::Mines::SetEventCapture(false);
+            Scintilla::Mods::SetEventCapture(false);
+            Scintilla::Mines::SetEventCapture(false);
             Queue(EndSession);
             break;
         case Messaging::kPostLoadGame: {
@@ -311,14 +311,14 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             Queue([success] {
                 EndSession();
                 session = success;
-                Dosimeter::Live::SetNativeHudLoading(!success);
+                Scintilla::Live::SetNativeHudLoading(!success);
                 if (session) CreateView();
                 spdlog::info("Save load {}; replay {}", success ? "succeeded" : "failed", success ? "available" : "disabled");
             });
             break;
         }
         case Messaging::kNewGame:
-            Queue([] { EndSession(); session = true; Dosimeter::Live::SetNativeHudLoading(false); CreateView(); });
+            Queue([] { EndSession(); session = true; Scintilla::Live::SetNativeHudLoading(false); CreateView(); });
             break;
         default: break;
         }

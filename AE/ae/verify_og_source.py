@@ -6,8 +6,8 @@ baseline=root/'.build/ae-feasibility/before'
 def og(text):
  out=[];stack=[]
  for line in text.splitlines(True):
-  if line.strip()=='#if defined(DOSIMETER_AE)':stack.append(False);continue
-  if line.strip()=='#if !defined(DOSIMETER_AE)':stack.append(True);continue
+  if line.strip()=='#if defined(SCINTILLA_AE)':stack.append(False);continue
+  if line.strip()=='#if !defined(SCINTILLA_AE)':stack.append(True);continue
   if stack and line.strip()=='#else':stack[-1]=not stack[-1];continue
   if stack and line.strip()=='#endif':stack.pop();continue
   if all(stack):out.append(line)

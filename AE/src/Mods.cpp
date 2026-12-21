@@ -6,7 +6,7 @@
 #include <RE/Fallout.h>
 #include <Windows.h>
 #include <spdlog/spdlog.h>
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #endif
 #include <algorithm>
@@ -22,7 +22,7 @@
 #include <set>
 #include <utility>
 
-namespace Dosimeter::Mods {
+namespace Scintilla::Mods {
 namespace {
 using Clock = std::chrono::steady_clock;
 
@@ -54,7 +54,7 @@ T* Lookup(std::uint32_t local, std::string_view plugin) {
 const RE::TESFile* Plugin(std::string_view name) {
     auto* data = RE::TESDataHandler::GetSingleton();
     if (!data) return nullptr;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (const auto* file = data->LookupLoadedModByName(name)) return file;
     return data->LookupLoadedLightModByName(name);
 #else
@@ -123,7 +123,7 @@ int pendingKills = 0;
 std::vector<std::uint32_t> pendingLegendaryDeaths;
 class DeathWatch final : public RE::BSTEventSink<RE::TESDeathEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent& event, RE::BSTEventSource<RE::TESDeathEvent>*) override {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         if (!AE::Enabled("bModData")) return RE::BSEventNotifyControl::kContinue;
 #endif
         try {
@@ -172,11 +172,11 @@ std::optional<AttackSeen> attack;
 }
 
 void Resolve() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", );
 #endif
     forms = Forms{};
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (AE::Enabled("bCompanions")) {
 #endif
     forms.affinity = AvByEditorId("CA_Affinity");
@@ -187,7 +187,7 @@ void Resolve() {
     spdlog::info("Companion factions: CurrentCompanionFaction {}, Liga team {}, Liga home {}",
                  forms.currentCompanion != nullptr, forms.ligaTeam != nullptr, forms.ligaHome != nullptr);
 
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     }
 #endif
     forms.karma = Lookup<RE::ActorValueInfo>(0xF99, "KARMA.esm");
@@ -267,7 +267,7 @@ void Resolve() {
     if (auto* k = Lookup<RE::BGSKeyword>(0x1ECF, "NAF.esp")) forms.sceneKeywords.push_back(k);
     if (auto* k = Lookup<RE::BGSKeyword>(0x915A, "AAF.esm")) forms.sceneKeywords.push_back(k);
 
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (AE::Enabled("bSurvival"))
 #endif
     if (auto* data = RE::TESDataHandler::GetSingleton()) {
@@ -287,7 +287,7 @@ void Resolve() {
         }
     }
     resolved = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE::modDetection = std::format("Mods: affinity AV {}, FollowerState AV {}, KARMA {}, REPUTATION {} factions, CHALLENGES {}, Immersive Legendary Mutations {}, Adrenaline perks {} (kills per rank {}), scene keywords {}",
         forms.affinity != nullptr, forms.followerState != nullptr, forms.karma != nullptr, forms.repFame.size(),
         forms.challengeQuest != nullptr, forms.mutations != nullptr, forms.adrenaline.size(), forms.adrenalinePerRank, forms.sceneKeywords.size());
@@ -318,7 +318,7 @@ void ResetSession() {
 void SetEventCapture(bool enabled) { deathEvents.SetEnabled(enabled); }
 
 void RegisterSinks() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", );
 #endif
     if (sinksRegistered) return;
@@ -331,10 +331,10 @@ void RegisterSinks() {
 bool HasKarma() { return forms.karma != nullptr; }
 
 bool IsCompanion(RE::Actor& actor) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bCompanions")) return false;
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", false);
 #endif
     if (forms.ligaHome && actor.IsInFaction(forms.ligaHome)) return false;
@@ -345,10 +345,10 @@ bool IsCompanion(RE::Actor& actor) {
 bool HasReputation() { return !forms.repFame.empty(); }
 
 std::optional<float> Affinity(RE::Actor& actor) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bCompanions")) return std::nullopt;
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", std::nullopt);
 #endif
     if (!forms.affinity) return std::nullopt;
@@ -358,10 +358,10 @@ std::optional<float> Affinity(RE::Actor& actor) {
 }
 
 void LogFollowerState(RE::Actor& actor, const std::string& name) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bCompanions")) return ;
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", );
 #endif
     if (!forms.followerState) return;
@@ -374,7 +374,7 @@ void LogFollowerState(RE::Actor& actor, const std::string& name) {
 }
 
 std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", {});
 #endif
     std::vector<std::pair<int, std::string>> found;
@@ -404,7 +404,7 @@ std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra) {
 }
 
 Json Mutations(RE::Actor& actor) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", Json::array());
 #endif
     Json out = Json::array();
@@ -441,14 +441,14 @@ Json Mutations(RE::Actor& actor) {
 }
 
 bool HasArmorPlates() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", false);
 #endif
     return forms.plateNow && forms.plateMax && forms.platePer;
 }
 
 Json ReadArmorPlates() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", nullptr);
 #endif
     if (!HasArmorPlates()) return nullptr;
@@ -464,7 +464,7 @@ Json ReadArmorPlates() {
 }
 
 Json ReadKarma() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", nullptr);
 #endif
     if (!forms.karma) return nullptr;
@@ -490,7 +490,7 @@ bool Running(const RE::TESQuest* quest) { return quest && (quest->data.flags & 0
 }
 
 std::optional<std::string> LocalFaction(Json* status) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", std::nullopt);
 #endif
     if (forms.repLocations.empty()) return std::nullopt;
@@ -506,7 +506,7 @@ std::optional<std::string> LocalFaction(Json* status) {
 }
 
 std::vector<Json> ReputationEvents() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", {});
 #endif
     std::vector<Json> out;
@@ -552,7 +552,7 @@ std::vector<Json> ReputationEvents() {
     return out;
 }
 
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 std::uint32_t ChallengeQuestId() {
     AE_GATE("bModData", 0);
     return forms.challengeQuest ? forms.challengeQuest->GetFormID() : 0;
@@ -562,7 +562,7 @@ std::uint32_t ChallengeQuestId() { return forms.challengeQuest ? forms.challenge
 #endif
 
 Json ReadChallenges(const Pipboy::Snapshot& pip) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", nullptr);
 #endif
     if (!forms.challengeQuest || !pip.connected) return nullptr;
@@ -593,7 +593,7 @@ std::optional<Json> ChallengeFromMessage(const std::string& text) {
 }
 
 Json ReadAttack(const Pipboy::Snapshot& pip, int enemyCount) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", nullptr);
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -659,10 +659,10 @@ Json ReadAttack(const Pipboy::Snapshot& pip, int enemyCount) {
 }
 
 Json ReadAdrenaline() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (!AE::Enabled("bSurvival")) return nullptr;
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", nullptr);
 #endif
     DrainDeaths();
@@ -686,7 +686,7 @@ Json ReadAdrenaline() {
 }
 
 std::vector<Json> LegendaryLootEvents(bool markers) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", {});
 #endif
     DrainDeaths();
@@ -760,7 +760,7 @@ std::vector<Json> LegendaryLootEvents(bool markers) {
 }
 
 bool PlayerInScene() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", false);
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -773,7 +773,7 @@ bool PlayerInScene() {
 }
 
 std::string PerkMenuKey() {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     AE_GATE("bModData", {});
 #endif
     std::ifstream file("Data/MCM/Settings/Keybinds.json", std::ios::binary);

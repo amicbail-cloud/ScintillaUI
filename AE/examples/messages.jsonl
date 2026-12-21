@@ -102,3 +102,5 @@
 {"crit":1}
 {"crit":null,"perk":null,"fusionLow":true}
 {"fusionLow":false}
+{"dialogue":{"speaker":"Settler","choices":true,"selected":1,"line":"The pump's running again, but that broadcast is still looping.","options":[{"text":"Tell me where the signal is coming from."},{"text":"We can both walk away from this.","tag":"persuade","level":1},{"text":"Show me what you're selling.","tag":"trade"},{"text":"Not right now.","tag":"leave","said":true}]}}
+{"dialogue":null}

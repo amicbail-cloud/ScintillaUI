@@ -1,6 +1,6 @@
 #pragma once
-namespace Dosimeter::Pipboy { struct Snapshot; }
+namespace Scintilla::Pipboy { struct Snapshot; }
 
-namespace Dosimeter::EngineProbe {
+namespace Scintilla::EngineProbe {
 void Run(const Pipboy::Snapshot& pip, const char* why);
 }

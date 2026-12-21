@@ -4,7 +4,7 @@
 #include <vector>
 #include "Core.h"
 
-namespace Dosimeter::Pipboy {
+namespace Scintilla::Pipboy {
 
 struct QuestMarker {
     std::uint32_t pipId = 0;

@@ -3,7 +3,7 @@
 #include <cctype>
 #include <cmath>
 
-namespace Dosimeter::ModData {
+namespace Scintilla::ModData {
 namespace {
 std::string Trim(std::string s) {
     const auto a = s.find_first_not_of(" \t\r\n");

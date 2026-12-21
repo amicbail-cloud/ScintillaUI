@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace Dosimeter {
+namespace Scintilla {
 using Json = nlohmann::json;
 using Ini = std::map<std::string, int>;
 struct CustomWaypoint { double x = 0, y = 0; };
@@ -27,6 +27,10 @@ LimbEffect MatchLimbEffect(std::string_view name);
 Json MakeLimbStatus(const LimbFractions& limbs, bool infected, const std::vector<std::string>& effectNames, std::uint32_t armorSlots = 0);
 bool QuickLootFirstEnabled(const Ini& defaults, const Ini& overrides);
 bool KeepGameSubtitles(bool dialogueOpen, std::string_view dialogueRule);
+// Extended Dialogue Interface replies, as our dialogue box shows them.
+std::string DialogueText(std::string raw, int type, int value);
+struct DialogueTag { std::string_view tag; int level; };
+DialogueTag TagDialogue(int challengeLevel, int challengeResult, bool barter, bool inventory, bool endsScene);
 struct Keybind { int code = 0; int modifiers = 0; };
 std::optional<Keybind> FindKeybind(std::istream& input, std::string_view modName, std::string_view id);
 

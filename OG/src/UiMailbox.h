@@ -4,7 +4,7 @@
 #include <optional>
 #include <utility>
 
-namespace Dosimeter {
+namespace Scintilla {
 template <class Request, class Result>
 class UiMailbox {
 public:

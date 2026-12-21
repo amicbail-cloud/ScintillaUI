@@ -22,10 +22,10 @@ try {
     if ((Test-Path $flag) -and ((Get-Content $flag -Raw).Trim() -eq 'yes')) { $Clean = $true; Set-Content $flag 'no' }
     if ($Clean) { $cfg += '-c' }
     Run 'xmake configure' $cfg
-    if ($env:DOSIMETER_VERBOSE -or ((Test-Path (Join-Path $projectRoot '.build\verbose')) -and ((Get-Content (Join-Path $projectRoot '.build\verbose') -Raw).Trim() -eq 'yes'))) { Run 'core (verbose)' @('build', '-v', 'dosimeter-core') }
-    Run 'DLL build' @('build', 'DosimeterHUD')
-    Run 'Test build' @('build', 'dosimeter-tests')
-    & .\build\tests\dosimeter-tests.exe 2>&1 | ForEach-Object { Add-Content -LiteralPath $log -Value "$_" -Encoding UTF8; "$_" } | Out-Host
+    if ($env:SCINTILLA_VERBOSE -or ((Test-Path (Join-Path $projectRoot '.build\verbose')) -and ((Get-Content (Join-Path $projectRoot '.build\verbose') -Raw).Trim() -eq 'yes'))) { Run 'core (verbose)' @('build', '-v', 'scintilla-core') }
+    Run 'DLL build' @('build', 'ScintillaUI')
+    Run 'Test build' @('build', 'scintilla-tests')
+    & .\build\tests\scintilla-tests.exe 2>&1 | ForEach-Object { Add-Content -LiteralPath $log -Value "$_" -Encoding UTF8; "$_" } | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Core tests failed' }
     if ($Package) { & "$PSScriptRoot\package.ps1" }
 } finally { Pop-Location }

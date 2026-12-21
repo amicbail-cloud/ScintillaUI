@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace Dosimeter::Live {
+namespace Scintilla::Live {
 
 struct Raw {
     bool valid = false;
@@ -66,6 +66,7 @@ struct NativeHudSnapshot {
     HudText text;
     Json crosshair = nullptr;
     Json extras = nullptr;
+    Json dialogue = nullptr;
     bool flashlight = false, hidden = false, visibilityApplied = false;
 };
 struct NativeHudRequest {
@@ -75,13 +76,14 @@ struct NativeHudRequest {
     bool keepSubtitles = false;
     bool hideExtras = false;
     bool hidePaBattery = false;
+    bool dialogue = false;
 };
 NativeHudSnapshot LatestNativeHud();
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
 void SetNativeHudLoading(bool loading);
 void LogXpSettings();
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 void LogAeSelfCheck(const Json& snapshot, const Pipboy::Snapshot& pip);
 #endif
 std::string ToUtf8(std::string_view text);

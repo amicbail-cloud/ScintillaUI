@@ -10,7 +10,7 @@
 #include <valijson/schema.hpp>
 #include <valijson/schema_parser.hpp>
 #include <valijson/validator.hpp>
-namespace Dosimeter {
+namespace Scintilla {
 std::optional<CustomWaypoint> ReadCustomWaypoint(std::optional<double> x, std::optional<double> y, bool visible) {
     if (!visible || !x || !y || !std::isfinite(*x) || !std::isfinite(*y)) return std::nullopt;
     return CustomWaypoint{*x, *y};
@@ -77,6 +77,32 @@ Ini ReadMainIni(std::istream& input) {
     return result;
 }
 bool KeepGameSubtitles(bool dialogueOpen, std::string_view dialogueRule) { return dialogueOpen && dialogueRule != "show"; }
+std::string DialogueText(std::string raw, int type, int value) {
+    std::string out;
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        // The game's text can carry Flash markup; a reply's own "<" is kept.
+        if (raw[i] == '<' && i + 1 < raw.size() && (std::isalpha(static_cast<unsigned char>(raw[i + 1])) || raw[i + 1] == '/')) {
+            if (const auto end = raw.find('>', i); end != std::string::npos) { i = end; continue; }
+        }
+        out += raw[i];
+    }
+    // XDI's number options carry a placeholder for the chosen amount.
+    if (type == 1)
+        if (const auto at = out.find("$$val"); at != std::string::npos) out.replace(at, 5, "< " + std::to_string(value) + " >");
+    return out;
+}
+DialogueTag TagDialogue(int challengeLevel, int challengeResult, bool barter, bool inventory, bool endsScene) {
+    if (challengeLevel > 0 && challengeResult == -1) {
+        // 1/5 easy, 2/6 medium, 3/7 hard, as XDI colours them.
+        const int level = challengeLevel == 1 || challengeLevel == 5 ? 1 : challengeLevel == 2 || challengeLevel == 6 ? 2
+                          : challengeLevel == 3 || challengeLevel == 7 ? 3 : 0;
+        return {"persuade", level};
+    }
+    if (barter) return {"trade", 0};
+    if (inventory) return {"inventory", 0};
+    if (endsScene) return {"leave", 0};
+    return {"", 0};
+}
 bool QuickLootFirstEnabled(const Ini& defaults, const Ini& overrides) {
     return Setting(defaults, overrides, "bQuickLootFirst", 1, 1) != 0;
 }
@@ -135,7 +161,8 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
         {"bBossBar", "showBossBar", 1},
         {"bEnemyMarkers", "showEnemyMarkers", 1},
         {"bShowFeed", "showFeed", 1},
-        {"bShowStealth", "showStealth", 1}
+        {"bShowStealth", "showStealth", 1},
+        {"bDialogueBox", "dialogueBox", 1}
     };
     for (const auto& setting : booleans) settings[setting.hud] = get(setting.ini, setting.fallback, 1) != 0;
     struct Element { const char* ini; const char* hud; int fallback; };

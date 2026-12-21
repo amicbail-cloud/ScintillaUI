@@ -1,7 +1,7 @@
 #include "EngineProbe.h"
 #include "Pipboy.h"
 
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #include "EngineLayout.h"
 #endif
@@ -19,16 +19,16 @@
 #include <string>
 #include <vector>
 
-namespace Dosimeter::EngineProbe {
+namespace Scintilla::EngineProbe {
 namespace {
-#if defined(DOSIMETER_AE)
-using Dosimeter::EngineLayout::TeleportLinkM;
-using Dosimeter::EngineLayout::SpaceNodeM;
-using Dosimeter::EngineLayout::TeleportPathM;
-using Dosimeter::EngineLayout::RefDataM;
-using Dosimeter::EngineLayout::QuestTargetM;
-using Dosimeter::EngineLayout::QuestTargetArrayM;
-using Dosimeter::EngineLayout::QuestObjectiveM;
+#if defined(SCINTILLA_AE)
+using Scintilla::EngineLayout::TeleportLinkM;
+using Scintilla::EngineLayout::SpaceNodeM;
+using Scintilla::EngineLayout::TeleportPathM;
+using Scintilla::EngineLayout::RefDataM;
+using Scintilla::EngineLayout::QuestTargetM;
+using Scintilla::EngineLayout::QuestTargetArrayM;
+using Scintilla::EngineLayout::QuestObjectiveM;
 #else
 struct TeleportLinkM {
     RE::TESObjectREFR* door;
@@ -82,8 +82,8 @@ static_assert(sizeof(QuestObjectiveM) == 0x28);
 
 #endif
 
-#if defined(DOSIMETER_AE)
-using Dosimeter::EngineLayout::Readable;
+#if defined(SCINTILLA_AE)
+using Scintilla::EngineLayout::Readable;
 #else
 bool Readable(const void* p, std::size_t n) {
     if (!p) return false;
@@ -114,8 +114,8 @@ std::string Hex(const void* p, std::size_t n) {
 }
 
 std::string PoolText(void* entry) {
-#if defined(DOSIMETER_AE)
-    return Dosimeter::EngineLayout::PoolText(entry).substr(0, 160);
+#if defined(SCINTILLA_AE)
+    return Scintilla::EngineLayout::PoolText(entry).substr(0, 160);
 #else
     if (!entry || !Readable(entry, 0x18)) return "<none>";
     const auto* e = static_cast<const RE::BSStringPool::Entry*>(entry);
@@ -149,17 +149,17 @@ void LogMapMarker(const char* tag, RE::TESObjectREFR* ref, double px, double py)
     if (!ref) return;
     RE::BSExtraData* extra = ref->extraList ? ref->extraList->GetByType(RE::EXTRA_DATA_TYPE::kMapMarker) : nullptr;
     void* data = nullptr;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (extra && Readable(extra, sizeof(RE::ExtraMapMarker))) data = static_cast<RE::ExtraMapMarker*>(extra)->mapMarkerData;
 #else
     if (extra && Readable(extra, 0x20)) data = *reinterpret_cast<void**>(reinterpret_cast<char*>(extra) + 0x18);
 #endif
     std::string name = "<no data>";
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     if (data && Readable(data, sizeof(RE::MapMarkerData))) {
-        name = Dosimeter::EngineLayout::MarkerName(data);
+        name = Scintilla::EngineLayout::MarkerName(data);
         spdlog::info("Engine probe: marker type at 0x12 = {}, native header member (0x14) = {}",
-            Dosimeter::EngineLayout::MarkerType(data), Dosimeter::EngineLayout::NativeMarkerType(data));
+            Scintilla::EngineLayout::MarkerType(data), Scintilla::EngineLayout::NativeMarkerType(data));
     }
 #else
     if (data && Readable(data, 0x18)) name = PoolText(*reinterpret_cast<void**>(static_cast<char*>(data) + 0x08));
@@ -170,8 +170,8 @@ void LogMapMarker(const char* tag, RE::TESObjectREFR* ref, double px, double py)
 }
 
 void Run(const Pipboy::Snapshot& pip, const char* why) {
-#if defined(DOSIMETER_AE)
-    if (!Dosimeter::AE::Enabled("bCompass")) return;
+#if defined(SCINTILLA_AE)
+    if (!Scintilla::AE::Enabled("bCompass")) return;
     AE_GATE("bEngineQuests", );
 #endif
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -212,20 +212,20 @@ void Run(const Pipboy::Snapshot& pip, const char* why) {
         if (!Readable(quest, 0x120) || !Readable(arr, sizeof(QuestTargetArrayM))) { spdlog::info("Engine probe:   quest entry unreadable"); continue; }
         spdlog::info("Engine probe:   quest {:08X} '{}' flags {:04X}: {} targets (raw {})", quest->GetFormID(), FormName(quest),
             quest->data.flags, arr->targets.size(), Hex(arr, 0x20));
-#if defined(DOSIMETER_AE)
-        if (!Dosimeter::EngineLayout::ArrayReadable(arr->targets)) continue;
+#if defined(SCINTILLA_AE)
+        if (!Scintilla::EngineLayout::ArrayReadable(arr->targets)) continue;
 #endif
         for (auto* t : arr->targets) {
             if (++lines > 60) break;
             if (!Readable(t, sizeof(QuestTargetM))) { spdlog::info("Engine probe:     target unreadable"); continue; }
             spdlog::info("Engine probe:     target flags {:02X} alias {} refs {}", t->flags, t->targetAlias, t->target.size());
-#if defined(DOSIMETER_AE)
-            if (!Dosimeter::EngineLayout::ArrayReadable(t->target)) continue;
+#if defined(SCINTILLA_AE)
+            if (!Scintilla::EngineLayout::ArrayReadable(t->target)) continue;
 #endif
             for (auto* r : t->target) {
                 if (!Readable(r, 0x60)) { spdlog::info("Engine probe:       refdata unreadable"); continue; }
-#if defined(DOSIMETER_AE)
-                if (!Readable(r, sizeof(RefDataM)) || !Dosimeter::EngineLayout::ArrayReadable(r->teleportPath.doors)) continue;
+#if defined(SCINTILLA_AE)
+                if (!Readable(r, sizeof(RefDataM)) || !Scintilla::EngineLayout::ArrayReadable(r->teleportPath.doors)) continue;
 #endif
                 auto ref = r->reference.get();
                 spdlog::info("Engine probe:       ref {} | path doors {} spaces {} start ({:.0f},{:.0f}) end ({:.0f},{:.0f}) mapOnly {}",
@@ -251,7 +251,7 @@ void Run(const Pipboy::Snapshot& pip, const char* why) {
     for (auto& h : current) { if (m++ >= 20) break; if (auto r = h.get()) LogMapMarker("current", r.get(), px, py); }
     auto* world = cell && !cell->IsInterior() ? cell->worldSpace : nullptr;
     if (world && world->persistentCell) {
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         std::vector<RE::NiPointer<RE::TESObjectREFR>> held;
         {
             RE::BSAutoLock guard{world->persistentCell->spinLock};
@@ -260,7 +260,7 @@ void Run(const Pipboy::Snapshot& pip, const char* why) {
         const auto total = held.size();
         std::vector<RE::TESObjectREFR*> markers;
         for (const auto& ref : held)
-            if (Readable(ref.get(), sizeof(RE::TESObjectREFR)) && Dosimeter::EngineLayout::MapMarkerBytes(ref.get()))
+            if (Readable(ref.get(), sizeof(RE::TESObjectREFR)) && Scintilla::EngineLayout::MapMarkerBytes(ref.get()))
                 markers.push_back(ref.get());
 #else
         std::vector<RE::TESObjectREFR*> markers;

@@ -4,7 +4,7 @@
 #include <iostream>
 #include <sstream>
 int main(int argc, char** argv) {
-    using namespace Dosimeter::AE;
+    using namespace Scintilla::AE;
     assert(argc == 2);
     Options options;
     for (auto key : kSwitches) assert(options.Enabled(key));

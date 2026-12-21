@@ -11,7 +11,7 @@ class Actor;
 class ExtraDataList;
 }
 
-namespace Dosimeter::Mods {
+namespace Scintilla::Mods {
 
 void Resolve();
 void ResetSession();

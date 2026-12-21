@@ -11,7 +11,7 @@
 #include <cstring>
 #include <type_traits>
 
-namespace Dosimeter::EngineLayout {
+namespace Scintilla::EngineLayout {
 #define AE_SIZE(mirror, native) static_assert(sizeof(mirror) == sizeof(RE::native))
 #define AE_MEMBER(mirror, native, member) static_assert(offsetof(mirror, member) == offsetof(RE::native, member))
 AE_SIZE(TeleportLinkM, TeleportLink);

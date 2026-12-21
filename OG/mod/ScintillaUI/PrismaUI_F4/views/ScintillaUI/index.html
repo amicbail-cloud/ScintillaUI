@@ -1,0 +1,451 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScintillaUI</title>
+<link rel="stylesheet" href="styles.css">
+</head><body>
+
+<div class="page">
+  <header class="head">
+    <h1>ScintillaUI</h1>
+    <p>Browser preview for the PrismaUI F4 view. Built on Phosphor HUD (MIT).</p>
+  </header>
+
+  <div class="viewport" id="viewport">
+    <div class="stage" id="stage">
+      <canvas id="scene" width="1920" height="1080"></canvas>
+      <div class="dlg" id="dlg" aria-live="polite"><i class="dlg-floor"></i><div class="dlg-choices"><i class="dlg-shade"></i><i class="dlg-rule"></i><i class="dlg-mark"></i><div class="dlg-who" id="dlgWho"></div><div class="dlg-window"><ul id="dlgList"></ul></div></div><p class="dlg-line" id="dlgLine"></p></div>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+        <mask id="segBig" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><circle cx="32" cy="32" r="28" fill="none" stroke="#fff" stroke-width="8" pathLength="100" stroke-dasharray="4.1 0.9"/></mask>
+        <mask id="segSm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><circle cx="32" cy="32" r="28" fill="none" stroke="#fff" stroke-width="8" pathLength="100" stroke-dasharray="7.6 2.4"/></mask>
+        <mask id="segPm" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><circle cx="24" cy="24" r="22" fill="none" stroke="#fff" stroke-width="6" pathLength="100" stroke-dasharray="5.4 0.85"/></mask>
+      </defs></svg>
+      <div class="ctxmock" id="ctxMock"><span class="cm-pa" id="cmPa"></span><span class="cm-label" id="cmLabel"></span></div>
+      <div class="fx-jet" id="fxJet"></div>
+      <div class="fx-hurt" id="fxHurt"></div>
+
+      <div class="cg" data-g="msg"><div class="w msg glass" id="msg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v6M12 16.6v.1" stroke-linecap="round"/></svg>
+        <div><em id="msgTitle">Tutorial</em><p id="msgText"></p></div>
+      </div></div>
+
+      <div class="cg" data-g="target"><div class="w target" id="target">
+        <div class="t-row">
+          <span class="t-name"><svg id="tStar" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><span id="tName">Raider</span></span>
+          <span class="t-lvl" id="tLvl">LVL 14</span>
+        </div>
+        <div class="t-bar"><i class="ghost" id="tGhost"></i><i class="fill" id="tFill"></i></div>
+        <div class="t-muts" id="tMuts"></div>
+      </div></div>
+
+      <div class="cg" data-g="feed"><ul class="w feed" id="feed"></ul></div>
+
+      <div class="rcol" id="rcol">
+      <div class="cg" data-g="tracker"><div class="w tracker" id="tracker">
+        <div class="tr-title"><span id="trTitle"></span><svg viewBox="0 0 12 12"><path d="M6 .8L11.2 6 6 11.2.8 6z"/></svg></div>
+        <ul class="tr-obj" id="trObj"></ul>
+        <div class="tr-more" id="trMore"></div>
+      </div></div>
+      <div class="cg" data-g="tracker"><div class="w chal" id="chal">
+        <div class="ch-title">Challenges<svg viewBox="0 0 16 16"><circle cx="8" cy="10" r="4.2"/><path d="M5.2 1.5L8 5.8l2.8-4.3M8 8.2v1.6l1 .6"/></svg></div>
+        <ul class="ch-list" id="chList"></ul>
+      </div></div>
+      <div class="cg" data-g="alert"><div class="w salert" id="salert" role="status" aria-live="polite">
+        <div class="sa-head"><span class="sa-eye" id="saEye">Under attack</span><svg class="sa-ico" viewBox="0 0 18 18"><path class="f" d="M4.5 8.5L9 4.5l4.5 4V15h-9z"/><path d="M2.5 9.5L9 3.5l6.5 6M4.5 8v7h9V8M7.8 15v-3.5h2.4V15"/></svg></div>
+        <div class="sa-name" id="saName"></div>
+        <div class="sa-meta" id="saMeta"></div>
+        <div class="sa-line" id="saLine"></div>
+        <div class="sa-bar" id="saBar" hidden><span class="sa-segs" id="saSegs"></span><small id="saCount"></small></div>
+        <div class="sa-vb" id="saVb" hidden>Vertibird support inbound</div>
+      </div></div>
+      </div>
+
+      <div class="cg" data-g="banner"><div class="w lvlup" id="lvlup" role="status" aria-live="polite">
+        <div class="lu-ring">
+          <svg viewBox="0 0 190 190"><circle class="tk" cx="95" cy="95" r="88"/><circle class="arc" cx="95" cy="95" r="95" stroke-dasharray="597" stroke-dashoffset="597"/></svg>
+          <div class="lu-eye">Level up</div>
+          <div class="lu-num" id="luNum">24</div>
+        </div>
+        <div class="lu-sub" id="luSub"></div>
+        <div class="lu-hint" id="luHint" hidden><span class="kbd" id="luKey">K</span><span>Open the perk menu</span></div>
+      </div></div>
+      <div class="cg" data-g="banner"><div class="w qbanner" id="quest">
+        <div class="q-eye" id="qEye">Quest completed</div>
+        <div class="q-title" id="qTitle"></div>
+        <div class="q-rule"></div>
+        <ul class="q-obj" id="qObj"></ul>
+      </div></div>
+
+      <div class="cg" data-g="cross" data-crosshair><div class="w cross" id="cross">
+        <div class="ring" id="ring"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+        <span class="dot"></span>
+      </div></div>
+      <div class="cg" data-g="cross" data-hitmarker><div class="w cross">
+        <svg class="hit" id="hit" viewBox="0 0 32 32" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l6 6M27 5l-6 6M5 27l6-6M27 27l-6-6"/></svg>
+      </div>
+      </div><div class="cg" data-g="cross">
+      <div class="w sneakatk" id="sneakAtk"></div>
+      <div class="w hint" id="hint"><span class="kbd">Hold V</span> Workbench</div>
+
+      <div class="cg" data-g="mines">
+        <div class="w minelayer" id="mineLayer"></div>
+        <div class="w mdir" id="mineDir"></div>
+        <div class="w mchip" id="mineChip"></div>
+      </div>
+
+      <div class="w loot glass" id="loot">
+        <div class="l-head"><b id="lName">Wooden Crate</b><small id="lWt">WT 3.5</small></div>
+        <ul class="l-list" id="lList"></ul>
+        <div class="l-keys" id="lKeys"><span><span class="kbd">E</span> Take</span><span><span class="kbd">R</span> Take all</span><span><span class="kbd">Tab</span> Transfer</span></div>
+      </div></div>
+
+      <div class="w vitals" id="vitals" data-dim>
+        <div data-g="party" class="cgi party" id="party" hidden></div>
+        <div data-g="vitals" class="cgi loc">
+          <div class="lmeta"><span id="locSub">Commonwealth</span><span class="lsep" id="clockSep">·</span><span class="clock" id="clock"><svg viewBox="0 0 12 12" id="clockIco"></svg><span id="clockTxt"></span></span><span class="lsep" id="repSep" hidden>·</span><span class="lrep" id="lrep" hidden><svg viewBox="0 0 12 12"><path d="M6 .8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z"/></svg><span id="lrepTxt"></span></span></div>
+          <span class="lname" id="locName">Sanctuary Hills</span>
+        </div>
+        <div data-g="vitals" class="cgi xp" id="xp">
+          <span class="lvl">LVL<b id="lvl">23</b></span>
+          <span class="perkchip" id="perkChip" hidden></span>
+          <div class="xpbar"><i id="xpFill"></i></div>
+          <span class="xppct" id="xpPct">72%</span>
+          <span class="karma" id="karma" hidden><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path class="k-f" d="M8 1.5a6.5 6.5 0 0 1 0 13 3.25 3.25 0 0 1 0-6.5 3.25 3.25 0 0 0 0-6.5z"/><circle cx="8" cy="4.75" r="1" class="k-f"/></svg><b id="karmaAlign">Neutral</b><small id="karmaTitle"></small></span>
+        </div>
+        <div data-g="vitals" class="cgi cores" id="cores">
+          <div class="core" id="k-hp" style="--c:var(--hp)"></div>
+          <div class="core" id="k-ap" style="--c:var(--st)"></div>
+          <div class="core" id="k-rad" style="--c:var(--amber)"></div>
+          <div class="core sm away" id="k-wt" style="--c:var(--pip)"></div>
+          <span class="gap survival-only" id="needsGap"></span>
+          <div class="core sm survival-only" id="k-food" style="--c:var(--pip)"></div>
+          <div class="core sm survival-only" id="k-water" style="--c:var(--st)"></div>
+          <div class="core sm survival-only" id="k-rest" style="--c:var(--pip)"></div>
+        </div>
+      </div>
+
+      <div class="cg" data-g="warn"><div class="w warnlayer" id="warnLayer"><div id="dmgArc" class="dmgarc"><svg viewBox="0 0 520 520"><path d="M162 49A232 232 0 0 1 358 49" /></svg></div><div id="threats"></div></div></div>
+      <div class="cg" data-g="warn"><div class="w critm" id="critm" hidden><span id="critLbl">Critical</span><i><u id="critFill"></u></i></div></div>
+      <div class="cg" data-g="warn"><div class="w fusion" id="fusion" role="status" hidden>Fusion core low</div></div>
+      <div class="cg" data-g="feed"><div class="w perkpop" id="perkPop" role="status"></div></div>
+
+      <div class="cg" data-g="stealth"><div class="w stealth" id="stealth" role="status" aria-live="polite">
+        <span class="st-label" id="stLabel">Hidden</span>
+        <div class="st-row"><span class="st-bar l"><i id="stL"></i></span><svg class="st-eye" id="stEye" viewBox="0 0 24 24"></svg><span class="st-bar r"><i id="stR"></i></span></div>
+      </div></div>
+      <div class="cg" data-g="subs"><div class="w subs" id="subs"><b id="subWho"></b><p id="subLine"></p></div></div>
+      <div class="cg" data-g="compass"><div class="w compass" id="compass" data-dim>
+        <div class="cbar"><div id="ticks"></div></div>
+        <div id="marks"></div>
+        <div class="needle"></div>
+        <div class="hdg" id="hdg">000°</div>
+        <div class="cfocus" id="cfocus"></div>
+      </div></div>
+
+      <div class="cg" data-g="kit"><div class="w limbbox" id="limbBox" data-dim>
+        <div class="limbs" id="limbs" role="group" aria-label="Limb condition">
+          <div class="lfig">
+            <div class="lz" id="lz-torso" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-lleg" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-rleg" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-larm" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-rarm" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-head" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lstat" id="ls-head"></div>
+            <div class="lstat" id="ls-torso"></div>
+            <div class="lstat" id="ls-rarm"></div>
+            <div class="lstat" id="ls-larm"></div>
+            <div class="lstat" id="ls-rleg"></div>
+            <div class="lstat" id="ls-lleg"></div>
+          </div>
+          <div class="lb ok" id="lb-head" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Head"><b>H</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-rarm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Right arm"><b>RA</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-rleg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Right leg"><b>RL</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-torso" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Torso"><b>T</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-larm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Left arm"><b>LA</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-lleg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Left leg"><b>LL</b><i><u></u></i></div>
+          <div class="lb lb-all ok" id="lb-all" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="All limbs"><b>ALL</b><i><u></u></i></div>
+        </div>
+      </div></div>
+
+      <div class="w kit" id="kit">
+        <div data-g="effects" class="cgi effects" id="effects" aria-label="Active effects"></div>
+        <div class="cgi" data-g="kit"><div class="kit-row" data-dim>
+          <div class="ammo" id="ammo">
+            <div class="adren" id="adren" hidden><span class="ad-segs" id="adSegs"></span><small>Adrenaline <b id="adRank">0</b></small></div>
+            <div class="wleg" id="wLeg" hidden><svg viewBox="0 0 12 12"><path d="M6 .8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z"/></svg><span id="wLegTxt"></span></div>
+            <div class="wname" id="wName">10mm Pistol</div>
+            <div class="mag"><span class="clip" id="clip">12</span><span class="sep"></span><span class="res" id="res">216</span></div>
+            <div class="nade" id="nadeRow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="14" r="6.5"/><path d="M9 7.5h4V5h-4zM13 6h3l2 2" stroke-linejoin="round"/></svg><b id="nade">08</b><span class="nn" id="nadeName">FRAG</span></div>
+            <div class="lamp gone" id="lamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="9.5" width="8" height="5" rx="1"/><path d="M10 9.5l4-2.5v10l-4-2.5"/><path d="M17 9l4-2M17.5 12H22M17 15l4 2"/></svg><span>LIGHT</span></div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" id="controls">
+    <div class="ctl-group"><span>Combat</span>
+      <button type="button" id="b-target" data-act="target">Spot enemy</button>
+      <button type="button" id="b-fire" data-act="fire">Fire</button>
+      <button type="button" id="b-reload" data-act="reload">Reload</button>
+      <button type="button" id="b-dmg" data-act="damage">Take damage</button>
+      <button type="button" id="b-rad" data-act="rad">Radiation</button>
+      <button type="button" id="b-throw" data-act="throw">Throw grenade</button>
+      <button type="button" id="b-cycle" data-act="cycle">Cycle explosive</button>
+      <button type="button" id="b-unequip" data-act="unequip">Unequip grenade</button>
+      <button type="button" id="b-cycler" data-act="cycler" aria-pressed="true">Explosives Cycler: on</button>
+      <button type="button" id="b-combat" data-act="combat" aria-pressed="false">Combat mode</button>
+    </div>
+    <div class="ctl-group" id="ctxButtons"><span>Game screen</span>
+      <button type="button" id="b-ctx-explore" data-act="ctx" data-ctx="explore" aria-pressed="true">Exploring</button>
+      <button type="button" id="b-ctx-ads" data-act="ctx" data-ctx="ads" aria-pressed="false">Iron sights</button>
+      <button type="button" id="b-ctx-scope" data-act="ctx" data-ctx="scope" aria-pressed="false">Scope</button>
+      <button type="button" id="b-ctx-vats" data-act="ctx" data-ctx="vats" aria-pressed="false">VATS</button>
+      <button type="button" id="b-ctx-dialogue" data-act="ctx" data-ctx="dialogue" aria-pressed="false">Dialogue</button>
+      <button type="button" id="b-ctx-wheel" data-act="ctx" data-ctx="wheel" aria-pressed="false">Wheel menu</button>
+      <button type="button" id="b-ctx-workshop" data-act="ctx" data-ctx="workshop" aria-pressed="false">Workshop</button>
+      <button type="button" id="b-ctx-menu" data-act="ctx" data-ctx="menu" aria-pressed="false">Pip-Boy</button>
+      <button type="button" id="b-ctx-scene" data-act="ctx" data-ctx="scene" aria-pressed="false">Animation scene</button>
+      <button type="button" id="b-ctx-photo" data-act="ctx" data-ctx="photo" aria-pressed="false">Photo mode</button>
+      <button type="button" id="b-ctx-hidden" data-act="ctx" data-ctx="hidden" aria-pressed="false">HUD toggled off</button>
+      <button type="button" id="b-pa" data-act="pa" aria-pressed="false">Power armour: off</button>
+    </div>
+    <div class="ctl-group"><span>Leveling</span>
+      <button type="button" id="b-xp" data-act="xp">Gain 150 XP</button>
+      <button type="button" id="b-xpbig" data-act="xpbig">Gain 3 levels at once</button>
+      <button type="button" id="b-perkspend" data-act="perkspend">Spend perk points</button>
+      <button type="button" id="b-skills" data-act="skills" aria-pressed="false">Skill points: off</button>
+    </div>
+    <div class="ctl-group"><span>Legendaries</span>
+      <button type="button" id="b-legspot" data-act="legspot">Spot a legendary</button>
+      <button type="button" id="b-legfire" data-act="fire">Shoot it</button>
+      <button type="button" id="b-legpick" data-act="legpick">Pick up legendary drop</button>
+      <button type="button" id="b-mutfeed" data-act="mutfeed" aria-pressed="false">Mutation notices: subtle</button>
+    </div>
+    <div class="ctl-group"><span>Karma, reputation</span>
+      <button type="button" id="b-kgood" data-act="kgood">Good deed</button>
+      <button type="button" id="b-kbad" data-act="kbad">Steal something</button>
+      <button type="button" id="b-rfame" data-act="rfame">Help Diamond City</button>
+      <button type="button" id="b-rinf" data-act="rinf">Anger the Gunners</button>
+      <button type="button" id="b-rdisc" data-act="rdisc">Discover a faction</button>
+      <button type="button" id="b-rtown" data-act="rtown">Enter Diamond City</button>
+      <button type="button" id="b-chprog" data-act="chprog">Challenge progress</button>
+    </div>
+    <div class="ctl-group"><span>Mines</span>
+      <button type="button" id="b-minefield" data-act="minefield">Walk into a minefield</button>
+      <button type="button" id="b-disarm" data-act="disarm">Disarm closest</button>
+      <button type="button" id="b-backoff" data-act="backoff">Back away</button>
+    </div>
+    <div class="ctl-group"><span>Settlement</span>
+      <button type="button" id="b-atk" data-act="atk">Attack declared</button>
+      <button type="button" id="b-arrive" data-act="arrive">Arrive at settlement</button>
+      <button type="button" id="b-atkkill" data-act="atkkill">Kill attacker</button>
+      <button type="button" id="b-vb" data-act="vb">Vertibird support</button>
+      <button type="button" id="b-atkleave" data-act="atkleave">Leave (attack ends)</button>
+      <button type="button" id="b-patrol" data-act="patrol">Patrol report</button>
+    </div>
+    <div class="ctl-group"><span>Survival</span>
+      <button type="button" id="b-surv" data-act="surv" aria-pressed="true">Survival mode: on</button>
+      <button type="button" id="b-kill" data-act="kill">Get a kill</button>
+      <button type="button" id="b-sleep" data-act="sleep">Sleep 8 hours</button>
+      <button type="button" id="b-meat" data-act="meat">Eat raw meat</button>
+      <button type="button" id="b-dirty" data-act="dirty">Drink dirty water</button>
+      <button type="button" id="b-anti" data-act="anti">Antibiotics</button>
+      <button type="button" id="b-heavy" data-act="heavy">Pick up heavy loot</button>
+      <button type="button" id="b-drop" data-act="drop">Drop loot</button>
+    </div>
+    <div class="ctl-group"><span>Stealth</span>
+      <button type="button" id="b-crouch" data-act="crouch" aria-pressed="false">Crouch / stand</button>
+      <button type="button" id="b-noise" data-act="noise">Make noise</button>
+      <button type="button" id="b-spotted" data-act="spotted">Get spotted</button>
+      <button type="button" id="b-lose" data-act="lose">Break line of sight</button>
+    </div>
+    <div class="ctl-group"><span>Companion</span>
+      <button type="button" id="b-cadd" data-act="cadd">Add companion</button>
+      <button type="button" id="b-cwait" data-act="cwait">Team wait / follow</button>
+      <button type="button" id="b-chit" data-act="chit">Companion hit</button>
+      <button type="button" id="b-clike" data-act="clike">Liked that</button>
+      <button type="button" id="b-cdislike" data-act="cdislike">Disliked that</button>
+      <button type="button" id="b-cdismiss" data-act="cdismiss">Dismiss</button>
+    </div>
+    <div class="ctl-group"><span>Chems &amp; meds</span>
+      <button type="button" id="b-stim" data-act="fx" data-fx="stim">Stimpak</button>
+      <button type="button" id="b-psycho" data-act="fx" data-fx="psycho">Psycho</button>
+      <button type="button" id="b-medx" data-act="fx" data-fx="medx">Med-X</button>
+      <button type="button" id="b-jet" data-act="fx" data-fx="jet">Jet</button>
+      <button type="button" id="b-buffout" data-act="fx" data-fx="buffout">Buffout</button>
+      <button type="button" id="b-radx" data-act="fx" data-fx="radx">Rad-X</button>
+      <button type="button" id="b-nuka" data-act="fx" data-fx="nuka">Nuka-Cola</button>
+      <button type="button" id="b-radaway" data-act="fx" data-fx="radaway">RadAway</button>
+    </div>
+    <div class="ctl-group"><span>Compass</span>
+      <button type="button" id="b-left" data-act="left">Turn left</button>
+      <button type="button" id="b-right" data-act="right">Turn right</button>
+      <button type="button" id="b-face" data-act="face">Face quest</button>
+      <button type="button" id="b-indoors" data-act="indoors">Quest door / inside</button>
+      <button type="button" id="b-swap" data-act="swap">Switch tracked quest</button>
+      <button type="button" id="b-pin" data-act="pin">Drop map pin</button>
+    </div>
+    <div class="ctl-group"><span>World</span>
+      <button type="button" id="b-loot" data-act="loot">Open container</button>
+      <button type="button" id="b-item" data-act="item">Pick up item</button>
+      <button type="button" id="b-quest" data-act="quest">Complete quest</button>
+      <button type="button" id="b-talk" data-act="talk">Dialogue</button>
+      <button type="button" id="b-time" data-act="time">Pass 1 hour</button>
+    </div>
+  </div>
+
+  <details class="api" id="rulesPanel" open>
+    <summary>What shows where</summary>
+    <p>Your plugin passes along which game menus are open, plus a few flags (power armour, iron sights, animation scenes, photo mode, HUD toggled off). Scintilla turns that into one situation, using the highest one in this list, and shows, dims or hides each part of the HUD. Every row can be overridden from Scintilla's settings page. The highlighted row is the situation the preview is in now.</p>
+    <div class="rules-wrap"><table class="rules" id="rulesTable"></table></div>
+    <div class="legend"><span style="color:var(--pip)">● shown</span><span style="color:var(--amber)">◐ dimmed</span><span>· hidden</span></div>
+  </details>
+
+  <details class="api">
+    <summary>Wiring it into PrismaUI F4</summary>
+    <p>Out of combat the vitals, compass and weapon panel sit at half opacity and brighten for five seconds whenever their values change. In combat everything stays lit. Active effect timers never dim, and they blink through their last ten seconds. When the page loads inside the game (file:// or the Ultralight renderer) the preview scene and these controls hide and the background turns transparent.</p>
+    <p>Health and AP are slim bars. Radiation takes a striped yellow section from the end of the health bar, and survival fatigue does the same to AP. Food, water, rest, weight and rads are small rings above the bars. A gold outline means a chem is boosting that stat: Buffout on health, Nuka-Cola or Jet on AP, Rad-X on rads.</p>
+    <p>Companion portraits come from Companion Status UI Remastered and load from the <code>portraits</code> folder next to <code>index.html</code>, so this hosted preview shows plain icons instead. To see them, open <code>index.html#preview</code> from that folder in a browser.</p>
+    <p>All updates go through one global, <code>hudUpdate(json)</code>, so your F4SE plugin only needs to send one string per tick. Every field is optional. The C++ side below is pseudo-code; match the call names to the PrismaUI F4 API you have installed.</p>
+<pre>// F4SE plugin, PrismaUI F4 API (PrismaUI_F4_API.h, interface V10+)
+auto* prisma = PRISMA_UI_API::RequestPluginAPI&lt;PRISMA_UI_API::IVPrismaUI12&gt;();
+view = prisma-&gt;CreateView("ScintillaUI/index.html", OnDomReady);   // path is relative to PrismaUI_F4/views
+prisma-&gt;SetViewRole(view, PRISMA_UI_API::ViewRole::kWidget);     // never counts as "a panel in the way"
+
+// every update is one JSON string handed to the page's global hudUpdate()
+prisma-&gt;InteropCall(view, "hudUpdate", R"({"snapshot":true,"hp":212,"hpMax":310,"ap":64,"apMax":90,"rads":140,
+  "heading":27,"clip":9,"reserve":216,"weapon":"10mm Pistol","grenades":8,
+  "needs":{"food":0.7,"water":0.45,"rest":0.25},"limbs":{"lleg":0.3}})");
+// in game the HUD stays invisible until the first message with "snapshot":true (or hp).
+// activation prompt: key from GetButtonPrompt("Activate"), text from the game's activate label; null hides it
+//   InteropCall(view, "hudUpdate", R"({"prompt":{"key":"E","text":"Talk to Piper","hold":false}})");
+// after a save loads send {"reset":true} and then a fresh snapshot.
+// limbs: each condition value / 100 (PerceptionCondition, EnduranceCondition, Left/RightAttackCondition,
+// Left/RightMobilityCondition). 0 = crippled. The figure hides when every limb is healthy.
+// limbStatus (optional, send with limbs; absent or empty clears the markers and the armor): zone -> tokens bleed, broken, infection, armor. bleed, broken and infection show as markers (at most 3 per zone, in that order). armor is not a marker: it draws a helmet (head), chest plate (torso), arm guard (larm, rarm) or leg guard (lleg, rleg) on that zone of the figure. The plugin sends armor for each zone with an equipped armour piece.
+hudUpdate('{"limbs":{"rleg":0.3,"torso":0.6},"limbStatus":{"rleg":["bleed","broken"],"torso":["infection"]}}')
+
+// events: fire once
+hudUpdate('{"notify":{"text":"Purified Water","sub":"+1  ·  WT 1.0","kind":"item"}}')
+hudUpdate('{"quest":{"eyebrow":"Quest started","title":"Signal in the Static",
+            "objectives":[{"t":"Find the source of the broadcast"}]}}')
+hudUpdate('{"target":{"name":"Raider Psycho","level":14,"pct":0.6,"legendary":true}}')
+hudUpdate('{"loot":{"name":"Wooden Crate","items":[{"n":"Duct Tape","q":1}],"sel":0}}')
+hudUpdate('{"subtitle":{"who":"Settler","line":"Water pump is running again."}}')
+hudUpdate('{"combat":true, "xpGain":35, "radsGain":12}')
+
+// compass markers: b = bearing in degrees from north (atan2(dx, dy) of target minus player),
+// dist in meters, dz = height difference. Door = objective is behind a load door.
+hudUpdate('{"markers":[
+  {"id":"q1","t":"door","b":42,"dist":142,"dz":12,"label":"Relay Tower","active":true},
+  {"id":"q2","t":"quest","b":200,"dist":1830,"label":"Salt and Rust","active":false},
+  {"id":"v111","t":"vault","b":-68,"dist":780,"label":"Vault 111","disc":true},
+  {"id":"e1","t":"enemy","b":118}]}')
+hudUpdate('{"marker":{"id":"q1","t":"quest","dist":38,"dz":-9}}')   // update one by id
+hudUpdate('{"markerRemove":"q2"}')
+// t: quest door settlement city cave vault factory landmark pin enemy ally
+// tracked quests stay pinned to the compass edge with an arrow when behind you;
+// face any labeled marker to see its name and distance under the heading
+
+// quest tracker (replaces Active Quest HUD): resend the whole tracker when anything changes.
+// Objectives are matched by text, so a newly done one gets a check and a new one slides in.
+hudUpdate('{"tracker":{"title":"Signal in the Static","objectives":[
+  {"t":"Reach the relay tower","done":true},{"t":"Get inside the relay tower","dist":142}],
+  "others":["Salt and Rust"]}}')
+hudUpdate('{"tracker":null}')        // nothing tracked
+
+// companions (replaces Companion Status + its UI Remastered skin; works with Liga's 16-person team)
+// type: human dog robot mutant · affinity -1000..1000 or null · state: following waiting downed
+// portraits: tries a base companion (piper, nick, preston, maccready, danse, cait, codsworth, deacon, dogmeat,
+// hancock, x6-88), then portraits/<whole-name>.svg, then each 3+ letter word; "portrait":"portraits/file.svg" overrides
+hudUpdate('{"party":[{"name":"Piper","affinity":780},{"name":"Dogmeat","type":"dog"},
+            {"name":"Nick Valentine","hp":0.6,"affinity":910}]}')      // whole team, in order
+hudUpdate('{"companion":{"name":"Piper","hp":0,"state":"downed"}}')   // add or update one member
+hudUpdate('{"companionRemove":"Dogmeat"}')
+hudUpdate('{"companionReact":{"name":"Piper","kind":"liked"}}')   // loved | liked | disliked | hated
+// rank labels default to Idolized 1000, Admiration 750, Confidant 500, Neutral 0, Disdain -500;
+// send "rank":"..." to override with the game's own value
+
+// clock (replaces HoloTime): send GameHour once, the HUD advances it locally
+hudUpdate('{"time":{"hour":21.7,"timescale":20,"h24":false}}')
+
+// explosives: read the player's equipped throwable (works for vanilla and Explosives Cycler,
+// which just equips items into the same slot). A new item flashes its full name, a lower count
+// plays the throw tick, 0 shows red "00" and folds the row away.
+hudUpdate('{"explosive":{"name":"Plasma Grenade","short":"PLSM","count":2}}')
+hudUpdate('{"explosive":null}')    // nothing equipped: the grenade row hides
+hudUpdate('{"flashlight":true}')    // Pip-Boy light on: the lamp row shows under the ammo
+
+// settings: forward Scintilla's MCM values once at load and whenever MCM closes (see 04_SETTINGS.md in the handoff)
+hudUpdate('{"settings":{"hideHealthyFigure":true,"showWeight":"near","showAdrenaline":true,"needStageNames":true,"survivalEnemyMarkers":false,"mineWarnings":true,"mineCompass":true,"karmaReadout":true,"localReputation":true,"challengeTracker":true,"mutationNotices":"bar","legendaryDropMarkers":true,"levelUpBanner":true,"perkReminder":true,"contextRules":{"scope":"recommended"}}}')
+hudUpdate('{"notify":{"text":"Purified Water","sub":"+1","kind":"item","icon":"bottle"}}')   // icon optional
+
+// leveling: xpGain does the whole moment (bar rollover, banner, perk reminder). perkPoints/skillPoints keep the
+// reminder in sync with the game; perkKey is LevelUpMenuEx's "Open LevelUpMenu" hotkey; skillsPerLevel if its skills are on.
+hudUpdate('{"xpGain":150}')
+hudUpdate('{"perkPoints":1,"skillPoints":15,"perkKey":"K","skillsPerLevel":15}')
+hudUpdate('{"levelUp":{"from":23,"to":24,"perks":1,"skills":15}}')   // when the game reports the level directly
+
+// legendaries: mutations the plugin reads off the targeted enemy (Immersive Legendary Mutations effects); heal = share
+// of health regained. Feed notices are off unless mutationFeed is true, to keep the mutations mod's silence.
+hudUpdate('{"target":{"name":"Legendary Raider Veteran","level":28,"pct":0.6,"legendary":true,"mutations":[{"name":"Ballistic hide","kind":"defense"}]}}')
+hudUpdate('{"targetMutated":{"name":"Healing factor","kind":"heal","heal":0.25}}')    // kind: offense | defense | heal
+hudUpdate('{"legendaryLoot":{"id":"ff0a12","dropped":true,"item":"Combat Rifle","effects":["Two Shot"],"b":40,"dist":12}}')
+hudUpdate('{"legendaryLoot":{"id":"ff0a12","picked":true,"item":"Combat Rifle","effects":["Two Shot"]}}')
+hudUpdate('{"weaponLegendary":["Bloodied","Explosive"]}')
+hudUpdate('{"crosshair":{"spread":34}}')   // the game's crosshair radius in stage px (null = default)   // LEO effects on the equipped weapon (up to 5)
+
+// karma (KARMA): value from KARM_KarmaValueGlobal; alignment is worked out (+/-250, +/-750) unless sent;
+// title is the mod's level-dependent title. change + reason post a feed item (pair with "Explain My Choices").
+hudUpdate('{"karma":{"value":380,"title":"Defender","change":15,"reason":"Healed a settler"}}')
+// reputation (REPUTATION): event = discovered | fameGained | fameLost | infamyGained | infamyLost | hitSquad | gift
+hudUpdate('{"reputation":{"faction":"Diamond City","title":"Liked","event":"fameGained"}}')
+hudUpdate('{"location":"Diamond City","region":"Commonwealth","faction":"Diamond City"}')   // shows your standing there
+// challenges (CHALLENGES): the ones the player tracks in the Pip-Boy tab
+hudUpdate('{"challenges":[{"id":"hitdeck","name":"Hit the Deck","cur":31,"max":50}]}')
+hudUpdate('{"challengeComplete":{"id":"hitdeck","name":"Hit the Deck","reward":"Perk: Hit the Deck","xp":0}}')
+
+// mines: send once per frame while any mine is shown (what Mine Detector HUD detects), and a final [] when none is.
+// x/y are stage pixels (1920x1080) from projecting the mine's position; off-screen mines send onScreen:false and a
+// bearing relative to the camera (0 = straight ahead, 90 = right) instead. b = compass bearing for a compass marker.
+hudUpdate('{"mines":[{"id":"ff012a","name":"Frag Mine","x":905,"y":792,"dist":5,"left":2.1,"total":4.5,"disarm":true,"b":31}]}')
+hudUpdate('{"mines":[],"mineExploded":"ff012a"}')   // plays the blast at its last position
+
+// settlement attacks (SKK Settlement Attack System or vanilla): b/dist place a pulsing defend marker on the compass.
+// state: pending (on the way) -> active (fighting) -> won | lost (didn't make it) | ended (called off)
+hudUpdate('{"settlementAttack":{"id":"abernathy","name":"Abernathy Farm","faction":"Raiders","total":12,"defense":85,"state":"pending","b":118,"dist":1320,"vertibird":false}}')
+hudUpdate('{"settlementAttack":{"id":"abernathy","state":"active","remaining":7}}')
+hudUpdate('{"settlementAttack":null}')
+
+// survival: on/off from the game's difficulty; fatigue is the share of max AP lost (0-1), shown like rads on HP.
+// stages optional (0-5 per need), otherwise picked from the 0-1 values. Enemy dots stay off the compass in survival.
+hudUpdate('{"survival":{"on":true,"fatigue":0.18,"adrenaline":{"rank":4,"kills":2,"perRank":5,"bonus":"+20% dmg"}}}')
+hudUpdate('{"weight":{"cur":286,"max":300}}')          // shows near the limit; red and "Overweight" past it
+hudUpdate('{"illness":{"id":"parasites","hoursLeft":120}}')   // fatigue infection insomnia lethargy parasites weakness
+hudUpdate('{"cure":true}')                               // antibiotics or a doctor: clears every illness
+hudUpdate('{"effect":{"id":"wellrested","name":"Well Rested","kind":"med","icon":"bed","hours":8}}')  // game-time effect
+
+// context: send whenever a menu opens or closes, with the full list of open menus.
+// Scintilla picks the highest situation (see "What shows where") and fades each part of the HUD.
+hudUpdate('{"context":{"menus":["ScopeMenu"],"powerArmor":false,"ads":false,"scene":false,"photo":false,"hudHidden":false}}')
+hudUpdate('{"context":{"prismaFocus":true}}')   // another PrismaUI page (Gunsmith, Locker, MAP76...) has focus
+hudUpdate('{"context":{"rules":{"scope":"hide","powerarmor":"recommended"}}}')   // from the MCM page
+
+// stealth: send while the player is sneaking. level is 0-100 (highest detection on the player);
+// state is optional and overrides the level thresholds (hidden <20, caution <50, danger <85, detected)
+hudUpdate('{"stealth":{"sneaking":true,"level":35}}')
+hudUpdate('{"stealth":{"sneaking":false}}')
+
+// active effects: add or refresh by id; the ring counts down locally
+hudUpdate('{"effect":{"id":"psycho","name":"Psycho","kind":"chem","icon":"bolt",
+            "duration":480,"remaining":480,"desc":"+25% damage · +50 DR"}}')
+hudUpdate('{"effectRemove":"psycho"}')
+hudUpdate('{"effects":[ ... ]}')   // full list, resyncs every timer (e.g. after a load)
+hudUpdate('{"paused":true}')       // freeze timers while menus are open
+// kind: chem | med | drink | bad    icon: bolt shield hourglass dumbbell capsule syringe bottle warn
+// duration 0 = no timer (addictions, permanent buffs)</pre>
+  </details>
+</div>
+
+<script src="hud.js"></script>
+</body></html>

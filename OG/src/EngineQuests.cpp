@@ -1,6 +1,6 @@
 #include "EngineQuests.h"
 
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
 #include "../ae/AeRuntime.h"
 #endif
 #include "EngineLayout.h"
@@ -21,9 +21,9 @@
 #include <utility>
 #include <vector>
 
-namespace Dosimeter::EngineQuests {
+namespace Scintilla::EngineQuests {
 namespace {
-using namespace Dosimeter::EngineLayout;
+using namespace Scintilla::EngineLayout;
 using Clock = std::chrono::steady_clock;
 
 struct CachedMarker {
@@ -52,7 +52,7 @@ std::string Lower(std::string text) {
 
 std::string AliasName(RE::TESQuest* quest, const std::string& wanted) {
     const std::string key = Lower(wanted);
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     std::vector<RE::BGSBaseAlias*> aliases;
     {
         RE::BSAutoReadLock lock{quest->aliasAccessLock};
@@ -66,7 +66,7 @@ std::string AliasName(RE::TESQuest* quest, const std::string& wanted) {
         const char* name = alias->aliasName.c_str();
         if (!name || Lower(name) != key) continue;
         const auto id = alias->aliasID;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         RE::BGSLocation* location = nullptr;
         {
             RE::BSAutoReadLock lock{quest->aliasAccessLock};
@@ -80,7 +80,7 @@ std::string AliasName(RE::TESQuest* quest, const std::string& wanted) {
                 return std::string(RE::TESFullName::GetFullName(*it->second));
         }
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         const auto handle = quest->GetAliasedRef(id);
 #else
         RE::BSPointerHandle<RE::TESObjectREFR> handle;
@@ -133,7 +133,7 @@ std::string Resolve(const std::string& raw, RE::TESQuest* quest) {
 
 std::string CachedText(const void* key, std::uint32_t instance, const std::string& raw, RE::TESQuest* quest) {
     auto& slot = textCache[{key, instance}];
-    if (slot.empty()) slot = Dosimeter::Live::ToUtf8(Resolve(raw, quest));
+    if (slot.empty()) slot = Scintilla::Live::ToUtf8(Resolve(raw, quest));
     return slot;
 }
 
@@ -157,7 +157,7 @@ const std::vector<std::string>& SettlementNames() {
             return RE::BSContainer::ForEachResult::kContinue;
         });
         if (!settlement) continue;
-        auto name = Lower(Dosimeter::Live::ToUtf8(std::string(RE::TESFullName::GetFullName(*location))));
+        auto name = Lower(Scintilla::Live::ToUtf8(std::string(RE::TESFullName::GetFullName(*location))));
         if (!name.empty()) names.push_back(std::move(name));
     }
     spdlog::info("Engine quests: {} settlement locations", names.size());
@@ -174,7 +174,7 @@ void ScanMarkers(RE::TESWorldSpace* world) {
     markerCache.clear();
     cachedSpace = world ? world->GetFormID() : 0;
     if (!world || !world->persistentCell) return;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
     std::vector<RE::NiPointer<RE::TESObjectREFR>> refs;
     {
         RE::BSAutoLock guard{world->persistentCell->spinLock};
@@ -198,12 +198,12 @@ void ScanMarkers(RE::TESWorldSpace* world) {
         c.formId = ref->GetFormID();
         c.x = ref->data.location.x;
         c.y = ref->data.location.y;
-#if defined(DOSIMETER_AE)
-        c.name = Dosimeter::Live::ToUtf8(MarkerName(bytes));
+#if defined(SCINTILLA_AE)
+        c.name = Scintilla::Live::ToUtf8(MarkerName(bytes));
 #else
-        c.name = Dosimeter::Live::ToUtf8(PoolText(*reinterpret_cast<void* const*>(bytes + kMarkerNameEntry)));
+        c.name = Scintilla::Live::ToUtf8(PoolText(*reinterpret_cast<void* const*>(bytes + kMarkerNameEntry)));
 #endif
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         c.type = MarkerType(bytes);
 #else
         c.type = bytes[kMarkerType];
@@ -233,8 +233,8 @@ void Reset() {
 }
 
 Pipboy::Snapshot Read() {
-#if defined(DOSIMETER_AE)
-    if (!Dosimeter::AE::Enabled("bCompass")) return {};
+#if defined(SCINTILLA_AE)
+    if (!Scintilla::AE::Enabled("bCompass")) return {};
     AE_GATE("bEngineQuests", {});
 #endif
     ++readNo;
@@ -310,7 +310,7 @@ Pipboy::Snapshot Read() {
     for (auto& [quest, list] : targets) {
         if (!Readable(quest, 0x120) || !(quest->data.flags & kQuestTracked) || !Readable(list, sizeof(QuestTargetArrayM))) continue;
         const bool misc = quest->data.questType == kQuestTypeMisc;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         if (!ArrayReadable(list->targets)) continue;
 #endif
         bool matchedAny = false;
@@ -320,7 +320,7 @@ Pipboy::Snapshot Read() {
             if (!Readable(t, sizeof(QuestTargetM))) continue;
             const auto named = openTargets.find(t);
             if (matchedAny && named == openTargets.end()) continue;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             if (!ArrayReadable(t->target)) continue;
 #endif
             std::uint32_t slot = 0;
@@ -328,7 +328,7 @@ Pipboy::Snapshot Read() {
                 ++slot;
                 if (!Readable(r, sizeof(RefDataM))) continue;
                 const auto& path = r->teleportPath;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
                 if (!ArrayReadable(path.doors)) continue;
 #endif
                 const auto ref = r->reference.get();
@@ -338,12 +338,12 @@ Pipboy::Snapshot Read() {
                     if (!Readable(door, 0x110)) continue;
                     marker.x = door->data.location.x;
                     marker.y = door->data.location.y;
-#if defined(DOSIMETER_AE)
-                    if (Dosimeter::AE::Enabled("bMarkerHeights")) {
+#if defined(SCINTILLA_AE)
+                    if (Scintilla::AE::Enabled("bMarkerHeights")) {
 #endif
                     marker.z = door->data.location.z;
                     marker.hasZ = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
                     }
 #endif
                     marker.onDoor = true;
@@ -353,12 +353,12 @@ Pipboy::Snapshot Read() {
                 } else if (ref) {
                     marker.x = ref->data.location.x;
                     marker.y = ref->data.location.y;
-#if defined(DOSIMETER_AE)
-                    if (Dosimeter::AE::Enabled("bMarkerHeights")) {
+#if defined(SCINTILLA_AE)
+                    if (Scintilla::AE::Enabled("bMarkerHeights")) {
 #endif
                     marker.z = ref->data.location.z;
                     marker.hasZ = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
                     }
 #endif
                 } else {
@@ -374,7 +374,7 @@ Pipboy::Snapshot Read() {
     }
 
     Step("targets read");
-    if (auto pin = Dosimeter::EngineLayout::PlayerMapMarker(*player).get()) {
+    if (auto pin = Scintilla::EngineLayout::PlayerMapMarker(*player).get()) {
         auto* pinCell = pin->GetParentCell();
         const CustomWaypoint waypoint{pin->data.location.x, pin->data.location.y};
         if (pinCell && pinCell->IsInterior()) out.customLocal = waypoint;
@@ -396,13 +396,13 @@ Pipboy::Snapshot Read() {
         location.y = c.y;
         location.name = c.name;
         location.type = c.type;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         location.discovered = (MarkerFlags(bytes) & kMarkerDiscovered) != 0;
 #else
         location.discovered = (bytes[kMarkerFlags] & kMarkerDiscovered) != 0;
 #endif
         location.visible = true;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
         const bool known = (MarkerFlags(bytes) & kMarkerVisible) != 0;
 #else
         const bool known = (bytes[kMarkerFlags] & kMarkerVisible) != 0;

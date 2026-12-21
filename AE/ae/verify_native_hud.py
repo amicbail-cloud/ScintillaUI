@@ -16,8 +16,8 @@ source = r'''
 #include "AeOptions.h"
 #include <sstream>
 #include <iostream>
-namespace AE = Dosimeter::AE;
-namespace Dosimeter::AE { inline Options options; bool Enabled(std::string_view key) { return options.Enabled(key); } }
+namespace AE = Scintilla::AE;
+namespace Scintilla::AE { inline Options options; bool Enabled(std::string_view key) { return options.Enabled(key); } }
 struct NativeHudRequest { bool capture=false, gamepad=false, hideText=false, hideCrosshair=false, hideFlashlight=false, hideCompass=false, keepSubtitles=false, hideExtras=false, hidePaBattery=false; };
 struct NativeHudSnapshot { bool visibilityApplied=false; };
 int uiReads=0;
@@ -41,7 +41,7 @@ int main() {
         for(int bits=0;bits<32;++bits) for(int restoring=0;restoring<2;++restoring) {
             NativeHudRequest r{bool(bits&1),false,bool(bits&2),bool(bits&4),bool(bits&8),bool(bits&16)};
             NativeHudRequest expected=r;
-#if defined(DOSIMETER_AE)
+#if defined(SCINTILLA_AE)
             expected.hideText = r.hideText && (switches&1) && (switches&2);
             expected.hideCrosshair = r.hideCrosshair && (switches&1) && (switches&4);
             expected.hideFlashlight = r.hideFlashlight && (switches&1) && (switches&8);
@@ -69,7 +69,7 @@ int main() {
 '''
 (out / 'probe.cpp').write_text(source, encoding='utf-8')
 for mode in ('ae', 'og'):
-    define = '/DDOSIMETER_AE=1' if mode == 'ae' else ''
+    define = '/DSCINTILLA_AE=1' if mode == 'ae' else ''
     cmd = out / (mode + '.cmd')
     cmd.write_text(f'@echo off\ncall "{args.vcvars}" >nul\ncl /nologo /std:c++latest /EHsc {define} /I"{root}/ae" "{out}/probe.cpp" /Fe"{out}/{mode}.exe" /Fo"{out}/{mode}.obj"\nif errorlevel 1 exit /b %errorlevel%\n"{out}/{mode}.exe"\nexit /b %errorlevel%\n')
     result = subprocess.run(['cmd', '/d', '/c', str(cmd)], cwd=root)
