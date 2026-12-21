@@ -94,3 +94,11 @@
 {"armor":{"current":150,"max":150,"perPlate":50,"stock":12}}
 {"armor":{"current":60,"max":150,"perPlate":50,"stock":11}}
 {"armor":{"current":0,"max":150,"perPlate":50,"stock":0}}
+{"perk":{"name":"Mysterious Stranger"}}
+{"hit":{"n":1}}
+{"damage":{"n":1,"angle":90}}
+{"threats":[{"angle":200,"kind":"grenade"}]}
+{"threats":[],"crit":0.6}
+{"crit":1}
+{"crit":null,"perk":null,"fusionLow":true}
+{"fusionLow":false}

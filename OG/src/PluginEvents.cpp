@@ -1,8 +1,14 @@
 #include "PluginState.h"
 
+#include <cmath>
+
 namespace Dosimeter::Plugin {
 std::atomic<std::uint32_t> lastHitId{0};
 std::atomic<std::int64_t> lastHitAt{0};
+namespace {
+std::atomic<std::uint32_t> hitCount{0}, hurtCount{0}, hurtBy{0};
+std::uint32_t hitShown = 0, hurtShown = 0;
+}
 std::int64_t NowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
 }
@@ -27,11 +33,40 @@ class HitWatch final : public RE::BSTEventSink<RE::TESHitEvent> {
             if (player && event.cause.get() == player && event.target && event.target.get() != player && event.target->As<RE::Actor>()) {
                 lastHitId.store(event.target->GetFormID());
                 lastHitAt.store(NowMs());
+                ++hitCount;
+            } else if (player && event.cause && event.target.get() == player && event.cause.get() != player && event.cause->As<RE::Actor>()) {
+                hurtBy.store(event.cause->GetFormID());
+                ++hurtCount;
             }
         } catch (...) {}
         return RE::BSEventNotifyControl::kContinue;
     }
 } hitWatch;
+}
+
+void ResetHitEvents() {
+    hitCount.store(0);
+    hurtCount.store(0);
+    hitShown = hurtShown = 0;
+}
+
+// Each new hit is sent once. While the original HUD is showing them, ours are counted but not sent.
+void AddHitEvents(Json& current, bool replaced) {
+    if (const auto hits = hitCount.load(); hits != hitShown) {
+        hitShown = hits;
+        if (replaced && hits) current["hit"] = Json{{"n", hits}};
+    }
+    const auto hurts = hurtCount.load();
+    if (hurts == hurtShown) return;
+    hurtShown = hurts;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* attacker = RE::TESForm::GetFormByID<RE::Actor>(hurtBy.load());
+    if (!replaced || !player || !attacker) return;
+    const double dx = attacker->data.location.x - player->data.location.x;
+    const double dy = attacker->data.location.y - player->data.location.y;
+    double angle = (std::atan2(dx, dy) - player->data.angle.z) * 180.0 / 3.14159265358979323846;
+    angle = std::fmod(std::fmod(angle, 360.0) + 360.0, 360.0);
+    current["damage"] = Json{{"n", hurts}, {"angle", static_cast<int>(std::lround(angle)) % 360}};
 }
 
 void RegisterHitWatch() {

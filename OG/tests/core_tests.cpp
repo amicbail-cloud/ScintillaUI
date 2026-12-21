@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
                                 {{"iShowWeight", 99}, {"bMineWarnings", -1}});
     Check(invalid.value("showWeight", "") == "always" && !invalid.value("mineWarnings", true),
           "Out-of-range override preserves valid default");
-    Check(settings.size() == 39 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
+    Check(settings.size() == 40 && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
           settings.value("showWeaponLegendary", false) == true && settings.value("showArmorWheel", false) == true,
           "All HUD settings supplied with safe defaults");
     Check(!MakeSettings({}, {}).value("hideThirdPersonAimCrosshair", true), "Third-person aim crosshair is visible by default");
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
     Check(invalidTypes.messages.empty() && !invalidTypes.errors.empty(), "Schema-invalid records prevent any replay output");
     std::ifstream examples("examples/messages.jsonl");
     auto allExamples = ReadReplay(examples, schema);
-    Check(allExamples.errors.empty() && allExamples.messages.size() == 95, "Canonical examples pass native replay validation");
+    Check(allExamples.errors.empty() && allExamples.messages.size() == 103, "Canonical examples pass native replay validation");
     std::istringstream unicode("{\"explosive\":{\"short\":\"★☢★☢★☢\"}}\n");
     Check(ReadReplay(unicode, schema).errors.empty(), "Schema lengths count Unicode characters, not UTF-8 bytes");
 

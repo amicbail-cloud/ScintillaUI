@@ -305,6 +305,18 @@
       }
     },
     {
+      "id": "iHitMarkerOpacity:Main",
+      "text": "Hit marker opacity (%)",
+      "type": "slider",
+      "help": "How solid the hit marker looks. Lower is fainter. To remove it altogether, turn Show hit markers off.",
+      "valueOptions": {
+        "min": 10,
+        "max": 100,
+        "step": 10,
+        "sourceType": "ModSettingInt"
+      }
+    },
+    {
       "id": "bHideThirdPersonAimCrosshair:Main",
       "text": "Hide crosshair while aiming in third person",
       "type": "switcher",

@@ -178,6 +178,7 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
     settings["idleOpacity"] = std::max(20, get("iIdleOpacity", 85, 100)) / 100.0;
     settings["textScale"] = std::max(80, get("iTextScale", 100, 150)) / 100.0;
     settings["iconScale"] = std::max(80, get("iIconScale", 100, 200)) / 100.0;
+    settings["hitMarkerOpacity"] = std::max(10, get("iHitMarkerOpacity", 100, 100)) / 100.0;
     settings["ringScale"] = std::max(80, get("iRingScale", 100, 150)) / 100.0;
     return settings;
 }

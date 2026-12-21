@@ -121,6 +121,11 @@
         </div>
       </div>
 
+      <div class="cg" data-g="warn"><div class="w warnlayer" id="warnLayer"><div id="dmgArc" class="dmgarc"><svg viewBox="0 0 520 520"><path d="M162 49A232 232 0 0 1 358 49" /></svg></div><div id="threats"></div></div></div>
+      <div class="cg" data-g="warn"><div class="w critm" id="critm" hidden><span id="critLbl">Critical</span><i><u id="critFill"></u></i></div></div>
+      <div class="cg" data-g="warn"><div class="w fusion" id="fusion" role="status" hidden>Fusion core low</div></div>
+      <div class="cg" data-g="feed"><div class="w perkpop" id="perkPop" role="status"></div></div>
+
       <div class="cg" data-g="stealth"><div class="w stealth" id="stealth" role="status" aria-live="polite">
         <span class="st-label" id="stLabel">Hidden</span>
         <div class="st-row"><span class="st-bar l"><i id="stL"></i></span><svg class="st-eye" id="stEye" viewBox="0 0 24 24"></svg><span class="st-bar r"><i id="stR"></i></span></div>
@@ -134,27 +139,35 @@
         <div class="cfocus" id="cfocus"></div>
       </div></div>
 
+      <div class="cg" data-g="kit"><div class="w limbbox" id="limbBox" data-dim>
+        <div class="limbs" id="limbs" role="group" aria-label="Limb condition">
+          <div class="lfig">
+            <div class="lz" id="lz-torso" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-lleg" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-rleg" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-larm" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-rarm" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lz" id="lz-head" aria-hidden="true"><i class="lz-dim"></i><i class="lz-fill"></i></div>
+            <div class="lstat" id="ls-head"></div>
+            <div class="lstat" id="ls-torso"></div>
+            <div class="lstat" id="ls-rarm"></div>
+            <div class="lstat" id="ls-larm"></div>
+            <div class="lstat" id="ls-rleg"></div>
+            <div class="lstat" id="ls-lleg"></div>
+          </div>
+          <div class="lb ok" id="lb-head" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Head"><b>H</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-rarm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Right arm"><b>RA</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-rleg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Right leg"><b>RL</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-torso" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Torso"><b>T</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-larm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Left arm"><b>LA</b><i><u></u></i></div>
+          <div class="lb ok" id="lb-lleg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Left leg"><b>LL</b><i><u></u></i></div>
+          <div class="lb lb-all ok" id="lb-all" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="All limbs"><b>ALL</b><i><u></u></i></div>
+        </div>
+      </div></div>
+
       <div class="w kit" id="kit">
         <div data-g="effects" class="cgi effects" id="effects" aria-label="Active effects"></div>
         <div class="cgi" data-g="kit"><div class="kit-row" data-dim>
-          <div class="limbs" id="limbs" role="group" aria-label="Limb condition">
-            <div class="lfig">
-              <canvas id="limbCv" aria-hidden="true" width="180" height="330"></canvas>
-              <div class="lstat" id="ls-head"></div>
-              <div class="lstat" id="ls-torso"></div>
-              <div class="lstat" id="ls-rarm"></div>
-              <div class="lstat" id="ls-larm"></div>
-              <div class="lstat" id="ls-rleg"></div>
-              <div class="lstat" id="ls-lleg"></div>
-            </div>
-            <div class="lb ok" id="lb-head" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Head"><b>H</b><i><u></u></i></div>
-            <div class="lb ok" id="lb-rarm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Right arm"><b>RA</b><i><u></u></i></div>
-            <div class="lb ok" id="lb-rleg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Right leg"><b>RL</b><i><u></u></i></div>
-            <div class="lb ok" id="lb-torso" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Torso"><b>T</b><i><u></u></i></div>
-            <div class="lb ok" id="lb-larm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Left arm"><b>LA</b><i><u></u></i></div>
-            <div class="lb ok" id="lb-lleg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Left leg"><b>LL</b><i><u></u></i></div>
-            <div class="lb lb-all ok" id="lb-all" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="All limbs"><b>ALL</b><i><u></u></i></div>
-          </div>
           <div class="ammo" id="ammo">
             <div class="adren" id="adren" hidden><span class="ad-segs" id="adSegs"></span><small>Adrenaline <b id="adRank">0</b></small></div>
             <div class="wleg" id="wLeg" hidden><svg viewBox="0 0 12 12"><path d="M6 .8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z"/></svg><span id="wLegTxt"></span></div>

@@ -422,6 +422,11 @@
         "showCrosshair": {
           "type": "boolean"
         },
+        "hitMarkerOpacity": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1
+        },
         "showHitMarkers": {
           "type": "boolean"
         },
@@ -1621,6 +1626,12 @@
         }
       }
     },
+    "hit": {"type": "object", "additionalProperties": false, "required": ["n"], "properties": {"n": {"type": "integer", "minimum": 0}, "kill": {"type": "boolean"}}},
+    "damage": {"type": "object", "additionalProperties": false, "required": ["n", "angle"], "properties": {"n": {"type": "integer", "minimum": 0}, "angle": {"type": "number", "minimum": 0, "maximum": 360}}},
+    "crit": {"oneOf": [{"type": "null"}, {"type": "number", "minimum": 0, "maximum": 1}]},
+    "threats": {"type": "array", "maxItems": 16, "items": {"type": "object", "additionalProperties": false, "required": ["angle", "kind"], "properties": {"angle": {"type": "number", "minimum": 0, "maximum": 360}, "kind": {"enum": ["grenade", "car"]}}}},
+    "fusionLow": {"type": "boolean"},
+    "perk": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}}}]},
     "crosshair": {
       "oneOf": [
         {

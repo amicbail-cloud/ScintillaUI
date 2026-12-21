@@ -80,6 +80,8 @@ void RestoreNativeHud();
 void EndSession();
 void HandleMessage(F4SE::MessagingInterface::Message* message);
 void RegisterHitWatch();
+void AddHitEvents(Json& current, bool replaced);
+void ResetHitEvents();
 std::int64_t NowMs();
 void StopLive();
 void Poll(std::stop_token stop);

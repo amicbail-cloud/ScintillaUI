@@ -18,7 +18,7 @@ source = r'''
 #include <iostream>
 namespace AE = Dosimeter::AE;
 namespace Dosimeter::AE { inline Options options; bool Enabled(std::string_view key) { return options.Enabled(key); } }
-struct NativeHudRequest { bool capture=false, gamepad=false, hideText=false, hideCrosshair=false, hideFlashlight=false, hideCompass=false; };
+struct NativeHudRequest { bool capture=false, gamepad=false, hideText=false, hideCrosshair=false, hideFlashlight=false, hideCompass=false, keepSubtitles=false, hideExtras=false, hidePaBattery=false; };
 struct NativeHudSnapshot { bool visibilityApplied=false; };
 int uiReads=0;
 NativeHudRequest gated(NativeHudRequest request) {

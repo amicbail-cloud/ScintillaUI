@@ -65,6 +65,7 @@ struct HudText {
 struct NativeHudSnapshot {
     HudText text;
     Json crosshair = nullptr;
+    Json extras = nullptr;
     bool flashlight = false, hidden = false, visibilityApplied = false;
 };
 struct NativeHudRequest {
@@ -72,6 +73,8 @@ struct NativeHudRequest {
     bool hideText = false, hideCrosshair = false, hideFlashlight = false;
     bool hideCompass = false;
     bool keepSubtitles = false;
+    bool hideExtras = false;
+    bool hidePaBattery = false;
 };
 NativeHudSnapshot LatestNativeHud();
 void RequestNativeHud(NativeHudRequest request);

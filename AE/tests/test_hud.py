@@ -1170,7 +1170,10 @@ class HudTests(unittest.TestCase):
         self.assertTrue(healthy())
         self.send({"limbs": {"rarm": 0}})
         self.assertFalse(healthy())
-        self.assertTrue(self.page.locator(".kit-row").evaluate("e => e.classList.contains('pinned')"))
+        self.assertTrue(self.page.locator("#limbBox").evaluate("e => e.classList.contains('pinned')"))
+        box = self.box("#limbBox")
+        self.assertLess(box["top"], self.box(".kit")["top"], "The limb display sits at the top right, away from the ammo block")
+        self.assertTrue(self.page.locator("#stage").evaluate("e => e.classList.contains('limbs-up')"), "Notices move down while it shows")
 
     def test_limb_status_markers_follow_the_host_key_and_ignore_unknown_tokens(self):
         """Catches markers that never clear, show unknown tokens or land on the wrong zone."""
@@ -1197,97 +1200,97 @@ class HudTests(unittest.TestCase):
 
     def test_armor_draws_nothing_on_the_figure_and_a_crippled_armored_limb_keeps_its_tint(self):
         """Catches armor painted onto the figure, or an armored crippled limb losing its crippled tint."""
-        self.spy_limb_draws()
         limbs = {"head": 1, "torso": 0.6, "larm": 1, "rarm": 1, "lleg": 1, "rleg": 1}
-        figure = lambda: self.page.locator("#limbCv").screenshot()
-        self.send({"snapshot": True, "limbs": limbs, "limbStatus": {}})
-        self.page.wait_for_timeout(1000)
+        self.send({"snapshot": True, "settings": {"hideHealthyFigure": False}, "limbs": limbs, "limbStatus": {}})
+        figure = lambda: self.page.locator(".lfig .lz").evaluate_all("els => els.map(e => e.outerHTML)")
         bare = figure()
         self.send({"snapshot": True, "limbs": limbs, "limbStatus": {"head": ["armor"], "torso": ["armor"], "rarm": ["armor"]}})
-        self.page.wait_for_timeout(1000)
         self.assertEqual(figure(), bare, "An armor token in limbStatus draws nothing on the figure")
-        self.page.evaluate("window.__fills = []")
         self.send({"snapshot": True, "limbs": dict(limbs, rarm=0), "limbStatus": {"rarm": ["broken", "armor"]}})
-        self.assertIn("#e05257", self.page.evaluate("window.__fills"), "An armored crippled limb still draws its crippled tint")
+        self.assertEqual(self.zone("rarm")[0], "rgb(224, 82, 87)", "An armored crippled limb still draws its crippled tint")
         self.assertEqual(self.page.locator("#ls-rarm .lsi").count(), 1, "The broken marker stays beside the armor")
 
     def test_hit_flash_whitens_a_zone_for_a_moment_and_not_on_snapshot(self):
         """Catches a missing damage flash, a flash that sticks white, or a flash on save-load snapshots."""
-        self.page.evaluate("""() => {
-            window.__fills = [];
-            const fill = CanvasRenderingContext2D.prototype.fillRect;
-            CanvasRenderingContext2D.prototype.fillRect = function(...a) { window.__fills.push(this.fillStyle); return fill.apply(this, a); };
-        }""")
         full = {k: 1 for k in ("head", "torso", "rarm", "larm", "rleg", "lleg")}
         self.send({"snapshot": True, "settings": {"hideHealthyFigure": False}, "limbs": full})
-        self.page.wait_for_function("() => { window.__fills = []; window.hudUpdate(JSON.stringify({limbs: {head: 1}})); return window.__fills.length === 6; }")
-        fills = lambda: self.page.evaluate("window.__fills")
-        self.page.evaluate("window.__fills = []")
         self.send({"limbs": {"torso": 0.5}})
-        self.assertIn("#ffffff", fills())
+        self.assertEqual(self.zone("torso")[0], "rgb(255, 255, 255)")
         self.page.wait_for_timeout(450)
-        self.page.evaluate("window.__fills = []")
-        self.send({"limbs": {"torso": 0.5}})
-        self.assertNotIn("#ffffff", fills())
-        self.assertIn("#e3c23c", fills())
-        self.page.evaluate("window.__fills = []")
+        self.assertEqual(self.zone("torso")[0], "rgb(227, 194, 60)")
         self.send({"snapshot": True, "limbs": {"torso": 0.1}})
-        self.assertNotIn("#ffffff", fills())
+        self.assertNotEqual(self.zone("torso")[0], "rgb(255, 255, 255)")
 
-    def spy_limb_draws(self):
-        self.page.evaluate("""() => {
-            window.__fills = [];
-            window.__clips = [];
-            const fill = CanvasRenderingContext2D.prototype.fillRect;
-            CanvasRenderingContext2D.prototype.fillRect = function(...a) { window.__fills.push(this.fillStyle); return fill.apply(this, a); };
-            const draw = CanvasRenderingContext2D.prototype.drawImage;
-            CanvasRenderingContext2D.prototype.drawImage = function(...a) {
-                if (a.length === 9 && this.canvas.id === 'limbCv') window.__clips.push(a[2]);
-                return draw.apply(this, a);
-            };
-        }""")
-        self.send({"snapshot": True, "settings": {"hideHealthyFigure": False}, "limbs": {k: 1 for k in ("head", "torso", "rarm", "larm", "rleg", "lleg")}})
-        self.page.wait_for_function("() => { window.__fills = []; window.hudUpdate(JSON.stringify({limbs: {head: 1}})); return window.__fills.length === 6; }")
-        self.page.evaluate("() => { window.__fills = []; window.__clips = []; }")
+    def zone(self, part):
+        """Colour, ghost opacity and fill height of one zone of the limb figure."""
+        return self.page.evaluate("""k => { const z = document.getElementById('lz-' + k);
+            return [z.style.color, +z.querySelector('.lz-dim').style.opacity, parseFloat(z.querySelector('.lz-fill').style.height)]; }""", part)
 
     def test_limb_gauge_fills_a_zone_from_the_bottom_by_its_value(self):
         """Catches a gauge that fills the whole zone, fills from the top, ignores the value, or fills a crippled zone."""
-        self.spy_limb_draws()
-        self.send({"limbs": {"torso": 0.5}})
-        self.page.wait_for_timeout(450)
-        self.page.evaluate("window.__clips = []")
-        self.send({"limbs": {"torso": 0.5}})
-        clips = self.page.evaluate("window.__clips")
-        self.assertEqual(len(clips), 1, "Only the hurt zone is drawn as a gauge; healthy zones stay solid")
-        self.assertAlmostEqual(clips[0], 102, delta=4, msg="Half value fills from the bottom to the middle of the zone's own box")
-        self.send({"limbs": {"torso": 0.25}})
-        self.page.wait_for_timeout(450)
-        self.page.evaluate("window.__clips = []")
-        self.send({"limbs": {"torso": 0.25}})
-        self.assertAlmostEqual(self.page.evaluate("window.__clips")[0], 129, delta=4, msg="A lower value leaves a shorter fill")
-        self.send({"limbs": {"torso": 0}})
-        self.page.wait_for_timeout(450)
-        self.page.evaluate("window.__clips = []")
-        self.send({"limbs": {"torso": 0}})
-        self.assertEqual(self.page.evaluate("window.__clips"), [], "A crippled zone is fully dim, with no fill")
+        self.send({"snapshot": True, "settings": {"hideHealthyFigure": False}, "limbs": {k: 1 for k in ("head", "torso", "rarm", "larm", "rleg", "lleg")}})
+        self.assertEqual(self.zone("torso")[1:], [1, 0], "A healthy zone is solid, with no gauge")
+        self.send({"snapshot": True, "limbs": {"torso": 0.5}})
+        self.assertAlmostEqual(self.zone("torso")[2], 0.5 * (156 - 48) / 3, delta=1.5, msg="Half value fills half of the zone's own box")
+        self.assertEqual(self.zone("torso")[1], 0.25)
+        self.send({"snapshot": True, "limbs": {"torso": 0.25}})
+        self.assertAlmostEqual(self.zone("torso")[2], 0.25 * (156 - 48) / 3, delta=1.5, msg="A lower value leaves a shorter fill")
+        foot = self.page.evaluate("() => document.querySelector('#lz-torso .lz-fill').style.bottom")
+        self.assertAlmostEqual(float(foot[:-2]), (330 - 156) / 3, delta=.1, msg="The fill stands on the zone's own foot")
+        self.send({"snapshot": True, "limbs": {"torso": 0}})
+        self.assertEqual(self.zone("torso")[2], 0, "A crippled zone is fully dim, with no fill")
 
     def test_heal_pulse_brightens_a_zone_briefly_and_not_on_snapshot(self):
         """Catches a missing heal pulse, a pulse that sticks, or a pulse on save-load snapshots."""
-        self.spy_limb_draws()
-        fills = lambda: self.page.evaluate("window.__fills")
-        self.send({"limbs": {"torso": 0.5}})
-        self.page.wait_for_timeout(450)
-        self.page.evaluate("window.__fills = []")
+        self.send({"snapshot": True, "settings": {"hideHealthyFigure": False}, "limbs": {"torso": 0.5}})
         self.send({"limbs": {"torso": 1}})
-        self.assertIn("#fffdf4", fills())
+        self.assertEqual(self.zone("torso")[0], "rgb(255, 253, 244)")
         self.page.wait_for_timeout(550)
-        self.page.evaluate("window.__fills = []")
-        self.send({"limbs": {"torso": 1}})
-        self.assertNotIn("#fffdf4", fills())
+        self.assertEqual(self.zone("torso")[0], "rgb(230, 226, 214)")
         self.send({"snapshot": True, "limbs": {"torso": 0.3}})
-        self.page.evaluate("window.__fills = []")
         self.send({"snapshot": True, "limbs": {"torso": 0.9}})
-        self.assertNotIn("#fffdf4", fills())
+        self.assertNotEqual(self.zone("torso")[0], "rgb(255, 253, 244)")
+
+    def test_hit_marker_opacity_setting(self):
+        """Catches the opacity slider not reaching the marker."""
+        opacity = lambda: self.page.locator("#hit").evaluate("e => getComputedStyle(e).opacity")
+        self.send({"settings": {"hitMarkerOpacity": 0.4}, "hit": {"n": 1}})
+        self.assertEqual(opacity(), "0.4")
+        self.send({"settings": {"hitMarkerOpacity": 1}, "hit": {"n": 2}})
+        self.assertEqual(opacity(), "1")
+
+    def test_stand_ins_for_the_original_warnings(self):
+        """Catches a replaced warning that never shows, never clears, or replays on save load."""
+        on = lambda s: self.page.locator(s).evaluate("e => e.classList.contains('on')")
+        self.send({"snapshot": True, "hit": {"n": 3}, "damage": {"n": 1, "angle": 90}})
+        self.assertFalse(on("#hit") or on("#dmgArc"), "Loading a save replays no hit or damage")
+        self.send({"hit": {"n": 4}})
+        self.assertTrue(on("#hit"))
+        self.send({"damage": {"n": 2, "angle": 90}})
+        self.assertTrue(on("#dmgArc"))
+        self.assertEqual(self.page.locator("#dmgArc").evaluate("e => e.style.transform"), "rotate(90deg)")
+        self.send({"threats": [{"angle": 200, "kind": "grenade"}, {"angle": 10, "kind": "car"}]})
+        self.assertEqual(self.page.locator(".thr").count(), 2)
+        self.send({"threats": []})
+        self.assertEqual(self.page.locator(".thr").count(), 0)
+        self.send({"crit": 0.5})
+        self.assertEqual(self.page.locator("#critFill").evaluate("e => e.style.width"), "50%")
+        self.send({"crit": 1})
+        self.assertEqual(self.page.locator("#critLbl").text_content(), "Critical ready")
+        self.send({"crit": None})
+        self.assertFalse(self.page.locator("#critm").is_visible())
+        self.send({"perk": {"name": "Mysterious Stranger"}})
+        self.assertEqual(self.page.locator("#perkPop").text_content(), "Mysterious Stranger")
+        self.assertTrue(on("#perkPop"))
+        self.send({"perk": {"name": ""}})
+        self.assertEqual(self.page.locator("#perkPop").text_content(), "Perk activated")
+        self.send({"fusionLow": True})
+        self.assertTrue(self.page.locator("#fusion").is_visible())
+        self.send({"context": {"powerArmor": True}})
+        self.assertTrue(self.page.locator("#fusion").evaluate("e => !e.closest('.ctx-hide')"), "Stays up in power armour")
+        self.send({"reset": True})
+        self.assertFalse(self.page.locator("#fusion").is_visible())
+        self.assertEqual(self.errors, [])
 
     def test_limb_bar_slots_do_not_touch_at_any_text_scale(self):
         """Catches head, torso, arm, leg or ALL bar slots overlapping, or the ALL bar spilling out of the limb block, when the text scale grows."""
@@ -1313,10 +1316,9 @@ class HudTests(unittest.TestCase):
             self.assertIn(needle, body)
         self.assertRegex(js, r"function hitFlash\(k\)[\s\S]*?\}, 250\)")
         self.assertRegex(js, r"function healPulse\(k\)[\s\S]*?\}, 350\)")
-        self.assertIn("function measureBox(", js)
-        self.assertIn('"figures/" + part + ".png"', js)
-        self.assertIn("img.onerror = function()", js)
-        self.assertIn("if (!img) return;", js)
+        for zone in ("head", "torso", "rarm", "larm", "rleg", "lleg"):
+            self.assertIn('#lz-%s{-webkit-mask:url("data:image/png;base64,' % zone, css)
+        self.assertNotIn("limbCv", js + css)
         self.assertIn('var LIMB_STATUS = ["bleed", "broken", "infection"]', js)
         for glyph in ("bleed", "broken", "infection"):
             self.assertIn('class="lsi %s"' % glyph, js)

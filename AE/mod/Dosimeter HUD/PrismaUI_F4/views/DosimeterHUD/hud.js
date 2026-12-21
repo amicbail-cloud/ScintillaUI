@@ -849,121 +849,38 @@
     lleg: ["broken"],
     rarm: ["bleed"]
   } : {};
-  var figImgs = {},
-    figBox = {},
-    figTmp = document.createElement("canvas"),
-    limbFlash = {},
+  var limbFlash = {},
     limbPulse = {},
-    blinkOn = true,
-    figChecked = false;
-
-  function measureBox(img, W, H) {
-    try {
-      figTmp.width = W;
-      figTmp.height = H;
-      var c = figTmp.getContext("2d");
-      c.drawImage(img, 0, 0, W, H);
-      var d = c.getImageData(0, 0, W, H).data,
-        top = -1,
-        bot = -1;
-      for (var y = 0; y < H; y++) {
-        for (var x = 0; x < W; x++) {
-          if (d[(y * W + x) * 4 + 3] > 8) {
-            if (top < 0) top = y;
-            bot = y + 1;
-            break;
-          }
-        }
-      }
-      return top < 0 ? null : [top, bot];
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function loadFigure() {
-    var left = FIG_PARTS.length,
-      cv = $("limbCv");
-    FIG_PARTS.forEach(function(part) {
-      var img = new Image(),
-        done = function() {
-          if (--left === 0) drawFigure();
-        };
-      img.onload = function() {
-        figImgs[part] = img;
-        figBox[part] = (cv && measureBox(img, cv.width, cv.height)) || FIG_BOX[part];
-        done();
-      };
-      img.onerror = function() {
-        console.error("[figure] failed to load " + part);
-        done();
-      };
-      img.src = "figures/" + part + ".png";
-    });
-  }
+    blinkOn = true;
 
   function limbClass(v) {
     return v <= 0 ? "crip" : v < 0.35 ? "bad" : v < 0.75 ? "hurt" : "ok";
   }
 
-  function tintPart(img, color, W, H) {
-    figTmp.width = W;
-    figTmp.height = H;
-    var c = figTmp.getContext("2d");
-    c.globalCompositeOperation = "source-over";
-    c.drawImage(img, 0, 0, W, H);
-    c.globalCompositeOperation = "multiply";
-    c.fillStyle = color;
-    c.fillRect(0, 0, W, H);
-    c.globalCompositeOperation = "destination-in";
-    c.drawImage(img, 0, 0, W, H);
-    c.globalCompositeOperation = "source-over";
-    return figTmp;
-  }
-
   function drawFigure() {
-    var cv = $("limbCv");
-    if (!cv) return;
-    var W = cv.width,
-      H = cv.height,
-      ctx = cv.getContext("2d");
-    ctx.clearRect(0, 0, W, H);
     FIG_PARTS.forEach(function(part) {
-      var img = figImgs[part];
-      if (!img) return;
+      var zone = $("lz-" + part);
+      if (!zone) return;
       var v = clamp(S.limbs[part], 0, 1),
-        cls = limbClass(v);
-      ctx.globalAlpha = 1;
-      if (limbFlash[part] || limbPulse[part]) {
-        ctx.drawImage(tintPart(img, limbFlash[part] ? FIG_TINT.hit : FIG_PULSE[cls], W, H), 0, 0);
-        return;
+        cls = limbClass(v),
+        flash = limbFlash[part] || limbPulse[part],
+        dim = zone.querySelector(".lz-dim"),
+        fill = zone.querySelector(".lz-fill"),
+        top = FIG_BOX[part][0],
+        bot = FIG_BOX[part][1],
+        height = 0,
+        opacity = 1;
+      zone.style.color = limbFlash[part] ? FIG_TINT.hit : limbPulse[part] ? FIG_PULSE[cls] : FIG_TINT[cls];
+      if (!flash && cls !== "ok") {
+        opacity = cls === "crip" ? (blinkOn ? 0.45 : 0.15) : 0.25;
+        // The art is 330 units tall and drawn 110px tall; the fill rises from the zone's own foot.
+        if (cls !== "crip") height = v * (bot - top) / 3;
       }
-      var tint = tintPart(img, FIG_TINT[cls], W, H);
-      if (cls === "ok") {
-        ctx.drawImage(tint, 0, 0);
-        return;
-      }
-      ctx.globalAlpha = cls === "crip" ? (blinkOn ? 0.45 : 0.15) : 0.25;
-      ctx.drawImage(tint, 0, 0);
-      if (cls === "crip") return;
-      var box = figBox[part] || [0, H],
-        top = Math.round(box[1] - v * (box[1] - box[0]));
-      ctx.globalAlpha = 1;
-      ctx.drawImage(tint, 0, top, W, H - top, 0, top, W, H - top);
+      dim.style.opacity = opacity;
+      fill.style.bottom = (330 - bot) / 3 + "px";
+      fill.style.height = height + "px";
     });
-    ctx.globalAlpha = 1;
-    if (!figChecked && Object.keys(figImgs).length) {
-      figChecked = true;
-      try {
-        var px = ctx.getImageData(0, 0, W, H).data, any = false;
-        for (var i = 3; i < px.length && !any; i += 4) any = px[i] > 0;
-        if (!any) console.error("[figure] canvas is empty after drawing " + Object.keys(figImgs).length + " zones");
-      } catch (e) {
-        console.error("[figure] canvas read failed: " + e);
-      }
-    }
   }
-  loadFigure();
   setInterval(function() {
     if (S.anyCrip && !reduce) {
       blinkOn = !blinkOn;
@@ -1013,6 +930,12 @@
     bar.setAttribute("aria-valuenow", pct);
   }
 
+  function updateLimbRoom() {
+    var fig = document.querySelector(".limbs"),
+      off = S.settings && S.settings.elements && S.settings.elements.limbs === "off";
+    stage.classList.toggle("limbs-up", !off && !fig.classList.contains("healthy"));
+  }
+
   function renderLimbs(quiet) {
     var anyHurt = false,
       anyCrip = false,
@@ -1040,6 +963,7 @@
     fig.classList.toggle("healthy", !anyHurt && S.figure.hideHealthy);
     fig.parentNode.classList.toggle("pinned", anyCrip);
     S.anyCrip = anyCrip;
+    updateLimbRoom();
     renderLimbStatus();
     drawFigure();
   }
@@ -2014,6 +1938,8 @@
   }
 
   function ctxRule(cx, g) {
+    // Warnings stay up through aiming, VATS and dialogue; only full-screen scenes and menus clear them.
+    if (g === "warn") return ["menu", "scene", "photo", "hidden"].indexOf(cx.id) >= 0 ? "h" : "s";
     if (cx.id === "calm") return {
       show: "s",
       dim: "d",
@@ -2740,6 +2666,51 @@
     }, 70);
   }
 
+  function damageFrom(angle) {
+    var a = $("dmgArc");
+    a.style.transform = "rotate(" + (+angle || 0) + "deg)";
+    a.classList.add("on");
+    clearTimeout(a._h);
+    a._h = setTimeout(function() {
+      a.classList.remove("on");
+    }, 1100);
+  }
+
+  var THREAT_ICON = {
+    grenade: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="14" r="6.5"/><path d="M9 7.5h4V5h-4zM13 6h3l2 2" stroke-linejoin="round"/></svg>',
+    car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16v-4l3-5h12l3 5v4zM3 12h18"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/></svg>'
+  };
+
+  function renderThreats(list) {
+    $("threats").innerHTML = (Array.isArray(list) ? list : []).map(function(t) {
+      var a = +t.angle || 0;
+      return '<div class="thr" style="transform:rotate(' + a + 'deg)"><b></b><span style="transform:rotate(' + -a + 'deg)">' +
+        (THREAT_ICON[t.kind] || THREAT_ICON.grenade) + "</span></div>";
+    }).join("");
+  }
+
+  function renderCrit(v) {
+    var el = $("critm");
+    el.hidden = v === null;
+    if (v === null) return;
+    var full = v >= 1;
+    el.classList.toggle("full", full);
+    $("critLbl").textContent = full ? "Critical ready" : "Critical";
+    $("critFill").style.width = Math.round(clamp(v, 0, 1) * 100) + "%";
+  }
+
+  function perkPop(name) {
+    var el = $("perkPop");
+    el.textContent = name || "Perk activated";
+    el.classList.add("on");
+    stage.classList.add("perk-up");
+    clearTimeout(el._h);
+    el._h = setTimeout(function() {
+      el.classList.remove("on");
+      stage.classList.remove("perk-up");
+    }, 2600);
+  }
+
   function hitmark(kill) {
     if (!S.settings.showHitMarkers) return;
     var h = $("hit");
@@ -3082,6 +3053,7 @@
     if (x.mutationNotices !== undefined) S.mutationFeed = x.mutationNotices === "feed";
     if (x.contextRules) Object.assign(S.ctx.rules, x.contextRules);
     if (x.idleOpacity !== undefined) stage.style.setProperty("--idle", clamp(+x.idleOpacity, .2, 1));
+    if (x.hitMarkerOpacity !== undefined) stage.style.setProperty("--hit", clamp(+x.hitMarkerOpacity || 1, .1, 1));
     if (x.textScale !== undefined) {
       S.settings.textScale = clamp(+x.textScale || 1, .8, 1.5);
       stage.style.setProperty("--ts", S.settings.textScale);
@@ -3222,6 +3194,7 @@
       S.limbStatus = d.limbStatus && typeof d.limbStatus === "object" ? d.limbStatus : {};
       renderLimbs(!!d.snapshot);
       wake($("kit"));
+      wake($("limbBox"));
     }
     if (d.combat !== undefined) setCombat(d.combat);
     if (d.location !== undefined) setLocation(d.location, d.region, d.faction);
@@ -3250,6 +3223,17 @@
     } else if (d.subtitle) subtitle(d.subtitle.who, d.subtitle.line, d.subtitle.ms);
     if (d.target !== undefined) setTarget(d.target);
     if (d.crosshair !== undefined) setSpread(d.crosshair);
+    if (d.hit && !d.snapshot) hitmark(!!d.hit.kill);
+    if (d.damage && !d.snapshot) damageFrom(d.damage.angle);
+    if (d.threats !== undefined) renderThreats(d.threats);
+    if (d.crit !== undefined) renderCrit(d.crit);
+    if (d.fusionLow !== undefined) $("fusion").hidden = !d.fusionLow;
+    if (d.perk) perkPop(d.perk.name);
+    if (d.reset) {
+      renderThreats([]);
+      renderCrit(null);
+      $("fusion").hidden = true;
+    }
     if (d.targetMutated) targetMutated(d.targetMutated);
     if (d.loot !== undefined) showLoot(d.loot);
     if (d.prompt !== undefined) setPrompt(d.prompt);

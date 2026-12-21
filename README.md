@@ -53,7 +53,7 @@ Menus and the Pip-Boy can still hide parts that are set to Always on.
 
 ## Preview in a browser
 
-Open `index.html#preview` from the view folder for the version with test buttons. `window.runHudDemo()` in the browser console plays a short scripted scene. The limb figure does not colour in some browsers when opened straight from disk.
+Open `index.html#preview` from the view folder for the version with test buttons. `window.runHudDemo()` in the browser console plays a short scripted scene.
 
 ## Differences from the task spec
 

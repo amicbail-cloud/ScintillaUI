@@ -65,6 +65,7 @@ void StopLive() {
     liveStarted = false;
     liveShown = false;
     delta.Clear();
+    ResetHitEvents();
     Dosimeter::Mods::ResetSession();
     Dosimeter::Mines::Reset();
     lastMines = Json::array();
@@ -259,6 +260,16 @@ void LiveTick() {
     current["flashlight"] = nativeHud.flashlight;
     Json feedLines = Json::object();
     HudTextFields(current, feedLines, nativeHud.text);
+    // Stand-ins only speak while the original they replace is hidden.
+    const bool standingIn = options.hideVanilla && options.hideWidgets && liveShown;
+    AddHitEvents(current, standingIn && !raw.powerArmor);
+    if (nativeHud.extras.is_object()) {
+        Json extras = nativeHud.extras;
+        // In power armour the original HUD is back, so only the fusion core warning is ours.
+        if (!standingIn || raw.powerArmor) extras.update(Json{{"crit", nullptr}, {"threats", Json::array()}, {"perk", nullptr}});
+        if (!standingIn || !raw.powerArmor) extras["fusionLow"] = false;
+        current.update(extras);
+    }
     Json message = delta.Changes(current);
     if (message.contains("limbs") && current.contains("limbStatus")) message["limbStatus"] = current["limbStatus"];
     if (feedLines.contains("notify") && !message.contains("notify")) message["notify"] = feedLines["notify"];
@@ -338,7 +349,9 @@ void LiveTick() {
     Dosimeter::Live::RequestNativeHud({true, api && api->IsUsingGamepad(), hide && options.hideText,
                                     hide && options.hideCrosshair && liveShown, hide && options.hideFlashlight && liveShown,
                                     hide && options.hideWidgets && !((options.keepWidgetMask >> 4) & 1),
-                                    Dosimeter::KeepGameSubtitles(dialogueOpen, dialogueRule)});
+                                    Dosimeter::KeepGameSubtitles(dialogueOpen, dialogueRule),
+                                    hide && options.hideWidgets && liveShown,
+                                    options.hideVanilla && options.hideWidgets && liveShown});
     nativeHudActive = true;
     nativeRestorePending = false;
 }

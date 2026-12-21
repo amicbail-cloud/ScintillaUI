@@ -1,6 +1,7 @@
 #include "Live.h"
 #include "Mods.h"
 #include "UiMailbox.h"
+#include <format>
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
 #include <Windows.h>
@@ -1418,16 +1419,161 @@ void HideVanillaCrosshair(bool hide) {
     if (std::abs(Number(v, "alpha", 1.0) - want) > 0.01) v.SetMember("alpha", GValue(want));
 }
 
+namespace {
+// Parts of the original HUD that Dosimeter replaces. They are read where ours needs the game's own trigger,
+// then shrunk out of sight (not suppressed, so the game keeps updating them).
+constexpr const char* kCritMeter = "root.BottomCenterGroup_mc.CritMeter_mc";
+constexpr const char* kPerkBoy = "root.BottomCenterGroup_mc.PerkVaultBoy_mc";
+constexpr const char* kThreats = "root.CenterGroup_mc.ExplosiveIndicatorBase_mc";
+constexpr const char* kPaBattery = "root.RightMeters_mc.PowerArmorLowBatteryWarning_mc";
+constexpr const char* kReplacedClips[] = {
+    kCritMeter, kPerkBoy, kThreats, kPaBattery,
+    "root.CenterGroup_mc.DirectionalHitIndicatorBase_mc", "root.CenterGroup_mc.HitIndicator_mc",
+    "root.TopRightGroup_mc.VaultBoyCondition_mc", "root.LeftMeters_mc.LocationText_mc",
+    "root.RightMeters_mc.FatigueWarning_mc"};
+
+bool ClipAt(RE::Scaleform::GFx::Movie* movie, const char* path, GValue& out) {
+    return movie && movie->GetVariable(&out, path) && out.IsObject();
+}
+bool Part(const GValue& clip, const char* name) {
+    GValue p;
+    return clip.GetMember(name, &p) && p.IsObject() && Shown(p);
+}
+// First few changes only: enough to check these readers against the game.
+void LogChange(std::string& last, int& lines, const std::string& now, const char* what) {
+    if (now == last) return;
+    last = now;
+    if (lines < 30) { spdlog::info("Original HUD {}: {}", what, now.empty() ? "nothing" : now); ++lines; }
+}
+std::string Lower(std::string s) {
+    for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+std::string FileName(const std::string& path) {
+    const auto at = path.find_last_of("/\\");
+    return Lower(at == std::string::npos ? path : path.substr(at + 1));
+}
+// The animation the perk pop-up has loaded, if any.
+std::string LoadedSwf(GValue clip, int depth) {
+    GValue info;
+    if (clip.GetMember("loaderInfo", &info) && info.IsObject()) {
+        const auto url = Member(info, "url");
+        const auto low = Lower(url);
+        if (low.ends_with(".swf") && low.find("hudmenu") == std::string::npos) return url;
+    }
+    if (depth >= 5) return {};
+    const int n = static_cast<int>(Number(clip, "numChildren", 0));
+    for (int i = 0; i < n && i < 16; ++i) {
+        GValue child;
+        if (!clip.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
+        if (auto url = LoadedSwf(child, depth + 1); !url.empty()) return url;
+    }
+    return {};
+}
+std::string PerkNameFor(const std::string& url) {
+    static std::string lastUrl, lastName;
+    if (url == lastUrl) return lastName;
+    lastUrl = url;
+    lastName.clear();
+    const auto file = FileName(url);
+    if (auto* data = RE::TESDataHandler::GetSingleton()) {
+        for (auto* perk : data->GetFormArray<RE::BGSPerk>()) {
+            if (!perk || perk->swfFile.empty() || FileName(perk->swfFile.c_str()) != file) continue;
+            if (auto name = Name(perk); !name.empty()) { lastName = name; break; }
+        }
+    }
+    return lastName;
+}
+
+Json ReadExtras() {
+    Json out{{"crit", nullptr}, {"threats", Json::array()}, {"fusionLow", false}, {"perk", nullptr}};
+    auto* movie = HudMovie();
+    if (!movie) return out;
+    GValue clip;
+
+    if (ClipAt(movie, kCritMeter, clip) && Shown(clip)) {
+        GValue meter, inner;
+        if (clip.GetMember("MeterBar_mc", &meter) && meter.IsObject()) {
+            double value = Number(meter, "Percent", -1.0);
+            if (value < 0 && meter.GetMember("MeterBarInternal_mc", &inner) && inner.IsObject()) value = Number(inner, "scaleX", -1.0);
+            if (value > 1.0) value /= 100.0;
+            if (value >= 0) out["crit"] = Round1(std::min(value, 1.0), 0.02);
+        }
+    }
+    {
+        static std::string last;
+        static int lines = 0;
+        LogChange(last, lines, out["crit"].is_null() ? "" : "shown", "critical meter");
+    }
+
+    std::string seen;
+    if (ClipAt(movie, kThreats, clip) && Shown(clip)) {
+        const int n = static_cast<int>(Number(clip, "numChildren", 0));
+        for (int i = 0; i < n && i < 16; ++i) {
+            GValue item, arrow;
+            if (!clip.Invoke("getChildAt", &item, std::array<GValue, 1>{GValue(i)}) || !item.IsObject() || !Shown(item)) continue;
+            if (!item.GetMember("Arrow_mc", &arrow) || !arrow.IsObject()) continue;
+            const bool grenade = Part(item, "GrenadeIcon_mc"), car = Part(item, "CarIcon_mc"), mine = Part(item, "MineIcon_mc");
+            const double x = Number(item, "x", 0), y = Number(item, "y", 0);
+            const double turn = Number(item, "rotation", 0) + Number(arrow, "rotation", 0);
+            seen += std::format("[x {:.0f} y {:.0f} turn {:.0f} grenade {} car {} mine {}]", std::round(x / 50) * 50,
+                                std::round(y / 50) * 50, std::round(turn / 45) * 45, grenade, car, mine);
+            // Mines already have their own warning.
+            if (mine && !grenade && !car) continue;
+            double angle = x * x + y * y > 100 ? std::atan2(x, -y) * 180.0 / std::numbers::pi : turn;
+            angle = std::fmod(std::fmod(angle, 360.0) + 360.0, 360.0);
+            out["threats"].push_back(Json{{"angle", static_cast<int>(std::lround(angle / 5.0) * 5) % 360},
+                                          {"kind", car && !grenade ? "car" : "grenade"}});
+        }
+    }
+    {
+        static std::string last;
+        static int lines = 0;
+        LogChange(last, lines, seen, "explosive warnings");
+    }
+
+    out["fusionLow"] = ClipAt(movie, kPaBattery, clip) && Shown(clip);
+
+    std::string url;
+    if (ClipAt(movie, kPerkBoy, clip) && Shown(clip)) url = LoadedSwf(clip, 0);
+    if (!url.empty()) out["perk"] = Json{{"name", PerkNameFor(url)}};
+    {
+        static std::string last;
+        static int lines = 0;
+        LogChange(last, lines, url.empty() ? "" : url + " -> " + PerkNameFor(url), "perk pop-up");
+    }
+    return out;
+}
+
+void HideReplacedClips(bool hide, bool hideBattery) {
+#if defined(DOSIMETER_AE)
+    if (!AE::Enabled("bHideVanilla") || !AE::Enabled("bNativeHudText")) return;
+#endif
+    auto* movie = HudMovie();
+    if (!movie) return;
+    for (const char* path : kReplacedClips) {
+        GValue v;
+        if (!ClipAt(movie, path, v)) continue;
+        // The fusion core warning only appears in power armour, where the rest of the original HUD stays.
+        const double want = (path == kPaBattery ? hideBattery : hide) ? 0.001 : 1.0;
+        if (std::abs(Number(v, "scaleX", 1.0) - want) > 0.0005) {
+            v.SetMember("scaleX", GValue(want));
+            v.SetMember("scaleY", GValue(want));
+        }
+    }
+}
+}
+
 NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
     static std::uintptr_t movieIdentity = 0;
     static NativeHudRequest appliedHiding;
     NativeHudSnapshot snapshot;
 #if defined(DOSIMETER_AE)
     if (!request.capture && !request.hideCompass && !appliedHiding.hideText && !appliedHiding.hideCrosshair &&
-        !appliedHiding.hideFlashlight && !appliedHiding.hideCompass) {
+        !appliedHiding.hideFlashlight && !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery) {
 #else
     if (!request.capture && !appliedHiding.hideText && !appliedHiding.hideCrosshair && !appliedHiding.hideFlashlight &&
-        !appliedHiding.hideCompass) {
+        !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery) {
 #endif
         snapshot.visibilityApplied = true;
         return snapshot;
@@ -1455,11 +1601,18 @@ NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
         snapshot.crosshair = ReadCrosshair();
         snapshot.flashlight = ReadFlashlight();
         snapshot.hidden = HudHidden();
+#if defined(DOSIMETER_AE)
+        if (AE::Enabled("bNativeHudText") && AE::Enabled("bHideVanilla")) snapshot.extras = ReadExtras();
+#else
+        snapshot.extras = ReadExtras();
+#endif
     }
     if (request.hideText || appliedHiding.hideText) ShrinkVanillaText(request.hideText, request.keepSubtitles);
     if (request.hideCrosshair || appliedHiding.hideCrosshair) HideVanillaCrosshair(request.hideCrosshair);
     if (request.hideFlashlight || appliedHiding.hideFlashlight) ShrinkVanillaFlashlight(request.hideFlashlight);
     if (request.hideCompass || appliedHiding.hideCompass) ShrinkVanillaCompass(request.hideCompass);
+    if (request.hideExtras || appliedHiding.hideExtras || request.hidePaBattery || appliedHiding.hidePaBattery)
+        HideReplacedClips(request.hideExtras, request.hidePaBattery);
     appliedHiding = request;
     snapshot.visibilityApplied = true;
     return snapshot;
@@ -1489,6 +1642,8 @@ void RequestNativeHud(NativeHudRequest request) {
     request.hideCrosshair &= AE::Enabled("bHideVanilla") && AE::Enabled("bCrosshair");
     request.hideFlashlight &= AE::Enabled("bHideVanilla") && AE::Enabled("bFlashlight");
     request.hideCompass &= AE::Enabled("bHideVanilla") && AE::Enabled("bCompass");
+    request.hideExtras &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
+    request.hidePaBattery &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
     request.capture &= AE::Enabled("bNativeHudText") || AE::Enabled("bCrosshair") || AE::Enabled("bFlashlight");
 #endif
     if (nativeHud.Submit(request)) ScheduleNativeHud();
