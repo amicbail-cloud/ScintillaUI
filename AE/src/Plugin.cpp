@@ -9,6 +9,7 @@ std::string effectsKey;
 float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
 bool dialogueBox = true;
+bool favouritesWheel = true;
 std::string dialogueRule = "recommended";
 namespace {
 std::atomic<bool> tickQueued{false};
@@ -284,6 +285,8 @@ void LiveTick() {
         if (sub != lastSub) { lastSub = sub; spdlog::info("Dialogue {}", sub); }
         current["dialogue"] = std::move(dialogue);
     }
+    // Likewise the favourites wheel: ours appears once the game's list has been read.
+    current["favourites"] = favouritesWheel && options.hideVanilla && liveShown && nativeHud.favourites.is_object() ? nativeHud.favourites : Json(nullptr);
     Json message = delta.Changes(current);
     if (message.contains("limbs") && current.contains("limbStatus")) message["limbStatus"] = current["limbStatus"];
     if (feedLines.contains("notify") && !message.contains("notify")) message["notify"] = feedLines["notify"];
@@ -366,7 +369,8 @@ void LiveTick() {
                                     Scintilla::KeepGameSubtitles(dialogueOpen, dialogueRule),
                                     hide && options.hideWidgets && liveShown,
                                     options.hideVanilla && options.hideWidgets && liveShown,
-                                    dialogueBox && options.hideVanilla && liveShown});
+                                    dialogueBox && options.hideVanilla && liveShown,
+                                    favouritesWheel && options.hideVanilla && liveShown});
     nativeHudActive = true;
     nativeRestorePending = false;
 }

@@ -43,6 +43,8 @@ With MCM installed, open **Mod Config > ScintillaUI** from the pause menu. Chang
 
 Menus and the Pip-Boy can still hide parts that are set to Always on.
 
+- **Favourites wheel:** draws your 12 favourites as a grouped wheel (rifles, pistols, consumables and so on) with the quick-key numbers, what you hold now, and the details and mods of the highlighted item. The game's own favourites menu stays underneath and keeps the controls. Switch it off in the mod menu to get the original back. Armour and clothing you favourite sit in an Apparel group, and the worn piece gets the same bright arc as the held weapon.
+
 ## Check it in game
 
 1. Load a save. The new HUD should appear and the vanilla meters should be gone.

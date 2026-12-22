@@ -13,6 +13,7 @@
     <div class="stage" id="stage">
       <canvas id="scene" width="1920" height="1080"></canvas>
       <div class="dlg" id="dlg" aria-live="polite"><i class="dlg-floor"></i><div class="dlg-choices"><i class="dlg-shade"></i><i class="dlg-rule"></i><i class="dlg-mark"></i><div class="dlg-who" id="dlgWho"></div><div class="dlg-window"><ul id="dlgList"></ul></div></div><p class="dlg-line" id="dlgLine"></p></div>
+      <div class="fav" id="fav" aria-live="polite"><div class="fav-shade"></div><div class="fav-in"><svg id="favSvg" width="1280" height="760" viewBox="0 0 1280 760" aria-label="Favourites wheel"></svg><div class="fav-sel" id="favSel" hidden></div><div class="fav-hint"><span>1&ndash;12&nbsp; QUICK KEY</span><span id="favHintEq">A&nbsp; EQUIP</span><span id="favHintUse">A&nbsp; USE</span><span>B&nbsp; CLOSE</span></div></div></div>
       <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
         <mask id="segBig" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><circle cx="32" cy="32" r="28" fill="none" stroke="#fff" stroke-width="8" pathLength="100" stroke-dasharray="4.1 0.9"/></mask>
         <mask id="segSm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><circle cx="32" cy="32" r="28" fill="none" stroke="#fff" stroke-width="8" pathLength="100" stroke-dasharray="7.6 2.4"/></mask>
@@ -447,5 +448,6 @@ hudUpdate('{"paused":true}')       // freeze timers while menus are open
   </details>
 </div>
 
+<script src="icons-fallui.js"></script>
 <script src="hud.js"></script>
 </body></html>

@@ -66,6 +66,7 @@ extern std::string effectsKey;
 extern float maxEffectSeconds;
 extern bool dropMarkers;
 extern bool dialogueBox;
+extern bool favouritesWheel;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;
 

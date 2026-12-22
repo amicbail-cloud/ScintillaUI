@@ -1170,6 +1170,209 @@
     layoutDialogue();
   }
 
+  // The favourites wheel. The game's own menu keeps the controls; this draws what it holds.
+  var FAV_ICONS = {
+      rifle: "M-31 -2H-12V-5H-3L0 -8H16L19 -5H24L31 -3V3H25L23 11H17L18 4H4L1 10H-5L-4 4H-12V2H-31Z",
+      heavy: "M-31 -3H6L10 -7H20L22 -3H31V4H22L19 10H12L13 4H-2L-6 9H-12L-10 4H-31Z",
+      pistol: "M-16 -9H14V-3H9V1H5L7 11H-2L-5 3H-16Z",
+      shotgun: "M-31 -2H-2V-5H8V-2H14L24 -5L31 -2V3L22 4H13L11 8H5L6 3H-2V1H-31Z",
+      knife: "M-31 0L-6 -6H3V6H-6ZM3 -3H27V3H3Z",
+      grenade: "M-10 -3A11 13 0 1 0 12 -3A11 13 0 1 0 -10 -3ZM-3 -22H5V-16H-3Z",
+      mine: "M-20 9H20L16 3H-16ZM-14 1V-5H14V1ZM-3 -5V-11H3V-5Z",
+      stimpak: "M-30 -1H-19V-5H-15V5H-19V1H-30ZM-14 -7H18V7H-14ZM18 -3H24V3H18ZM24 -8H28V8H24Z",
+      radaway: "M-12 -16H12V12Q12 18 6 18H-6Q-12 18 -12 12ZM-2 -7V-2H-7V2H-2V7H2V2H7V-2H2V-7Z",
+      nuka: "M-4 -19H4V-13L9 -7V16Q9 19 6 19H-6Q-9 19 -9 16V-7L-4 -13Z",
+      food: "M-11 -12H11V16H-11ZM-11 -12L-8 -18H8L11 -12Z",
+      chem: "M-14 0A9 9 0 0 1 -5 -9H-1V9H-5A9 9 0 0 1 -14 0ZM1 -9H5A9 9 0 0 1 5 9H1Z",
+      apparel: "M-14 -16L-6 -19Q0 -14 6 -19L14 -16L22 -6L15 -1L11 -5V17H-11V-5L-15 -1L-22 -6Z",
+      fist: "M-12 -8H12V8Q12 16 4 16H-4Q-12 16 -12 8ZM-8 -14H-4V-8H-8ZM-2 -16H2V-8H-2ZM4 -14H8V-8H4Z"
+    },
+    FAV_GROUPS = [
+      ["rifle", "RIFLES"], ["pistol", "PISTOLS"], ["shotgun", "SHOTGUNS"], ["heavy", "HEAVY"], ["melee", "MELEE"],
+      ["grenade", "GRENADES"], ["mine", "MINES"], ["aid", "CONSUMABLES"], ["apparel", "APPAREL"], ["other", "OTHER"]
+    ],
+    favKey = "";
+
+  // Per-item icons from the optional local icon pack (icons-fallui.js, FallUI's Icon Library). Without it the drawn glyphs above are used.
+  var FAV_GROUP_ICON = { rifle: "AssaultRifle", pistol: "Pistol", shotgun: "CombatShotgun", heavy: "Minigun", melee: "MeleeOneHand", grenade: "Grenade", mine: "Mine", apparel: "Shirt" },
+    FAV_NAME_ICONS = [
+      [/lever|leveraction/, "Leveraction"], [/assault/, "AssaultRifle"], [/handmade/, "HandmadeRifle"], [/combat rifle/, "CombatRifle"], [/hunting/, "HuntingRifle"],
+      [/submachine|smg/, "SMG"], [/radium/, "RadiumRifle"], [/gauss/, "GaussRifle"], [/pipe.*(auto|bolt)|bolt.?action/, "PipeAutoRifle"], [/syringer/, "Syringer"],
+      [/laser musket/, "LaserMusket"], [/institute rifle/, "InstituteRifle"], [/institute laser/, "InstituteLaser"], [/gatling/, "GatlingLaser"], [/laser rifle/, "LaserRifle"],
+      [/laser (gun|pistol)/, "LaserGun"], [/plasma rifle/, "PlasmaRifle"], [/plasma (gun|pistol)/, "PlasmaGun"], [/flare/, "FlareGun"], [/pipe.*(revolver|pistol|gun)/, "PipeRevolver"],
+      [/10 ?mm/, "Pistol10mm"], [/deliverer/, "TheDeliverer"], [/revolver|\.44/, "Revolver"], [/pistol/, "Pistol"], [/double/, "DoubleShotgun"], [/shotgun/, "CombatShotgun"],
+      [/fat man/, "FatMan"], [/junk jet/, "JunkJet"], [/minigun/, "Minigun"], [/broadsider/, "Broadsider"], [/missile/, "MissileLauncher"], [/railway/, "RailwayRifle"],
+      [/flamer/, "Flamer"], [/harpoon/, "HarpoonGun"], [/acid/, "AcidSoaker"], [/gamma/, "GammaGun"], [/thirst/, "ThirstZapper"], [/cryolator/, "Cryolator"], [/alien/, "Alienblaster"],
+      [/paddle/, "PaddleBall"], [/machete/, "Machete"], [/revolution/, "RevSword"], [/sword/, "OfficerSword"], [/switchblade/, "SwitchBlade"], [/shishkebab/, "Shishkebab"],
+      [/grognak/, "GrognaksAxe"], [/ripper/, "Ripper"], [/hook/, "PoleHook"], [/knife|bowie/, "CombatKnife"], [/\bboard\b/, "Board"], [/lead pipe/, "LeadPipe"], [/cane/, "WalkingCane"],
+      [/sledge/, "SuperSledge"], [/wrench/, "PipeWrench"], [/rolling pin/, "RollingPin"], [/tire iron/, "TireIron"], [/\bbat\b/, "BaseballBat"], [/pool cue/, "PoolCue"], [/baton/, "SecurityBaton"],
+      [/power fist/, "PowerFist"], [/gauntlet|claw/, "Gauntlet"], [/boxing/, "BoxingGlove"], [/knuckle/, "Knuckles"],
+      [/molotov/, "Molotov"], [/cryo.*grenade|grenade.*cryo/, "GrenadeCryo"], [/pulse.*grenade|grenade.*pulse/, "GrenadePulse"], [/plasma.*grenade|grenade.*plasma/, "GrenadePlasma"],
+      [/cryo.*mine|mine.*cryo/, "MineCryo"], [/pulse.*mine|mine.*pulse/, "MinePulse"], [/plasma.*mine|mine.*plasma/, "MinePlasma"],
+      [/stimpak|super stimpak/, "MedSyringe"], [/radaway/, "MedPack"], [/rad-?x/, "MedPills"], [/med-?x|psycho/, "MedSyringe2"], [/\bjet\b|inhal/, "MedInhalor"], [/mentats/, "MedPills2"], [/buffout|pills|tablet/, "MedPills"],
+      [/nuka|quantum/, "BottleNuka"], [/beer|\bale\b|stout|whiskey|vodka|bourbon|wine|\brum\b|\bgin\b|scotch|moonshine|brew/, "Beer"], [/water/, "Water"], [/stew|soup|chowder|noodle/, "Soup"],
+      [/steak|ribs|bacon|jerky|roast|brahmin|stag|mirelurk|bloatfly|bloodbug|radroach|yao guai|mole rat|meat|\bham\b/, "Meat"], [/carrot|corn|mutfruit|tato|melon|razorgrain|gourd|fruit|apple|pepper|vegetable|salad|berry|berries/, "Vegetables"],
+      [/mushroom|cap\b|shroom/, "Shroom"], [/cake|pie\b|snack|cookie|cram|candy|bar\b/, "Cake"], [/can\b|beans|spaghetti|pork|cram/, "Canned"],
+      [/gas mask|respirator/, "GasMask"], [/mask/, "ArmorMask"], [/goggles|glasses|shades/, "ArmorGoggles"], [/bandana/, "Bandana"], [/fedora|hat\b/, "Fedora"], [/helmet|helm\b/, "ArmorHelmet"],
+      [/glove|gauntlet/, "GloveL"], [/dress|gown/, "Dress"], [/jumpsuit|uniform|vault/, "Uniform"], [/suit|tuxedo/, "Suit"], [/vest|armou?r|chest|torso|plate/, "BulletProofVest"], [/boot|\blegs?\b|shoe/, "LegL"], [/backpack/, "Backpack"], [/shirt|top\b/, "Shirt"], [/cap\b/, "Cap"]
+    ],
+    FAV_IC_ICON = { stimpak: "MedSyringe", radaway: "MedPack", nuka: "BottleNuka", food: "Food", chem: "MedPills", apparel: "Shirt", fist: "Fist" };
+
+  function favIconName(s) {
+    var lib = window.FALLUI_ICONS, n = String((s && s.n) || "").toLowerCase(), i, hit;
+    if (!lib) return null;
+    for (i = 0; i < FAV_NAME_ICONS.length; i++) {
+      hit = FAV_NAME_ICONS[i];
+      if (hit[1] && lib[hit[1]] && hit[0].test(n)) return hit[1];
+    }
+    hit = FAV_GROUP_ICON[s && s.g] || FAV_IC_ICON[s && s.ic];
+    return hit && lib[hit] ? hit : null;
+  }
+
+  // One icon, centred on (0,0), about `size` units across. Uses the icon pack when present, the drawn glyph otherwise.
+  function favIcon(s, ink, size, glyphScale) {
+    var name = favIconName(s), ic;
+    if (name) {
+      ic = window.FALLUI_ICONS[name];
+      var k = size / Math.max(ic.w, ic.h);
+      return '<g transform="scale(' + k.toFixed(3) + ") translate(" + (-ic.w / 2).toFixed(2) + " " + (-ic.h / 2).toFixed(2) + ')" fill="' + ink + '">' + ic.g + "</g>";
+    }
+    return '<g transform="scale(' + glyphScale + ')"><path d="' + (FAV_ICONS[s && s.ic] || FAV_ICONS.chem) + '" fill="' + ink + '"/></g>';
+  }
+
+  // Drawn on a 1280 x 760 board: segments, rounded corners and the little corner numbers as in the approved mock-up.
+  function favLayout(d) {
+    var DEG = Math.PI / 180, CX = 640, CY = 380, SK = 5, HG = 1.5;
+    var f = function(p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); };
+    var pol = function(r, a) { return [CX + r * Math.cos(a * DEG), CY + r * Math.sin(a * DEG)]; };
+    var wedge = function(a0, a1, ri, ro) {
+      var ri2 = ri + SK, ro2 = ro - SK, h = HG + SK;
+      var io = Math.asin(h / ro2) / DEG, ii = Math.asin(h / ri2) / DEG;
+      return "M" + f(pol(ri2, a0 + ii)) + " L" + f(pol(ro2, a0 + io)) + " A" + ro2 + " " + ro2 + " 0 0 1 " + f(pol(ro2, a1 - io)) +
+        " L" + f(pol(ri2, a1 - ii)) + " A" + ri2 + " " + ri2 + " 0 0 0 " + f(pol(ri2, a0 + ii)) + " Z";
+    };
+    var band = function(a0, a1, r0, r1) {
+      return "M" + f(pol(r1, a0)) + " A" + r1 + " " + r1 + " 0 0 1 " + f(pol(r1, a1)) +
+        " L" + f(pol(r0, a1)) + " A" + r0 + " " + r0 + " 0 0 0 " + f(pol(r0, a0)) + " Z";
+    };
+    var wt = function(n) { return n === 1 ? 1 : n === 2 ? 1.5 : 2; };
+    var groups = [];
+    FAV_GROUPS.forEach(function(g) {
+      var list = d.slots.filter(function(s) { return (s.g || "other") === g[0]; }).sort(function(a, b) { return a.k - b.k; });
+      if (list.length) groups.push({ name: g[1], list: list });
+    });
+    d.slots.forEach(function(s) {
+      if (!FAV_GROUPS.some(function(g) { return g[0] === (s.g || "other"); })) {
+        var other = groups.filter(function(g) { return g.name === "OTHER"; })[0];
+        if (!other) groups.push((other = { name: "OTHER", list: [] }));
+        other.list.push(s);
+      }
+    });
+    var out = { items: [], labels: [], selArc: "", eqArc: [], selOuter: "", sel: null };
+    if (!groups.length) return out;
+    var total = groups.reduce(function(s, g) { return s + wt(g.list.length); }, 0);
+    var unit = Math.min(360 / total, 90);
+    var a = total * unit < 359 ? -90 - total * unit / 2 : -90 - wt(groups[0].list.length) * unit / 2;
+    var norm = function(x) {
+      while (x > 180) x -= 360;
+      while (x <= -180) x += 360;
+      return x;
+    };
+    groups.forEach(function(g, gi) {
+      var n = g.list.length, gs = a, ge = a + wt(n) * unit, mid = (gs + ge) / 2, places = [];
+      a = ge;
+      if (n === 1) {
+        places.push({ a0: gs, a1: ge, c: mid, ri: 126, ro: 270, cr: 33, sc: 0.8 });
+      } else {
+        var bottom = Math.sin(mid * DEG) > 0.05, rb = bottom ? 143.5 : 134.5, ta = gs + 3, tb = ge - 3;
+        var tp = bottom ? "M" + f(pol(rb, tb)) + " A" + rb + " " + rb + " 0 0 0 " + f(pol(rb, ta))
+                        : "M" + f(pol(rb, ta)) + " A" + rb + " " + rb + " 0 0 1 " + f(pol(rb, tb));
+        var hasSel = g.list.some(function(s) { return s.k === d.selected; });
+        out.labels.push({ d: wedge(gs, ge, 126, 152), id: "favLp" + gi, tp: tp, name: g.name, hot: hasSel });
+        var share = (ge - gs) / n;
+        for (var i = 0; i < n; i++) places.push({ a0: gs + i * share, a1: gs + (i + 1) * share, c: gs + (i + 0.5) * share, ri: 155, ro: 282, cr: 27, sc: 0.66 });
+      }
+      g.list.forEach(function(s, i) {
+        var p = places[i], isSel = s.k === d.selected;
+        var ctr0 = pol((p.ri + p.ro) / 2 + 2, p.c), ctr = [ctr0[0], ctr0[1] - 6];
+        var arc = band(p.a0 + 1.5, p.a1 - 1.5, 104, 113);
+        if (isSel) { out.selArc = arc; out.selOuter = band(p.a0 + 3, p.a1 - 3, p.ro + 4, p.ro + 7); out.sel = s; }
+        if (s.eq) out.eqArc.push(arc);
+        // The quick-key number sits in the corner of the segment nearest the middle.
+        var ri2 = p.ri + SK, ro2 = p.ro - SK, hh = HG + SK;
+        var io2 = Math.asin(hh / ro2) / DEG, ii2 = Math.asin(hh / ri2) / DEG;
+        var c0 = pol(ri2, p.a0 + ii2), c3 = pol(ri2, p.a1 - ii2);
+        var cn = c0[0] + c0[1] > c3[0] + c3[1] ? c0 : c3;
+        var vx = ctr0[0] - cn[0], vy = ctr0[1] - cn[1], vl = Math.hypot(vx, vy);
+        var nx = cn[0] + vx / vl * 15, ny = cn[1] + vy / vl * 15;
+        var txt = s.c || "", tw = 4;
+        for (var k = 0; k < txt.length; k++) tw += txt[k] === " " ? 2.7 : txt[k] === "/" ? 4.6 : 6.2;
+        // The count goes under the icon, nudged off the number if they would touch.
+        var tcx = ctr[0], tcy = ctr[1] + p.cr + 12;
+        if (Math.hypot(Math.max(Math.abs(tcx - nx) - tw / 2, 0), Math.max(Math.abs(tcy - ny) - 8, 0)) < 11) tcx += tcx < CX ? 10 : -10;
+        out.items.push({
+          s: s, sel: isSel, d: wedge(p.a0, p.a1, p.ri, p.ro), cx: ctr[0], cy: ctr[1], cr: p.cr, sc: p.sc,
+          tx: tcx, ty: tcy + 4.5, nx: nx, ny: ny + 4, num: s.k + 1
+        });
+      });
+    });
+    return out;
+  }
+
+  function setFavourites(d) {
+    var box = $("fav");
+    stage.classList.toggle("fav-open", !!d);
+    box.classList.toggle("on", !!d);
+    if (!d) return;
+    var slots = (d.slots || []).slice(0, 12), key = JSON.stringify([slots, d.selected, d.equipped]);
+    if (key === favKey) return;
+    favKey = key;
+    var L = favLayout({ slots: slots, selected: d.selected }), svg = "";
+    L.items.forEach(function(it) {
+      svg += '<path d="' + it.d + '" fill="' + (it.sel ? "#26211a" : "#080807") + '" stroke="' + (it.sel ? "#26211a" : "#080807") + '" stroke-width="10" stroke-linejoin="round" opacity=".94"/>';
+    });
+    L.labels.forEach(function(lb) {
+      svg += '<path d="' + lb.d + '" fill="#080807" stroke="#080807" stroke-width="10" stroke-linejoin="round" opacity=".94"/>' +
+        '<path id="' + lb.id + '" d="' + lb.tp + '" fill="none"/>' +
+        '<text class="fav-lab" fill="' + (lb.hot ? "#f0b04a" : "#bdb7a8") + '"><textPath href="#' + lb.id + '" startOffset="50%" text-anchor="middle">' + esc(lb.name) + "</textPath></text>";
+    });
+    L.eqArc.forEach(function(p) { svg += '<path class="fav-eq" d="' + p + '" fill="#d8d2c2"/>'; });
+    if (L.selArc) svg += '<path d="' + L.selArc + '" fill="#eb9a22"/><path d="' + L.selOuter + '" fill="#eb9a22"/>';
+    var eq = d.equipped || { n: "Unarmed", ic: "fist", c: "" };
+    svg += '<circle cx="640" cy="380" r="94" fill="#090908" fill-opacity=".96" stroke="rgba(216,210,194,.14)" stroke-width="1.5"/>' +
+      '<text class="fav-eqh" x="640" y="320">EQUIPPED</text>' +
+      '<g transform="translate(640 361)">' + favIcon({ n: eq.n, ic: eq.ic || "fist", g: eq.g }, "#e6e0d0", 50, 0.9) + "</g>" +
+      '<text class="fav-eqn" x="640" y="400">' + esc(eq.n || "") + "</text>" +
+      '<text class="fav-eqc" x="640" y="428">' + esc(eq.c || "") + "</text>" +
+      '<text class="fav-eql" x="640" y="445">' + esc(eq.cl || (eq.c ? "AMMO" : "")) + "</text>";
+    if (!L.items.length) svg += '<text class="fav-eqn" x="640" y="470">No favourites set</text>';
+    L.items.forEach(function(it) {
+      var ink = it.sel ? "#f0b04a" : "#d8d2c2";
+      svg += '<circle cx="' + it.cx.toFixed(1) + '" cy="' + it.cy.toFixed(1) + '" r="' + it.cr + '" fill="#050504" fill-opacity=".85"/>' +
+        '<g transform="translate(' + it.cx.toFixed(1) + " " + it.cy.toFixed(1) + ')">' + favIcon(it.s, ink, 62 * it.sc, it.sc) + "</g>" +
+        (it.s.c ? '<text class="fav-cnt" x="' + it.tx.toFixed(1) + '" y="' + it.ty.toFixed(1) + '" fill="' + ink + '">' + esc(it.s.c) + "</text>" : "") +
+        '<text class="fav-num" x="' + it.nx.toFixed(1) + '" y="' + it.ny.toFixed(1) + '">' + it.num + "</text>";
+    });
+    $("favSvg").innerHTML = svg;
+    var s = L.sel, panel = $("favSel");
+    panel.hidden = !s;
+    if (s) {
+      var html = '<div class="fav-h">SELECTED</div><div class="fav-n">' + esc(s.n) + '</div><div class="fav-d">' + esc(s.d || "") + '</div><div class="fav-rule"></div>';
+      (s.s || []).forEach(function(st) {
+        html += '<div class="fav-st"><div><span>' + esc(st[0]) + "</span><b>" + esc(st[1]) + '</b></div><i style="background:' +
+          (st[2] ? "rgba(216,210,194,.14)" : "transparent") + '"><u style="width:' + (+st[2] || 0) + '%"></u></i></div>';
+      });
+      if (s.m && s.m.length) {
+        html += '<div class="fav-rule m"></div><div class="fav-h dim">MODIFICATIONS</div>';
+        s.m.forEach(function(m) { html += '<div class="fav-md"><span>' + esc(m[0]) + "</span><b>" + esc(m[1]) + "</b></div>"; });
+      }
+      panel.innerHTML = html;
+    }
+    var use = s && s.a === "USE";
+    $("favHintEq").classList.toggle("hot", !!s && !use);
+    $("favHintUse").classList.toggle("hot", !!use);
+  }
+
   function layoutDialogue() {
     var list = $("dlgList"),
       rows = list.children,
@@ -3316,6 +3519,7 @@
       $("subs").classList.remove("show");
     } else if (d.subtitle) subtitle(d.subtitle.who, d.subtitle.line, d.subtitle.ms);
     if (d.dialogue !== undefined) setDialogue(d.dialogue);
+    if (d.favourites !== undefined) setFavourites(d.favourites);
     if (d.target !== undefined) setTarget(d.target);
     if (d.crosshair !== undefined) setSpread(d.crosshair);
     if (d.hit && !d.snapshot) hitmark(!!d.hit.kill);

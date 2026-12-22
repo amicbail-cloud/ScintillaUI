@@ -17,6 +17,7 @@ void SendSettings() {
     }
     dropMarkers = settings.value("legendaryDropMarkers", true);
     dialogueBox = settings.value("dialogueBox", true);
+    favouritesWheel = settings.value("favouritesWheel", true);
     Scintilla::Mines::SetEnabled(settings.value("mineWarnings", true));
     if (settings.contains("contextRules") && settings["contextRules"].is_object())
         dialogueRule = settings["contextRules"].value("dialogue", std::string("recommended"));

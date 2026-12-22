@@ -251,6 +251,15 @@
       }
     },
     {
+      "id": "bFavouritesWheel:Main",
+      "text": "Favourites wheel",
+      "type": "switcher",
+      "help": "Draws your favourites as a grouped wheel in this HUD's style. The game's own favourites menu still handles the controls. Off shows the original.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
       "text": "Look",
       "type": "section"
     },

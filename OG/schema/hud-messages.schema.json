@@ -435,6 +435,7 @@
           "type": "boolean"
         },
         "dialogueBox": {"type": "boolean"},
+        "favouritesWheel": {"type": "boolean"},
         "hitMarkerOpacity": {
           "type": "number",
           "minimum": 0.1,
@@ -1062,6 +1063,7 @@
         }
       ]
     },
+    "favourites": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["slots"], "additionalProperties": false, "properties": {"selected": {"type": "integer", "minimum": -1, "maximum": 11}, "equipped": {"type": "object", "required": ["n"], "additionalProperties": false, "properties": {"n": {"type": "string"}, "ic": {"type": "string"}, "c": {"type": "string"}, "cl": {"type": "string"}}}, "slots": {"type": "array", "maxItems": 12, "items": {"type": "object", "required": ["k", "n", "g"], "additionalProperties": false, "properties": {"k": {"type": "integer", "minimum": 0, "maximum": 11}, "n": {"type": "string"}, "g": {"type": "string"}, "ic": {"type": "string"}, "c": {"type": "string"}, "cl": {"type": "string"}, "d": {"type": "string"}, "a": {"enum": ["EQUIP", "USE"]}, "eq": {"type": "boolean"}, "s": {"type": "array", "maxItems": 6, "items": {"type": "array"}}, "m": {"type": "array", "maxItems": 8, "items": {"type": "array"}}}}}}}]},
     "dialogue": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["choices", "options"], "additionalProperties": false, "properties": {"speaker": {"type": "string"}, "choices": {"type": "boolean"}, "selected": {"type": "integer", "minimum": -1}, "line": {"type": "string"}, "lineWho": {"type": "string"}, "options": {"type": "array", "maxItems": 40, "items": {"type": "object", "required": ["text"], "additionalProperties": false, "properties": {"text": {"type": "string"}, "tag": {"enum": ["persuade", "trade", "inventory", "leave"]}, "level": {"type": "integer", "minimum": 1, "maximum": 3}, "said": {"type": "boolean"}}}}}}]},
     "subtitle": {
       "oneOf": [

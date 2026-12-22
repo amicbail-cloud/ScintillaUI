@@ -1723,16 +1723,263 @@ Json ReadDialogue(bool replace) {
 }
 }
 
+namespace {
+// The favourites wheel. Ours is drawn from the player's favourites; the game's own menu keeps the controls underneath.
+struct FavouriteItem {
+    int slot = 0;
+    RE::TESBoundObject* object = nullptr;
+    std::uint32_t stackId = 0;
+    std::uint32_t count = 0;
+    bool equipped = false;
+    const RE::ExtraDataList* extra = nullptr;
+};
+
+struct FavouriteKind { const char* group; const char* icon; const char* noun; };
+
+FavouriteKind WeaponKind(const RE::TESObjectWEAP& weapon) {
+    switch (TypeOf(weapon)) {
+    case RE::WEAPON_TYPE::kGrenade: return {"grenade", "grenade", "Thrown explosive"};
+    case RE::WEAPON_TYPE::kMine: return {"mine", "mine", "Proximity explosive"};
+    case RE::WEAPON_TYPE::kGun:
+        if (HasKeyword(weapon, {"WeaponTypePistol"})) return {"pistol", "pistol", "Pistol"};
+        if (HasKeyword(weapon, {"WeaponTypeShotgun"})) return {"shotgun", "shotgun", "Shotgun"};
+        if (HasKeyword(weapon, {"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMissileLauncher", "WeaponTypeMinigun"}))
+            return {"heavy", "heavy", "Heavy weapon"};
+        return {"rifle", "rifle", "Rifle"};
+    default: return {"melee", "knife", "Melee weapon"};
+    }
+}
+
+std::string ModLabel(std::string_view edid) {
+    if (edid.starts_with("ap_Legendary")) return "LEGENDARY";
+    const auto bar = edid.rfind('_');
+    std::string out(bar == std::string_view::npos ? edid : edid.substr(bar + 1));
+    for (auto& c : out) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return out;
+}
+
+Json FavouriteMods(const RE::ExtraDataList* extra) {
+    Json out = Json::array();
+    auto* instance = extra ? extra->GetByType<RE::BGSObjectInstanceExtra>() : nullptr;
+    if (!instance || !instance->values) return out;
+    for (const auto& data : instance->GetIndexData()) {
+        if (data.disabled || out.size() >= 6) continue;
+        auto* mod = RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(data.objectID);
+        if (!mod) continue;
+        auto* point = RE::detail::BGSKeywordGetTypedKeywordByIndex(RE::KeywordType::kAttachPoint, mod->attachPoint.keywordIndex);
+        const char* edid = point ? point->GetFormEditorID() : nullptr;
+        const auto name = CleanName(Name(mod), true);
+        if (name.empty()) continue;
+        out.push_back(Json::array({edid && *edid ? ModLabel(edid) : std::string("MOD"), name}));
+    }
+    return out;
+}
+
+std::string Fixed(double value, int places = 0) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.*f", places, value);
+    return text;
+}
+Json Stat(const char* label, std::string value, int percent = 0) {
+    return Json::array({label, std::move(value), std::clamp(percent, 0, 100)});
+}
+
+Json ReadFavourites(bool replace) {
+    static std::uintptr_t identity = 0;
+    static double hiddenFrom = -1;
+    static bool listLogged = false, noListLogged = false;
+    static std::string lastSeen;
+    static int lines = 0;
+    auto* ui = RE::UI::GetSingleton();
+    auto menu = ui && ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) ? ui->GetMenu(RE::BSFixedString("FavoritesMenu")) : nullptr;
+    if (!menu || !menu->uiMovie) {
+        identity = 0;
+        hiddenFrom = -1;
+        listLogged = noListLogged = false;
+        return nullptr;
+    }
+    auto movie = menu->uiMovie;
+    if (const auto now = reinterpret_cast<std::uintptr_t>(movie.get()); now != identity) {
+        identity = now;
+        hiddenFrom = -1;
+        listLogged = noListLogged = false;
+    }
+    // Made see-through rather than hidden, so the game's menu carries on handling the controls.
+    GValue root;
+    if (movie->GetVariable(&root, "root") && root.IsObject()) {
+        if (replace) {
+            const double alpha = Number(root, "alpha", 1.0);
+            if (hiddenFrom < 0) hiddenFrom = alpha;
+            if (alpha != 0.0) root.SetMember("alpha", GValue(0.0));
+        } else if (hiddenFrom >= 0) {
+            root.SetMember("alpha", GValue(hiddenFrom));
+            hiddenFrom = -1;
+        }
+    }
+    if (!replace) return nullptr;
+
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !player->inventoryList) return nullptr;
+    const auto equipped = ReadEquipped(*player);
+    const auto inventory = ReadInventory(*player, equipped);
+
+    std::map<int, FavouriteItem> found;
+    std::map<const RE::TESBoundObject*, int> owned;
+    {
+        auto& list = *player->inventoryList;
+        RE::BSAutoReadLock lock{list.rwLock};
+        for (auto& item : list.data) {
+            if (!item.object) continue;
+            owned[item.object] += static_cast<int>(item.GetCount());
+            std::uint32_t id = 0;
+            for (auto* stack = item.stackData.get(); stack; stack = stack->nextStack.get(), ++id) {
+                auto* favourite = stack->extra ? stack->extra->GetByType<RE::ExtraFavorite>() : nullptr;
+                if (!favourite) continue;
+                const int slot = favourite->quickkeyIndex;
+                if (slot < 0 || slot > 11 || found.contains(slot)) continue;
+                found[slot] = {slot, item.object, id, stack->GetCount(), stack->IsEquipped(), stack->extra.get()};
+            }
+        }
+    }
+
+    Json slots = Json::array();
+    for (const auto& [slot, fav] : found) {
+        std::uint32_t id = 0;
+        std::string name;
+        {
+            auto& list = *player->inventoryList;
+            RE::BSAutoReadLock lock{list.rwLock};
+            for (auto& item : list.data) {
+                if (item.object != fav.object) continue;
+                if (const char* text = item.GetDisplayFullName(fav.stackId); text && *text) name = CleanName(ToUtf8(text), true);
+                break;
+            }
+        }
+        if (name.empty()) name = CleanName(Name(fav.object), true);
+        Json entry{{"k", slot}, {"n", name}, {"eq", fav.equipped}, {"a", "EQUIP"}};
+        Json stats = Json::array();
+        auto* weapon = fav.object->As<RE::TESObjectWEAP>();
+        auto* armor = fav.object->As<RE::TESObjectARMO>();
+        auto* aid = fav.object->As<RE::AlchemyItem>();
+        if (weapon) {
+            const auto kind = WeaponKind(*weapon);
+            const auto& data = weapon->weaponData;
+            entry["g"] = kind.group;
+            entry["ic"] = kind.icon;
+            std::string desc = kind.noun;
+            if (data.ammo && IsGun(*weapon)) {
+                const int reserve = owned.contains(data.ammo) ? owned[data.ammo] : 0;
+                const auto ammoName = CleanName(Name(data.ammo), true);
+                if (!ammoName.empty()) desc += " · " + ammoName;
+                entry["c"] = fav.equipped && equipped.weapon == weapon && equipped.clipMax > 0
+                    ? std::format("{} / {}", equipped.clip, reserve) : std::to_string(reserve);
+                entry["cl"] = "AMMO";
+            } else if (std::string_view(kind.group) == "grenade" || std::string_view(kind.group) == "mine") {
+                entry["c"] = std::to_string(owned.contains(fav.object) ? owned[fav.object] : fav.count);
+                entry["cl"] = "COUNT";
+            }
+            entry["d"] = desc;
+            if (data.attackDamage > 0) stats.push_back(Stat("DAMAGE", std::to_string(data.attackDamage), data.attackDamage * 100 / 120));
+            if (IsGun(*weapon)) {
+                if (data.maxRange > 0) stats.push_back(Stat("RANGE", Fixed(data.maxRange / 70.0), static_cast<int>(data.maxRange / 70.0 / 2.5)));
+                if (data.ammoCapacity > 0) stats.push_back(Stat("MAGAZINE", std::to_string(data.ammoCapacity), data.ammoCapacity * 100 / 100));
+            } else if (std::string_view(kind.group) == "melee") {
+                if (data.reach > 0) stats.push_back(Stat("REACH", Fixed(data.reach, 1), static_cast<int>(data.reach * 50)));
+                if (data.speed > 0) stats.push_back(Stat("SPEED", Fixed(data.speed, 2), static_cast<int>(data.speed * 60)));
+            }
+            stats.push_back(Stat("WEIGHT", Fixed(data.weight, 1)));
+            entry["m"] = FavouriteMods(fav.extra);
+        } else if (armor) {
+            entry["g"] = "apparel";
+            entry["ic"] = "apparel";
+            entry["d"] = "Apparel";
+            if (armor->armorData.rating > 0) stats.push_back(Stat("ARMOUR", std::to_string(armor->armorData.rating / 100), armor->armorData.rating / 100));
+            stats.push_back(Stat("WEIGHT", Fixed(armor->armorData.weight, 1)));
+            entry["m"] = FavouriteMods(fav.extra);
+        } else if (aid) {
+            const auto kind = Classify(*aid, name);
+            entry["g"] = "aid";
+            const std::string_view type = kind.first, shape = kind.second;
+            entry["ic"] = shape == "syringe" ? "stimpak" : shape == "ivbag" ? "radaway" : shape == "bottle" ? "nuka" : shape == "food" ? "food" : "chem";
+            entry["d"] = type == "med" ? "Medicine" : type == "chem" ? "Chem" : type == "food" ? "Food" : "Drink";
+            entry["a"] = "USE";
+            entry["c"] = std::to_string(owned.contains(fav.object) ? owned[fav.object] : fav.count);
+            entry["cl"] = "COUNT";
+            stats.push_back(Stat("WEIGHT", Fixed(aid->GetFormWeight(), 1)));
+        } else {
+            entry["g"] = "other";
+            entry["ic"] = "chem";
+            entry["d"] = "Item";
+            entry["a"] = "USE";
+            entry["c"] = std::to_string(owned.contains(fav.object) ? owned[fav.object] : fav.count);
+            entry["cl"] = "COUNT";
+        }
+        entry["s"] = std::move(stats);
+        slots.push_back(std::move(entry));
+    }
+
+    // The game's own list keeps the highlight: found by its shape, then mirrored here.
+    int selected = -1;
+    std::function<bool(GValue&, int, std::string)> search = [&](GValue& node, int depth, std::string path) {
+        GValue entries;
+        if (node.IsObject() && node.GetMember("entryList", &entries) && entries.IsArray()) {
+            const int at = static_cast<int>(Number(node, "selectedIndex", -1));
+            const auto count = static_cast<int>(entries.GetArraySize());
+            if (!listLogged) {
+                listLogged = true;
+                spdlog::info("Favourites menu list at '{}': {} entries, highlighted {}", path, count, at);
+            }
+            if (at >= 0) {
+                if (count == 12 && at < 12) selected = at;
+                else if (at < static_cast<int>(found.size())) selected = std::next(found.begin(), at)->first;
+            }
+            return true;
+        }
+        if (depth >= 4 || !node.IsObject()) return false;
+        const int parts = std::min(static_cast<int>(Number(node, "numChildren", 0)), 24);
+        for (int i = 0; i < parts; ++i) {
+            GValue child;
+            if (!node.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
+            if (search(child, depth + 1, path + "." + Member(child, "name"))) return true;
+        }
+        return false;
+    };
+    if (root.IsObject() && !search(root, 0, "root") && !noListLogged) {
+        noListLogged = true;
+        spdlog::warn("Favourites menu: no list found in the game's menu; the wheel shows its first slot");
+    }
+    if (selected < 0 && !found.empty()) selected = found.begin()->first;
+
+    Json out{{"slots", std::move(slots)}, {"selected", selected}};
+    if (equipped.weapon) {
+        const auto kind = WeaponKind(*equipped.weapon);
+        Json now{{"n", inventory.weaponName.empty() ? CleanName(Name(equipped.weapon), true) : inventory.weaponName}, {"ic", kind.icon}};
+        if (equipped.clipMax > 0) { now["c"] = std::format("{} / {}", equipped.clip, inventory.ammo); now["cl"] = "AMMO"; }
+        else if (std::string_view(kind.group) == "melee") now["c"] = "MELEE";
+        out["equipped"] = std::move(now);
+    }
+    const auto seen = std::format("{} favourites, highlighted slot {}, first '{}'", found.size(), selected,
+                                  out["slots"].empty() ? std::string{} : out["slots"][0].value("n", std::string{}));
+    if (seen != lastSeen && lines < 40) {
+        spdlog::info("Favourites: {}", seen);
+        lastSeen = seen;
+        ++lines;
+    }
+    return out;
+}
+}
+
 NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
     static std::uintptr_t movieIdentity = 0;
     static NativeHudRequest appliedHiding;
     NativeHudSnapshot snapshot;
 #if defined(SCINTILLA_AE)
     if (!request.capture && !request.hideCompass && !appliedHiding.hideText && !appliedHiding.hideCrosshair &&
-        !appliedHiding.hideFlashlight && !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery && !appliedHiding.dialogue) {
+        !appliedHiding.hideFlashlight && !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery && !appliedHiding.dialogue && !appliedHiding.favourites) {
 #else
     if (!request.capture && !appliedHiding.hideText && !appliedHiding.hideCrosshair && !appliedHiding.hideFlashlight &&
-        !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery && !appliedHiding.dialogue) {
+        !appliedHiding.hideCompass && !appliedHiding.hideExtras && !appliedHiding.hidePaBattery && !appliedHiding.dialogue &&
+        !appliedHiding.favourites) {
 #endif
         snapshot.visibilityApplied = true;
         return snapshot;
@@ -1773,6 +2020,7 @@ NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
     if (request.hideExtras || appliedHiding.hideExtras || request.hidePaBattery || appliedHiding.hidePaBattery)
         HideReplacedClips(request.hideExtras, request.hidePaBattery);
     if (request.dialogue || appliedHiding.dialogue) snapshot.dialogue = ReadDialogue(request.dialogue);
+    if (request.favourites || appliedHiding.favourites) snapshot.favourites = ReadFavourites(request.favourites);
     appliedHiding = request;
     snapshot.visibilityApplied = true;
     return snapshot;
@@ -1805,6 +2053,7 @@ void RequestNativeHud(NativeHudRequest request) {
     request.hideExtras &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
     request.hidePaBattery &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
     request.dialogue &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");
+    request.favourites &= AE::Enabled("bHideVanilla");
     request.capture &= AE::Enabled("bNativeHudText") || AE::Enabled("bCrosshair") || AE::Enabled("bFlashlight");
 #endif
     if (nativeHud.Submit(request)) ScheduleNativeHud();

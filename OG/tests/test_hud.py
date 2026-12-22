@@ -1262,6 +1262,73 @@ class HudTests(unittest.TestCase):
         self.send({"snapshot": True, "limbs": {"torso": 0.9}})
         self.assertNotEqual(self.zone("torso")[0], "rgb(255, 253, 244)")
 
+    def test_favourites_wheel(self):
+        """Catches the wheel losing its groups, quick-key numbers, equipped hub or selected panel, or lingering after the menu closes."""
+        slots = [
+            {"k": 0, "n": "Combat Rifle", "g": "rifle", "ic": "rifle", "c": "30 / 150", "cl": "AMMO", "d": "Rifle \u00b7 5.56 ammo", "a": "EQUIP", "eq": True,
+             "s": [["DAMAGE", "38", 62], ["WEIGHT", "12.0", 0]], "m": [["MUZZLE", "Compensator"], ["SIGHT", "Reflex sight"]]},
+            {"k": 1, "n": "Hunting Rifle", "g": "rifle", "ic": "rifle", "c": "42", "d": "Rifle", "a": "EQUIP", "s": [["DAMAGE", "62", 85]]},
+            {"k": 2, "n": "10mm Pistol", "g": "pistol", "ic": "pistol", "c": "87", "d": "Pistol", "a": "EQUIP", "s": [["DAMAGE", "18", 30]]},
+            {"k": 3, "n": "Combat Knife", "g": "melee", "ic": "knife", "d": "Melee weapon", "a": "EQUIP", "s": [["DAMAGE", "24", 35]]},
+            {"k": 4, "n": "Frag Grenade", "g": "grenade", "ic": "grenade", "c": "3", "cl": "COUNT", "d": "Thrown explosive", "a": "EQUIP", "s": []},
+            {"k": 5, "n": "Stimpak", "g": "aid", "ic": "stimpak", "c": "12", "cl": "COUNT", "d": "Medicine", "a": "USE", "s": [["WEIGHT", "0.0", 0]]},
+            {"k": 6, "n": "RadAway", "g": "aid", "ic": "radaway", "c": "5", "cl": "COUNT", "d": "Medicine", "a": "USE", "s": []},
+            {"k": 7, "n": "Vault Suit", "g": "apparel", "ic": "apparel", "d": "Apparel", "a": "EQUIP", "eq": True, "s": [["WEIGHT", "1.0", 0]]},
+        ]
+        wheel = {"slots": slots, "selected": 0, "equipped": {"n": "Combat Rifle", "ic": "rifle", "c": "30 / 150", "cl": "AMMO"}}
+        self.send({"context": {"menus": ["FavoritesMenu"]}, "favourites": wheel})
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator("#fav").evaluate("e => getComputedStyle(e).visibility"), "visible")
+        svg = self.page.locator("#favSvg")
+        self.assertEqual(svg.locator("text.fav-num").count(), 8, "One quick-key number per favourite")
+        self.assertEqual(svg.locator("text.fav-num").evaluate_all("els => els.map(e => e.textContent)"), ["1", "2", "3", "4", "5", "6", "7", "8"])
+        labels = svg.locator("text.fav-lab").evaluate_all("els => els.map(e => e.textContent)")
+        self.assertEqual(labels, ["RIFLES", "CONSUMABLES"], "Only groups of two or more get a name; singles are fat segments")
+        self.assertEqual(svg.locator("text.fav-eqn").text_content(), "Combat Rifle")
+        self.assertEqual(self.page.locator("#favSel .fav-n").inner_text(), "Combat Rifle")
+        self.assertEqual(self.page.locator("#favSel .fav-md").count(), 2, "Modifications are listed")
+        self.assertTrue(self.page.locator("#favHintEq").evaluate("e => e.classList.contains('hot')"))
+        self.send({"favourites": dict(wheel, selected=5)})
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.page.locator("#favSel .fav-n").inner_text(), "Stimpak")
+        self.assertEqual(self.page.locator("#favSel .fav-md").count(), 0, "No modifications heading for an aid item")
+        self.assertTrue(self.page.locator("#favHintUse").evaluate("e => e.classList.contains('hot')"))
+        self.assertEqual(svg.locator("path[fill='#eb9a22']").count(), 2, "The selection draws its inner and outer arcs")
+        self.assertEqual(svg.locator("path.fav-eq").count(), 2, "Equipped weapon and worn apparel each get an arc")
+        self.assertEqual(self.page.locator("#favSvg").evaluate("e => getComputedStyle(e).maskImage + getComputedStyle(e).webkitMaskImage"), "nonenone")
+        self.send({"favourites": {"slots": [], "selected": -1}})
+        self.page.wait_for_timeout(200)
+        self.assertIn("No favourites set", svg.text_content())
+        self.send({"favourites": {"slots": [slots[2]], "selected": 2}})
+        self.page.wait_for_timeout(200)
+        self.assertEqual(svg.locator("text.fav-num").count(), 1, "A lone favourite still draws")
+        self.send({"favourites": None})
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator("#fav").evaluate("e => getComputedStyle(e).visibility"), "hidden")
+        self.assertEqual(self.errors, [])
+
+    def test_favourites_icon_pack(self):
+        """Catches the optional icon pack not being used (or breaking the wheel) when it is present: items match icons by name, with group fallbacks."""
+        self.page.evaluate("""() => { window.FALLUI_ICONS = {}; ["AssaultRifle", "CombatKnife", "Pistol10mm", "MedSyringe", "Grenade", "MineCryo", "Shirt", "Minigun"].forEach(n => window.FALLUI_ICONS[n] = { w: 26, h: 26, g: '<path class="pk-' + n + '" d="M0 0H26V26H0Z"/>' }); }""")
+        slots = [
+            {"k": 0, "n": "Assault Rifle", "g": "rifle", "ic": "rifle", "a": "EQUIP", "s": []},
+            {"k": 1, "n": "Some Odd Rifle", "g": "rifle", "ic": "rifle", "a": "EQUIP", "s": []},
+            {"k": 2, "n": "10mm Pistol", "g": "pistol", "ic": "pistol", "a": "EQUIP", "s": []},
+            {"k": 3, "n": "Combat Knife", "g": "melee", "ic": "knife", "a": "EQUIP", "s": []},
+            {"k": 4, "n": "Cryo Mine", "g": "mine", "ic": "mine", "c": "2", "a": "EQUIP", "s": []},
+            {"k": 5, "n": "Stimpak", "g": "aid", "ic": "stimpak", "c": "4", "a": "USE", "s": []},
+            {"k": 6, "n": "Mystery Chem", "g": "aid", "ic": "chem", "a": "USE", "s": []},
+            {"k": 7, "n": "Frag Grenade", "g": "grenade", "ic": "grenade", "a": "EQUIP", "s": []},
+        ]
+        self.send({"context": {"menus": ["FavoritesMenu"]}, "favourites": {"slots": slots, "selected": 0, "equipped": {"n": "Assault Rifle", "ic": "rifle"}}})
+        self.page.wait_for_timeout(300)
+        used = self.page.locator("#favSvg path[class^='pk-']").evaluate_all("els => els.map(e => e.getAttribute('class').slice(3))")
+        self.assertEqual(used, ["AssaultRifle", "AssaultRifle", "AssaultRifle", "Pistol10mm", "CombatKnife", "Grenade", "MineCryo", "MedSyringe"],
+                         "Named items get their own icon; unnamed ones fall back to their group's icon (the equipped hub comes first)")
+        self.assertEqual(self.page.locator("#favSvg path[d^='M-']").count(), 1, "An item with no icon in the pack and no group fallback keeps the drawn glyph")
+        self.send({"favourites": None})
+        self.assertEqual(self.errors, [])
+
     def test_dialogue_box(self):
         """Catches the dialogue box losing the highlight, tags, speaker or subtitle, or lingering after the talk."""
         options = [{"text": f"Reply {i}"} for i in range(8)]

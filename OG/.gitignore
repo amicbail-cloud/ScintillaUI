@@ -8,3 +8,6 @@ __pycache__/
 mod/ScintillaUI/F4SE/Plugins/*.dll
 mod/ScintillaUI/F4SE/Plugins/*.pdb
 /.build/
+
+# Local-only third-party icon pack (not redistributable)
+icons-fallui.js

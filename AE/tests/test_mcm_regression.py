@@ -25,7 +25,7 @@ CONTEXTS = dict(zip(
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
-BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox")
+BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel")
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),
                 "vitals compass kit party tracker effects cross".split()))
 ENUMS = {"iTextReadability": ("textReadability", ["off", "subtle", "strong"]),

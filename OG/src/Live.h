@@ -67,6 +67,7 @@ struct NativeHudSnapshot {
     Json crosshair = nullptr;
     Json extras = nullptr;
     Json dialogue = nullptr;
+    Json favourites = nullptr;
     bool flashlight = false, hidden = false, visibilityApplied = false;
 };
 struct NativeHudRequest {
@@ -77,6 +78,7 @@ struct NativeHudRequest {
     bool hideExtras = false;
     bool hidePaBattery = false;
     bool dialogue = false;
+    bool favourites = false;
 };
 NativeHudSnapshot LatestNativeHud();
 void RequestNativeHud(NativeHudRequest request);

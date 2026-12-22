@@ -767,3 +767,39 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .stage.perk-up .feed{top:96px}
 .stage.limbs-up.perk-up .feed{top:246px}
 .ingame .stage.wide-layout .perkpop{right:calc(56px - var(--wide-gutter,0px))}
+
+/* The favourites wheel (drawn on a 1280 x 760 board, scaled to the stage). */
+.fav{position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:0;visibility:hidden;transition:opacity .15s,visibility 0s .15s;font-family:var(--f-label);text-shadow:none}
+.fav.on{opacity:1;visibility:visible;transition:opacity .15s}
+.fav-shade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,.35) 30%,rgba(0,0,0,.7) 100%)}
+.fav-in{position:absolute;left:320px;top:160px;width:1280px;height:760px;transform:scale(1.2);transform-origin:50% 50%}
+.fav-in svg{position:absolute;left:0;top:0}
+.fav svg text{font-family:var(--f-label);font-weight:600}
+.fav .fav-lab{font-size:13px;letter-spacing:2.6px}
+.fav .fav-eqh{text-anchor:middle;font-size:12px;font-weight:700;letter-spacing:2.6px;fill:#d8d2c2}
+.fav .fav-eqn{text-anchor:middle;font-size:21px;fill:#f0e9d8}
+.fav .fav-eqc{text-anchor:middle;font-size:24px;fill:#f0b04a}
+.fav .fav-eql{text-anchor:middle;font-size:11px;font-weight:500;letter-spacing:2.2px;fill:#9b968a}
+.fav .fav-cnt{text-anchor:middle;font-size:13px}
+.fav .fav-num{text-anchor:middle;font-size:12px;fill:#8f8a7d}
+.fav-sel{position:absolute;left:984px;top:190px;width:248px;box-sizing:border-box;padding:14px 18px 16px;background:rgba(8,8,7,.72);border-top:2px solid rgba(235,154,34,.75)}
+.fav-sel[hidden]{display:none}
+.fav-h{font-size:12px;letter-spacing:.22em;color:#eb9a22;font-weight:700}
+.fav-h.dim{color:#9b968a;margin-top:10px}
+.fav-n{font-size:26px;line-height:1.05;font-weight:600;color:#f0e9d8;margin-top:6px}
+.fav-d{font-size:14px;color:#9b968a;margin-top:3px}
+.fav-rule{height:1px;background:rgba(216,210,194,.12);margin:12px 0 0}
+.fav-rule.m{margin:14px 0 2px}
+.fav-st{margin-top:9px}
+.fav-st div{display:flex;justify-content:space-between;align-items:baseline}
+.fav-st span{font-size:12px;letter-spacing:.16em;color:#9b968a;font-weight:600}
+.fav-st b{font-size:17px;font-weight:600;color:#e6e0d0}
+.fav-st i{display:block;height:2px;margin-top:3px}
+.fav-st u{display:block;height:2px;background:#eb9a22}
+.fav-md{display:flex;justify-content:space-between;align-items:baseline;margin-top:7px}
+.fav-md span{font-size:12px;letter-spacing:.14em;color:#8f8a7d;font-weight:600}
+.fav-md b{font-size:15px;font-weight:500;color:#d8d2c2}
+.fav-hint{position:absolute;right:40px;bottom:36px;display:flex;gap:26px;font-size:16px;font-weight:600;letter-spacing:.1em;color:#d8d2c2}
+.fav-hint span{color:#8f8a7d}
+.fav-hint span:first-child,.fav-hint span:last-child,.fav-hint span.hot{color:#d8d2c2}
+.fav-hint span.hot{color:#f0b04a}
