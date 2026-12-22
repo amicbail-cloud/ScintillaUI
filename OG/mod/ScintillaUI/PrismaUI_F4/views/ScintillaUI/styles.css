@@ -431,10 +431,10 @@ body{font-family:var(--f-label)}
 .dlg-mark{position:absolute;left:1137px;top:507px;width:22px;height:22px;border:2px solid #eb9a22;background:var(--ground);transform:rotate(45deg);box-shadow:0 0 14px rgba(235,154,34,.45)}
 .dlg-mark::after{content:"";position:absolute;inset:5px;background:#eb9a22}
 .dlg-who{position:absolute;right:807px;top:520px;transform:translateY(-50%);font-size:calc(32px*var(--ts,1));line-height:1.25;font-weight:600;letter-spacing:.02em;white-space:nowrap}
-.dlg-window{position:absolute;left:1186px;top:180px;width:670px;height:720px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 100px,#000 690px,transparent);mask-image:linear-gradient(transparent,#000 100px,#000 690px,transparent)}
+.dlg-window{position:absolute;left:1186px;top:180px;width:670px;height:720px;overflow:hidden}
 .dlg-window ul{position:relative;list-style:none;margin:0;padding:0;transition:transform .18s cubic-bezier(.2,.7,.3,1)}
 .dlg-window ul.still{transition:none}
-.dlg-window li{padding:13px 4px;font-size:calc(33px*var(--ts,1));line-height:1.21;letter-spacing:.012em;color:rgba(230,226,214,.62)}
+.dlg-window li{transition:opacity .18s;padding:13px 4px;font-size:calc(33px*var(--ts,1));line-height:1.21;letter-spacing:.012em;color:rgba(230,226,214,.62)}
 .dlg-window li.said{color:rgba(230,226,214,.36)}
 .dlg-window li.sel{color:#fbf8ee;font-weight:600}
 .dlg-tag{margin-left:14px;font-size:calc(24px*var(--ts,1));font-weight:600;color:var(--muted);white-space:nowrap}

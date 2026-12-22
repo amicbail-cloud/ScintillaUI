@@ -1289,6 +1289,7 @@ class HudTests(unittest.TestCase):
         self.send({"dialogue": {"speaker": "Carla", "choices": False, "selected": -1, "line": "Mostly there.", "options": []}})
         self.page.wait_for_timeout(400)
         self.assertEqual(self.page.locator(".dlg-choices").evaluate("e => getComputedStyle(e).opacity"), "0")
+        self.assertEqual(self.page.locator(".dlg-window").evaluate("e => getComputedStyle(e).webkitMaskImage + getComputedStyle(e).maskImage"), "nonenone", "The reply list must not be masked: the GPU backend draws a masked subtree empty")
         self.assertEqual(self.page.locator("#dlgLine").inner_text(), "Mostly there.")
         self.send({"dialogue": None})
         self.page.wait_for_timeout(400)

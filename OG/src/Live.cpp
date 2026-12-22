@@ -1656,8 +1656,9 @@ Json ReadDialogue(bool replace) {
     const int selected = choosing ? static_cast<int>(Number(list, "selectedIndex", -1)) : -1;
     const auto speaker = Trim(Member(name, "text"));
     // First few changes only: enough to check these readers against the game.
-    const auto seen = std::format("{} replies, highlighted {}", options.size(), selected);
-    if (seen != lastSeen && lines < 30) {
+    const auto first = options.empty() ? std::string{} : options[0].value("text", std::string{}).substr(0, 40);
+    const auto seen = std::format("{} replies, highlighted {}, first '{}', speaker '{}'", options.size(), selected, first, speaker);
+    if (seen != lastSeen && lines < 60) {
         spdlog::info("Dialogue list: {}", seen);
         lastSeen = seen;
         ++lines;

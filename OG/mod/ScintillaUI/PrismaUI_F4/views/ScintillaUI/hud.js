@@ -1166,7 +1166,11 @@
       rows = list.children,
       at = rows[Math.max(0, Math.min(dlgSel, rows.length - 1))];
     if (!at) return;
-    for (var i = 0; i < rows.length; i++) rows[i].classList.toggle("sel", i === dlgSel);
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle("sel", i === dlgSel);
+      // Rows fade out with distance, drawn per row because the renderer may not honour a mask.
+      rows[i].style.opacity = String(Math.max(0, 1 - Math.max(0, Math.abs(i - dlgSel) - 2) * 0.45));
+    }
     // The chosen reply sits level with the marker and the speaker's name.
     list.style.transform = "translateY(" + (340 - at.offsetTop - at.offsetHeight / 2) + "px)";
   }
