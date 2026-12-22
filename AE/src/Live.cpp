@@ -1799,9 +1799,9 @@ void SetPlayerInputBlocked(bool block, bool& held) {
 #endif
 }
 
-// Right thumbstick, read straight from the pad so the wheel can be aimed like a radial menu.
-struct StickReading { double x = 0, y = 0; };
-StickReading ReadRightStick() {
+// The pad, read straight from XInput so the wheel can be aimed like a radial menu and driven without the game's own menu.
+struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; };
+PadReading ReadPad() {
     struct Pad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
     struct State { DWORD packet; Pad pad; };
     using Fn = DWORD(WINAPI*)(DWORD, State*);
@@ -1813,18 +1813,22 @@ StickReading ReadRightStick() {
         }
         return static_cast<Fn>(nullptr);
     }();
-    StickReading best;
+    PadReading best;
     if (!read) return best;
     for (DWORD index = 0; index < 4; ++index) {
         State state{};
         if (read(index, &state) != 0) continue;
+        best.connected = true;
+        best.buttons |= state.pad.buttons;
         const double x = state.pad.rx / 32767.0, y = state.pad.ry / 32767.0;
-        if (std::hypot(x, y) > std::hypot(best.x, best.y)) best = {x, y};
+        if (std::hypot(x, y) > std::hypot(best.x, best.y)) { best.x = x; best.y = y; }
     }
     return best;
 }
-// Which favourite sits at this angle (degrees, screen space: 0 is right, 90 is down)? Mirrors the layout the view draws.
-int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
+constexpr WORD kPadUp = 0x0001, kPadDown = 0x0002, kPadLeft = 0x0004, kPadRight = 0x0008, kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000;
+
+// The wheel's groups in the order the view lays them out, each holding its quick-key slots.
+std::vector<std::vector<int>> WheelGroups(const std::map<int, std::string>& groupOf) {
     static const std::array<const char*, 10> order{"rifle", "pistol", "shotgun", "heavy", "melee", "grenade", "mine", "aid", "apparel", "other"};
     std::vector<std::vector<int>> groups;
     for (const char* name : order) {
@@ -1835,6 +1839,11 @@ int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
         }
         if (!list.empty()) groups.push_back(std::move(list));
     }
+    return groups;
+}
+// Which favourite sits at this angle (degrees, screen space: 0 is right, 90 is down)? Mirrors the layout the view draws.
+int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
+    const auto groups = WheelGroups(groupOf);
     if (groups.empty()) return -1;
     const auto weight = [](size_t n) { return n == 1 ? 1.0 : n == 2 ? 1.5 : 2.0; };
     double total = 0;
@@ -1856,36 +1865,21 @@ int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
     }
     return groups.back().back();
 }
-bool SkipMember(std::string_view n) {
-    static const char* skip[] = {"parent", "root", "stage", "loaderInfo", "transform", "mask", "filters", "hitArea", "scrollRect", "contextMenu",
-                                 "accessibilityProperties", "owner", "constructor", "prototype", "__proto__", "textField", "mouseChildren"};
-    for (const char* s : skip) if (n == s) return true;
-    return false;
-}
-bool BoringMember(std::string_view n) {
-    static const char* skip[] = {"x", "y", "z", "alpha", "rotation", "rotationX", "rotationY", "rotationZ", "scaleX", "scaleY", "scaleZ", "width", "height",
-                                 "visible", "name", "mouseX", "mouseY", "numChildren", "blendMode", "cacheAsBitmap", "opaqueBackground", "tabEnabled",
-                                 "tabIndex", "tabChildren", "mouseEnabled", "buttonMode", "focusRect", "useHandCursor", "doubleClickEnabled", "scale9Grid",
-                                 "totalFrames", "currentFrame", "currentLabel", "framesLoaded", "enabled", "trackAsMenu", "isPlaying", "graphics",
-                                 "soundTransform", "dropTarget", "currentFrameLabel", "scenes", "currentScene", "currentLabels", "blendShader"};
-    for (const char* s : skip) if (n == s) return true;
-    return false;
-}
-
 Json ReadFavourites(bool replace) {
     static std::uintptr_t identity = 0;
     static double hiddenFrom = -1;
-    static bool listLogged = false, noListLogged = false, flagsLogged = false, locked = false;
-    static std::string lastSeen, listPath;
-    static auto lastSearch = std::chrono::steady_clock::time_point{};
+    static bool flagsLogged = false, locked = false, padMode = false, padSeeded = false, padLogged = false, chosenSet = false;
+    static WORD prevButtons = 0;
+    static int chosen = -1;
+    static std::string lastSeen;
     static int lines = 0;
     auto* ui = RE::UI::GetSingleton();
     auto menu = ui && ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) ? ui->GetMenu(RE::BSFixedString("FavoritesMenu")) : nullptr;
     if (!menu || !menu->uiMovie) {
         identity = 0;
         hiddenFrom = -1;
-        listLogged = noListLogged = flagsLogged = false;
-        listPath.clear();
+        flagsLogged = padMode = padSeeded = padLogged = chosenSet = false;
+        chosen = -1;
         SetPlayerInputBlocked(false, locked);
         return nullptr;
     }
@@ -1893,8 +1887,8 @@ Json ReadFavourites(bool replace) {
     if (const auto now = reinterpret_cast<std::uintptr_t>(movie.get()); now != identity) {
         identity = now;
         hiddenFrom = -1;
-        listLogged = noListLogged = flagsLogged = false;
-        listPath.clear();
+        flagsLogged = padMode = padSeeded = padLogged = chosenSet = false;
+        chosen = -1;
     }
     if (!flagsLogged) {
         flagsLogged = true;
@@ -2016,89 +2010,57 @@ Json ReadFavourites(bool replace) {
         slots.push_back(std::move(entry));
     }
 
-    // The right stick aims the wheel; the game's own list keeps the highlight, so it is moved to match.
+    // With a pad the wheel is driven here (the game's own menu is told to ignore the controls): the right stick aims,
+    // left/right on the D-pad step round, A or X use the item, B closes. Without one the game's menu is left in charge.
     std::map<int, std::string> groupOf;
     for (const auto& s : slots) groupOf[s.value("k", 0)] = s.value("g", std::string("other"));
-    const auto stick = ReadRightStick();
-    const bool aiming = !found.empty() && std::hypot(stick.x, stick.y) > 0.45;
-    const int aimed = aiming ? WheelPick(groupOf, std::atan2(-stick.y, stick.x) * 180.0 / std::numbers::pi) : -1;
+    const auto pad = ReadPad();
+    if (!padSeeded) {
+        padSeeded = true;
+        prevButtons = pad.buttons;
+        padMode = pad.connected && (pad.buttons != 0 || std::hypot(pad.x, pad.y) > 0.3);
+    } else if (!padMode && pad.connected && (pad.buttons != prevButtons || std::hypot(pad.x, pad.y) > 0.45)) {
+        padMode = true;
+        prevButtons = pad.buttons;
+    }
+    if (padMode && !padLogged) { padLogged = true; spdlog::info("Favourites: pad in use, the wheel takes the controls"); }
+    menu->inputEventHandlingEnabled = !padMode;
 
+    const WORD pressed = padMode ? static_cast<WORD>(pad.buttons & static_cast<WORD>(~prevButtons)) : static_cast<WORD>(0);
+    bool close = (pressed & kPadB) != 0;
     int selected = -1;
-    const auto isList = [](GValue& node) {
-        GValue entries;
-        if (!node.IsObject() || !node.HasMember("selectedIndex")) return false;
-        for (const char* name : {"entryList", "_entryList", "itemList", "_itemList"})
-            if (node.GetMember(name, &entries) && entries.IsArray()) return true;
-        return false;
-    };
-    const auto mirror = [&](GValue& list) {
-        GValue entries;
-        int count = 0;
-        for (const char* name : {"entryList", "_entryList", "itemList", "_itemList"})
-            if (list.GetMember(name, &entries) && entries.IsArray()) { count = static_cast<int>(entries.GetArraySize()); break; }
-        const int at = static_cast<int>(Number(list, "selectedIndex", -1));
-        if (!listLogged) {
-            listLogged = true;
-            spdlog::info("Favourites menu list '{}': {} entries, highlighted {}", listPath, count, at);
+    if (!found.empty()) {
+        if (!chosenSet || !found.contains(chosen)) {
+            chosen = found.begin()->first;
+            for (const auto& g : WheelGroups(groupOf)) if (!g.empty()) { chosen = g.front(); break; }
+            chosenSet = true;
         }
-        if (aimed >= 0) {
-            const int index = count == 12 ? aimed : static_cast<int>(std::distance(found.begin(), found.find(aimed)));
-            if (index != at && index >= 0 && index < count) list.SetMember("selectedIndex", GValue(index));
-            selected = aimed;
-        } else if (at >= 0) {
-            if (count == 12 && at < 12) selected = at;
-            else if (at < static_cast<int>(found.size())) selected = std::next(found.begin(), at)->first;
-        }
-    };
-    bool listFound = false;
-    if (!listPath.empty()) {
-        GValue list;
-        if (movie->GetVariable(&list, listPath.c_str()) && isList(list)) { mirror(list); listFound = true; }
-        else listPath.clear();
-    }
-    if (!listFound) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now - lastSearch > std::chrono::milliseconds(400)) {
-            lastSearch = now;
-            int visits = 0, dumped = 0;
-            const bool dump = !noListLogged;
-            std::function<bool(GValue&, int, std::string)> search = [&](GValue& node, int depth, std::string path) {
-                if (!node.IsObject() || visits++ > 600) return false;
-                std::vector<std::pair<std::string, GValue>> kids;
-                std::set<std::string> names;
-                const int parts = std::min(static_cast<int>(Number(node, "numChildren", 0)), 40);
-                for (int i = 0; i < parts; ++i) {
-                    GValue child;
-                    if (!node.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
-                    auto name = Member(child, "name");
-                    if (name.empty()) name = "#" + std::to_string(i);
-                    if (names.insert(name).second) kids.emplace_back(name, child);
+        if (padMode) {
+            if (std::hypot(pad.x, pad.y) > 0.45) chosen = WheelPick(groupOf, std::atan2(-pad.y, pad.x) * 180.0 / std::numbers::pi);
+            std::vector<int> ring;
+            for (const auto& g : WheelGroups(groupOf)) ring.insert(ring.end(), g.begin(), g.end());
+            const auto at = std::find(ring.begin(), ring.end(), chosen);
+            if (!ring.empty() && at != ring.end()) {
+                const auto n = static_cast<int>(ring.size()), i = static_cast<int>(at - ring.begin());
+                if (pressed & (kPadRight | kPadDown)) chosen = ring[(i + 1) % n];
+                else if (pressed & (kPadLeft | kPadUp)) chosen = ring[(i + n - 1) % n];
+            }
+            if (pressed & (kPadA | kPadX)) {
+                if (auto* favourites = RE::FavoritesManager::GetSingleton()) {
+                    const bool used = favourites->UseQuickkeyItem(static_cast<std::uint32_t>(chosen));
+                    spdlog::info("Favourites: quick key {} used from the wheel: {}", chosen + 1, used);
                 }
-                std::string memberNames;
-                node.VisitMembers([&](const char* name, const GValue& value) {
-                    if (!name || SkipMember(name)) return;
-                    if (dump && !BoringMember(name) && memberNames.size() < 600) memberNames += std::string(name) + (value.IsArray() ? "[] " : " ");
-                    if (value.IsObject() && kids.size() < 90 && names.insert(name).second) kids.emplace_back(name, value);
-                });
-                if (dump && dumped++ < 160)
-                    spdlog::info("Favourites node {} ({} children): {}", path, parts, memberNames);
-                if (isList(node)) { listPath = path; return true; }
-                if (depth >= 6) return false;
-                for (auto& [name, child] : kids)
-                    if (search(child, depth + 1, path + "." + name)) return true;
-                return false;
-            };
-            if (root.IsObject() && search(root, 0, "root")) {
-                GValue list;
-                if (movie->GetVariable(&list, listPath.c_str()) && isList(list)) { mirror(list); listFound = true; }
-            }
-            if (!listFound && !noListLogged) {
-                noListLogged = true;
-                spdlog::warn("Favourites menu: no list found in the game's menu ({} nodes looked at); the wheel shows its first slot", visits);
+                close = true;
             }
         }
+        selected = chosen;
     }
-    if (selected < 0 && !found.empty()) selected = found.begin()->first;
+    if (padMode) {
+        if (close) {
+            if (auto* queue = RE::UIMessageQueue::GetSingleton()) queue->AddMessage(RE::BSFixedString("FavoritesMenu"), RE::UI_MESSAGE_TYPE::kHide);
+        }
+        prevButtons = pad.buttons;
+    }
 
     Json out{{"slots", std::move(slots)}, {"selected", selected}};
     if (equipped.weapon) {
