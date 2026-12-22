@@ -1329,6 +1329,57 @@ class HudTests(unittest.TestCase):
         self.send({"favourites": None})
         self.assertEqual(self.errors, [])
 
+    def test_favourites_stick_aim_matches_wheel(self):
+        """Catches the plugin's right-stick aiming (a copy of the wheel layout in C++) drifting from what the view draws: every segment must be picked at its own angle."""
+        import math
+        order = ["rifle", "pistol", "shotgun", "heavy", "melee", "grenade", "mine", "aid", "apparel", "other"]
+
+        def pick(group_of, angle):  # the same steps as WheelPick in Live.cpp
+            groups = []
+            for name in order:
+                lst = [k for k, g in sorted(group_of.items()) if g == name or (g not in order and name == "other")]
+                if lst:
+                    groups.append(lst)
+            weight = lambda n: 1.0 if n == 1 else 1.5 if n == 2 else 2.0
+            total = sum(weight(len(g)) for g in groups)
+            unit = min(360.0 / total, 90.0)
+            span = total * unit
+            start = -90 - span / 2 if span < 359 else -90 - weight(len(groups[0])) * unit / 2
+            rel = math.fmod(angle - start, 360.0)
+            if rel < 0:
+                rel += 360.0
+            if rel >= span:
+                return groups[-1][-1] if rel - span < 360.0 - rel else groups[0][0]
+            at = 0.0
+            for g in groups:
+                width = weight(len(g)) * unit
+                if rel < at + width:
+                    return g[min(len(g) - 1, int((rel - at) / (width / len(g))))]
+                at += width
+            return groups[-1][-1]
+
+        cases = [
+            ["rifle", "rifle", "pistol", "melee", "grenade", "aid", "aid", "apparel"],
+            ["pistol"],
+            ["rifle", "pistol", "shotgun", "heavy", "melee", "grenade", "mine", "aid", "apparel", "other", "other", "aid"],
+            ["aid", "aid", "aid"],
+            ["melee", "grenade"],
+            ["pistol", "pistol", "pistol", "pistol", "aid", "aid", "aid", "aid", "aid", "grenade"],
+        ]
+        for groups in cases:
+            slots = [{"k": i, "n": f"Item {i}", "g": g, "ic": "chem", "a": "EQUIP", "s": []} for i, g in enumerate(groups)]
+            self.send({"context": {"menus": ["FavoritesMenu"]}, "favourites": {"slots": slots, "selected": 0}})
+            self.page.wait_for_timeout(200)
+            centres = self.page.locator("#favSvg circle[fill-opacity='.85']").evaluate_all("els => els.map(e => [+e.getAttribute('cx'), +e.getAttribute('cy')])")
+            numbers = self.page.locator("#favSvg text.fav-num").evaluate_all("els => els.map(e => +e.textContent - 1)")
+            self.assertEqual(len(centres), len(groups))
+            group_of = {i: g for i, g in enumerate(groups)}
+            for (cx, cy), slot in zip(centres, numbers):
+                angle = math.degrees(math.atan2(cy + 6 - 380, cx - 640))
+                self.assertEqual(pick(group_of, angle), slot, f"{groups}: slot {slot} should be picked at {angle:.0f} degrees")
+        self.send({"favourites": None})
+        self.assertEqual(self.errors, [])
+
     def test_dialogue_box(self):
         """Catches the dialogue box losing the highlight, tags, speaker or subtitle, or lingering after the talk."""
         options = [{"text": f"Reply {i}"} for i in range(8)]

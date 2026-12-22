@@ -18,6 +18,10 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <set>
+#include <functional>
+#include <array>
+#include <string_view>
 #include <vector>
 
 namespace Scintilla::Live {
@@ -1782,25 +1786,120 @@ Json Stat(const char* label, std::string value, int percent = 0) {
     return Json::array({label, std::move(value), std::clamp(percent, 0, 100)});
 }
 
+
+// While our wheel is up the right stick aims it, so look and movement are held back (and always given back afterwards).
+void SetPlayerInputBlocked(bool block, bool& held) {
+#if defined(SCINTILLA_AE)
+    auto* controls = RE::PlayerControls::GetSingleton();
+    if (!controls) { held = false; return; }
+    if (block && !held) { controls->blockPlayerInput = true; held = true; spdlog::info("Favourites: player input held while the wheel is open"); }
+    else if (!block && held) { controls->blockPlayerInput = false; held = false; spdlog::info("Favourites: player input released"); }
+#else
+    (void)block; (void)held;
+#endif
+}
+
+// Right thumbstick, read straight from the pad so the wheel can be aimed like a radial menu.
+struct StickReading { double x = 0, y = 0; };
+StickReading ReadRightStick() {
+    struct Pad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+    struct State { DWORD packet; Pad pad; };
+    using Fn = DWORD(WINAPI*)(DWORD, State*);
+    static Fn read = [] {
+        for (const char* dll : {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"}) {
+            if (HMODULE module = LoadLibraryA(dll)) {
+                if (FARPROC fn = GetProcAddress(module, "XInputGetState")) return reinterpret_cast<Fn>(reinterpret_cast<void*>(fn));
+            }
+        }
+        return static_cast<Fn>(nullptr);
+    }();
+    StickReading best;
+    if (!read) return best;
+    for (DWORD index = 0; index < 4; ++index) {
+        State state{};
+        if (read(index, &state) != 0) continue;
+        const double x = state.pad.rx / 32767.0, y = state.pad.ry / 32767.0;
+        if (std::hypot(x, y) > std::hypot(best.x, best.y)) best = {x, y};
+    }
+    return best;
+}
+// Which favourite sits at this angle (degrees, screen space: 0 is right, 90 is down)? Mirrors the layout the view draws.
+int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
+    static const std::array<const char*, 10> order{"rifle", "pistol", "shotgun", "heavy", "melee", "grenade", "mine", "aid", "apparel", "other"};
+    std::vector<std::vector<int>> groups;
+    for (const char* name : order) {
+        std::vector<int> list;
+        for (const auto& [slot, group] : groupOf) {
+            const bool known = std::any_of(order.begin(), order.end(), [&](const char* o) { return group == o; });
+            if (group == name || (!known && std::string_view(name) == "other")) list.push_back(slot);
+        }
+        if (!list.empty()) groups.push_back(std::move(list));
+    }
+    if (groups.empty()) return -1;
+    const auto weight = [](size_t n) { return n == 1 ? 1.0 : n == 2 ? 1.5 : 2.0; };
+    double total = 0;
+    for (const auto& g : groups) total += weight(g.size());
+    const double unit = std::min(360.0 / total, 90.0);
+    const double span = total * unit;
+    const double start = span < 359 ? -90 - span / 2 : -90 - weight(groups[0].size()) * unit / 2;
+    double rel = std::fmod(angle - start, 360.0);
+    if (rel < 0) rel += 360.0;
+    if (rel >= span) return rel - span < 360.0 - rel ? groups.back().back() : groups.front().front();
+    double at = 0;
+    for (const auto& g : groups) {
+        const double width = weight(g.size()) * unit;
+        if (rel < at + width) {
+            const size_t index = std::min(g.size() - 1, static_cast<size_t>((rel - at) / (width / g.size())));
+            return g[index];
+        }
+        at += width;
+    }
+    return groups.back().back();
+}
+bool SkipMember(std::string_view n) {
+    static const char* skip[] = {"parent", "root", "stage", "loaderInfo", "transform", "mask", "filters", "hitArea", "scrollRect", "contextMenu",
+                                 "accessibilityProperties", "owner", "constructor", "prototype", "__proto__", "textField", "mouseChildren"};
+    for (const char* s : skip) if (n == s) return true;
+    return false;
+}
+bool BoringMember(std::string_view n) {
+    static const char* skip[] = {"x", "y", "z", "alpha", "rotation", "rotationX", "rotationY", "rotationZ", "scaleX", "scaleY", "scaleZ", "width", "height",
+                                 "visible", "name", "mouseX", "mouseY", "numChildren", "blendMode", "cacheAsBitmap", "opaqueBackground", "tabEnabled",
+                                 "tabIndex", "tabChildren", "mouseEnabled", "buttonMode", "focusRect", "useHandCursor", "doubleClickEnabled", "scale9Grid",
+                                 "totalFrames", "currentFrame", "currentLabel", "framesLoaded", "enabled", "trackAsMenu", "isPlaying", "graphics",
+                                 "soundTransform", "dropTarget", "currentFrameLabel", "scenes", "currentScene", "currentLabels", "blendShader"};
+    for (const char* s : skip) if (n == s) return true;
+    return false;
+}
+
 Json ReadFavourites(bool replace) {
     static std::uintptr_t identity = 0;
     static double hiddenFrom = -1;
-    static bool listLogged = false, noListLogged = false;
-    static std::string lastSeen;
+    static bool listLogged = false, noListLogged = false, flagsLogged = false, locked = false;
+    static std::string lastSeen, listPath;
+    static auto lastSearch = std::chrono::steady_clock::time_point{};
     static int lines = 0;
     auto* ui = RE::UI::GetSingleton();
     auto menu = ui && ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) ? ui->GetMenu(RE::BSFixedString("FavoritesMenu")) : nullptr;
     if (!menu || !menu->uiMovie) {
         identity = 0;
         hiddenFrom = -1;
-        listLogged = noListLogged = false;
+        listLogged = noListLogged = flagsLogged = false;
+        listPath.clear();
+        SetPlayerInputBlocked(false, locked);
         return nullptr;
     }
     auto movie = menu->uiMovie;
     if (const auto now = reinterpret_cast<std::uintptr_t>(movie.get()); now != identity) {
         identity = now;
         hiddenFrom = -1;
-        listLogged = noListLogged = false;
+        listLogged = noListLogged = flagsLogged = false;
+        listPath.clear();
+    }
+    if (!flagsLogged) {
+        flagsLogged = true;
+        spdlog::info("Favourites menu flags: pauses game {}, menu context {}, uses cursor {}, modal {}", menu->menuFlags.all(RE::UI_MENU_FLAGS::kPausesGame),
+                     menu->menuFlags.all(RE::UI_MENU_FLAGS::kUsesMenuContext), menu->menuFlags.all(RE::UI_MENU_FLAGS::kUsesCursor), menu->menuFlags.all(RE::UI_MENU_FLAGS::kModal));
     }
     // Made see-through rather than hidden, so the game's menu carries on handling the controls.
     GValue root;
@@ -1814,6 +1913,7 @@ Json ReadFavourites(bool replace) {
             hiddenFrom = -1;
         }
     }
+    SetPlayerInputBlocked(replace, locked);
     if (!replace) return nullptr;
 
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -1916,35 +2016,87 @@ Json ReadFavourites(bool replace) {
         slots.push_back(std::move(entry));
     }
 
-    // The game's own list keeps the highlight: found by its shape, then mirrored here.
+    // The right stick aims the wheel; the game's own list keeps the highlight, so it is moved to match.
+    std::map<int, std::string> groupOf;
+    for (const auto& s : slots) groupOf[s.value("k", 0)] = s.value("g", std::string("other"));
+    const auto stick = ReadRightStick();
+    const bool aiming = !found.empty() && std::hypot(stick.x, stick.y) > 0.45;
+    const int aimed = aiming ? WheelPick(groupOf, std::atan2(-stick.y, stick.x) * 180.0 / std::numbers::pi) : -1;
+
     int selected = -1;
-    std::function<bool(GValue&, int, std::string)> search = [&](GValue& node, int depth, std::string path) {
+    const auto isList = [](GValue& node) {
         GValue entries;
-        if (node.IsObject() && node.GetMember("entryList", &entries) && entries.IsArray()) {
-            const int at = static_cast<int>(Number(node, "selectedIndex", -1));
-            const auto count = static_cast<int>(entries.GetArraySize());
-            if (!listLogged) {
-                listLogged = true;
-                spdlog::info("Favourites menu list at '{}': {} entries, highlighted {}", path, count, at);
-            }
-            if (at >= 0) {
-                if (count == 12 && at < 12) selected = at;
-                else if (at < static_cast<int>(found.size())) selected = std::next(found.begin(), at)->first;
-            }
-            return true;
-        }
-        if (depth >= 4 || !node.IsObject()) return false;
-        const int parts = std::min(static_cast<int>(Number(node, "numChildren", 0)), 24);
-        for (int i = 0; i < parts; ++i) {
-            GValue child;
-            if (!node.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
-            if (search(child, depth + 1, path + "." + Member(child, "name"))) return true;
-        }
+        if (!node.IsObject() || !node.HasMember("selectedIndex")) return false;
+        for (const char* name : {"entryList", "_entryList", "itemList", "_itemList"})
+            if (node.GetMember(name, &entries) && entries.IsArray()) return true;
         return false;
     };
-    if (root.IsObject() && !search(root, 0, "root") && !noListLogged) {
-        noListLogged = true;
-        spdlog::warn("Favourites menu: no list found in the game's menu; the wheel shows its first slot");
+    const auto mirror = [&](GValue& list) {
+        GValue entries;
+        int count = 0;
+        for (const char* name : {"entryList", "_entryList", "itemList", "_itemList"})
+            if (list.GetMember(name, &entries) && entries.IsArray()) { count = static_cast<int>(entries.GetArraySize()); break; }
+        const int at = static_cast<int>(Number(list, "selectedIndex", -1));
+        if (!listLogged) {
+            listLogged = true;
+            spdlog::info("Favourites menu list '{}': {} entries, highlighted {}", listPath, count, at);
+        }
+        if (aimed >= 0) {
+            const int index = count == 12 ? aimed : static_cast<int>(std::distance(found.begin(), found.find(aimed)));
+            if (index != at && index >= 0 && index < count) list.SetMember("selectedIndex", GValue(index));
+            selected = aimed;
+        } else if (at >= 0) {
+            if (count == 12 && at < 12) selected = at;
+            else if (at < static_cast<int>(found.size())) selected = std::next(found.begin(), at)->first;
+        }
+    };
+    bool listFound = false;
+    if (!listPath.empty()) {
+        GValue list;
+        if (movie->GetVariable(&list, listPath.c_str()) && isList(list)) { mirror(list); listFound = true; }
+        else listPath.clear();
+    }
+    if (!listFound) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastSearch > std::chrono::milliseconds(400)) {
+            lastSearch = now;
+            int visits = 0, dumped = 0;
+            const bool dump = !noListLogged;
+            std::function<bool(GValue&, int, std::string)> search = [&](GValue& node, int depth, std::string path) {
+                if (!node.IsObject() || visits++ > 600) return false;
+                std::vector<std::pair<std::string, GValue>> kids;
+                std::set<std::string> names;
+                const int parts = std::min(static_cast<int>(Number(node, "numChildren", 0)), 40);
+                for (int i = 0; i < parts; ++i) {
+                    GValue child;
+                    if (!node.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
+                    auto name = Member(child, "name");
+                    if (name.empty()) name = "#" + std::to_string(i);
+                    if (names.insert(name).second) kids.emplace_back(name, child);
+                }
+                std::string memberNames;
+                node.VisitMembers([&](const char* name, const GValue& value) {
+                    if (!name || SkipMember(name)) return;
+                    if (dump && !BoringMember(name) && memberNames.size() < 600) memberNames += std::string(name) + (value.IsArray() ? "[] " : " ");
+                    if (value.IsObject() && kids.size() < 90 && names.insert(name).second) kids.emplace_back(name, value);
+                });
+                if (dump && dumped++ < 160)
+                    spdlog::info("Favourites node {} ({} children): {}", path, parts, memberNames);
+                if (isList(node)) { listPath = path; return true; }
+                if (depth >= 6) return false;
+                for (auto& [name, child] : kids)
+                    if (search(child, depth + 1, path + "." + name)) return true;
+                return false;
+            };
+            if (root.IsObject() && search(root, 0, "root")) {
+                GValue list;
+                if (movie->GetVariable(&list, listPath.c_str()) && isList(list)) { mirror(list); listFound = true; }
+            }
+            if (!listFound && !noListLogged) {
+                noListLogged = true;
+                spdlog::warn("Favourites menu: no list found in the game's menu ({} nodes looked at); the wheel shows its first slot", visits);
+            }
+        }
     }
     if (selected < 0 && !found.empty()) selected = found.begin()->first;
 
