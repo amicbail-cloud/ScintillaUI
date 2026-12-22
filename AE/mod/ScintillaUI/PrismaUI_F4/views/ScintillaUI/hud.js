@@ -1131,7 +1131,16 @@
       box.classList.remove("choosing");
       return;
     }
-    $("dlgLine").textContent = d.line || "";
+    var lineEl = $("dlgLine");
+    lineEl.textContent = "";
+    if (d.line) {
+      if (d.lineWho) {
+        var who = document.createElement("b");
+        who.textContent = d.lineWho;
+        lineEl.appendChild(who);
+      }
+      lineEl.appendChild(document.createTextNode(d.line));
+    }
     var choosing = !!d.choices && d.options.length > 0;
     box.classList.toggle("choosing", choosing);
     if (!choosing) return; // the old rows stay while they fade
@@ -1175,6 +1184,14 @@
     list.style.transform = "translateY(" + (340 - at.offsetTop - at.offsetHeight / 2) + "px)";
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutDialogue);
+  // A size change moves every row, so the list is measured again once the new size has been drawn.
+  function layoutDialogueSoon() {
+    setTimeout(function() {
+      var list = $("dlgList");
+      list.classList.add("still");
+      layoutDialogue();
+    }, 60);
+  }
 
   function setTarget(t) {
     var el = $("target");
@@ -2979,7 +2996,9 @@
     showUndiscovered: true,
     textScale: 1,
     iconScale: 1,
-    ringScale: 1
+    ringScale: 1,
+    dialogueScale: 1,
+    subtitleScale: 1
   };
 
   // Menu choices. Each part is Dynamic, Always on or Always off; screen rules (Pip-Boy, menus and so on) still win
@@ -3131,6 +3150,15 @@
     if (x.ringScale !== undefined) {
       S.settings.ringScale = clamp(+x.ringScale || 1, .8, 1.5);
       stage.style.setProperty("--rs", S.settings.ringScale);
+    }
+    if (x.dialogueScale !== undefined) {
+      S.settings.dialogueScale = clamp(+x.dialogueScale || 1, .5, 1.2);
+      stage.style.setProperty("--ds", S.settings.dialogueScale);
+      layoutDialogueSoon();
+    }
+    if (x.subtitleScale !== undefined) {
+      S.settings.subtitleScale = clamp(+x.subtitleScale || 1, .5, 1.5);
+      stage.style.setProperty("--ss", S.settings.subtitleScale);
     }
     layoutCoresSoon();
     if (!S.settings.mineWarnings) setMines([]);

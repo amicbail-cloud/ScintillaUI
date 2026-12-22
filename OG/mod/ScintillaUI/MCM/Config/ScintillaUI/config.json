@@ -305,6 +305,30 @@
       }
     },
     {
+      "id": "iDialogueScale:Main",
+      "text": "Dialogue text size (%)",
+      "type": "slider",
+      "help": "Makes the speaker's name and the reply list in the dialogue box bigger or smaller. The spoken line follows Subtitle text size instead.",
+      "valueOptions": {
+        "min": 50,
+        "max": 120,
+        "step": 10,
+        "sourceType": "ModSettingInt"
+      }
+    },
+    {
+      "id": "iSubtitleScale:Main",
+      "text": "Subtitle text size (%)",
+      "type": "slider",
+      "help": "Makes subtitles bigger or smaller, both the line spoken in a conversation and the usual subtitles. This works on top of Text size.",
+      "valueOptions": {
+        "min": 50,
+        "max": 150,
+        "step": 10,
+        "sourceType": "ModSettingInt"
+      }
+    },
+    {
       "id": "bShowHitMarkers:Main",
       "text": "Show hit markers",
       "type": "switcher",

@@ -276,8 +276,9 @@ void LiveTick() {
     current["dialogue"] = nullptr;
     if (ownDialogue) {
         Json dialogue = nativeHud.dialogue;
-        // The game's own subtitles stay up for now: reading them back once hidden is unproven.
-        dialogue["line"] = std::string{};
+        // The spoken line is drawn in our box, because the view hides its own subtitle area while someone talks.
+        dialogue["line"] = nativeHud.text.subtitleShown ? nativeHud.text.line : std::string{};
+        dialogue["lineWho"] = nativeHud.text.subtitleShown ? nativeHud.text.who : std::string{};
         static std::string lastSub;
         const auto sub = std::format("subtitle shown {} line {} chars, speaker '{}'", nativeHud.text.subtitleShown, nativeHud.text.line.size(), nativeHud.text.who);
         if (sub != lastSub) { lastSub = sub; spdlog::info("Dialogue {}", sub); }

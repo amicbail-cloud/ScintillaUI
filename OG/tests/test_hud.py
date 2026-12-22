@@ -1291,10 +1291,35 @@ class HudTests(unittest.TestCase):
         self.assertEqual(self.page.locator(".dlg-choices").evaluate("e => getComputedStyle(e).opacity"), "0")
         self.assertEqual(self.page.locator(".dlg-window").evaluate("e => getComputedStyle(e).webkitMaskImage + getComputedStyle(e).maskImage"), "nonenone", "The reply list must not be masked: the GPU backend draws a masked subtree empty")
         self.assertEqual(self.page.locator("#dlgLine").inner_text(), "Mostly there.")
+        self.send({"dialogue": {"speaker": "Carla", "choices": False, "selected": -1, "line": "Mostly there.", "lineWho": "Carla", "options": []}})
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator("#dlgLine b").text_content(), "Carla", "The spoken line carries its speaker")
+        size = lambda q: float(self.page.locator(q).evaluate("e => parseFloat(getComputedStyle(e).fontSize)"))
+        self.send({"dialogue": {"speaker": "Carla", "choices": True, "selected": 1, "line": "Caps first.", "options": options}})
+        self.page.wait_for_timeout(300)
+        reply, line = size("#dlgList li:first-child"), size("#dlgLine")
+        self.send({"settings": {"dialogueScale": 0.5}})
+        self.page.wait_for_timeout(300)
+        self.assertAlmostEqual(size("#dlgList li:first-child"), reply * 0.5, delta=.2, msg="Dialogue size scales the replies")
+        self.assertAlmostEqual(size("#dlgLine"), line, delta=.2, msg="but not the spoken line")
+        self.assertLess(abs(middle(self.page.locator("#dlgList li").nth(1)) - middle(mark)), 8, "The chosen reply stays level with the marker after a size change")
+        self.send({"settings": {"subtitleScale": 1.5}})
+        self.page.wait_for_timeout(300)
+        self.assertAlmostEqual(size("#dlgLine"), line * 1.5, delta=.2, msg="Subtitle size scales the spoken line")
         self.send({"dialogue": None})
         self.page.wait_for_timeout(400)
         self.assertEqual(self.page.locator("#dlg").evaluate("e => getComputedStyle(e).visibility"), "hidden")
         self.assertEqual(self.errors, [])
+
+    def test_subtitle_size_setting(self):
+        """Catches the subtitle slider not reaching the ordinary subtitles."""
+        size = lambda: float(self.page.locator("#subLine").evaluate("e => parseFloat(getComputedStyle(e).fontSize)"))
+        self.send({"subtitle": {"who": "Piper", "line": "Hello there.", "ms": 60000}})
+        base = size()
+        self.send({"settings": {"subtitleScale": 0.5}})
+        self.assertAlmostEqual(size(), base * 0.5, delta=.2)
+        self.send({"settings": {"subtitleScale": 9}})
+        self.assertAlmostEqual(size(), base * 1.5, delta=.2, msg="Clamps at 150%")
 
     def test_hit_marker_opacity_setting(self):
         """Catches the opacity slider not reaching the marker."""

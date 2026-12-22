@@ -419,6 +419,18 @@
           "maximum": 1.5,
           "description": "Vital ring, effect ring and companion portrait size multiplier (MCM Ring size)."
         },
+        "subtitleScale": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5,
+          "description": "Subtitle text size multiplier (MCM Subtitle text size)."
+        },
+        "dialogueScale": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.2,
+          "description": "Dialogue box text size multiplier (MCM Dialogue text size)."
+        },
         "showCrosshair": {
           "type": "boolean"
         },
@@ -1050,7 +1062,7 @@
         }
       ]
     },
-    "dialogue": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["choices", "options"], "additionalProperties": false, "properties": {"speaker": {"type": "string"}, "choices": {"type": "boolean"}, "selected": {"type": "integer", "minimum": -1}, "line": {"type": "string"}, "options": {"type": "array", "maxItems": 40, "items": {"type": "object", "required": ["text"], "additionalProperties": false, "properties": {"text": {"type": "string"}, "tag": {"enum": ["persuade", "trade", "inventory", "leave"]}, "level": {"type": "integer", "minimum": 1, "maximum": 3}, "said": {"type": "boolean"}}}}}}]},
+    "dialogue": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["choices", "options"], "additionalProperties": false, "properties": {"speaker": {"type": "string"}, "choices": {"type": "boolean"}, "selected": {"type": "integer", "minimum": -1}, "line": {"type": "string"}, "lineWho": {"type": "string"}, "options": {"type": "array", "maxItems": 40, "items": {"type": "object", "required": ["text"], "additionalProperties": false, "properties": {"text": {"type": "string"}, "tag": {"enum": ["persuade", "trade", "inventory", "leave"]}, "level": {"type": "integer", "minimum": 1, "maximum": 3}, "said": {"type": "boolean"}}}}}}]},
     "subtitle": {
       "oneOf": [
         {

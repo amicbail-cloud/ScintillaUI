@@ -1184,6 +1184,61 @@ bool HudHidden() {
 }
 
 namespace {
+// Finding out what the game calls the floating pin above a targeted person: this lists the HUD pieces whose names look like it.
+bool FloatingName(const std::string& name) {
+    std::string k = name;
+    for (auto& c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (const char* part : {"float", "marker", "target", "indicator", "enemy", "recon", "actor", "npc", "overhead"})
+        if (k.find(part) != std::string::npos) return true;
+    return false;
+}
+void WalkFloating(GValue obj, const std::string& path, int depth, int& visits, std::vector<std::string>& seen) {
+    if (!obj.IsObject() || depth > 5) return;
+    const int n = static_cast<int>(Number(obj, "numChildren", 0));
+    for (int i = 0; i < n && i < 40 && visits < 600; ++i) {
+        GValue child;
+        if (!obj.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
+        ++visits;
+        const auto name = Member(child, "name");
+        const auto here = path + "." + (name.empty() ? "#" + std::to_string(i) : name);
+        if (Shown(child) && FloatingName(name) && seen.size() < 80 && std::find(seen.begin(), seen.end(), here) == seen.end()) {
+            seen.push_back(here);
+            spdlog::info("HUD node {} at {:.0f},{:.0f} alpha {:.2f} scale {:.2f}, {} children", here, Number(child, "x", 0), Number(child, "y", 0),
+                         Number(child, "alpha", 1), Number(child, "scaleX", 1), static_cast<int>(Number(child, "numChildren", 0)));
+        }
+        WalkFloating(child, here, depth + 1, visits, seen);
+    }
+}
+void LogFloatingNodes(RE::Scaleform::GFx::Movie* movie) {
+    static auto last = std::chrono::steady_clock::now();
+    static std::vector<std::string> seen;
+    static bool top = false;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(700)) return;
+    last = now;
+    GValue root;
+    if (!movie->GetVariable(&root, "root") || !root.IsObject()) return;
+    if (!top) {
+        top = true;
+        const int n = static_cast<int>(Number(root, "numChildren", 0));
+        for (int i = 0; i < n && i < 40; ++i) {
+            GValue child;
+            if (!root.Invoke("getChildAt", &child, std::array<GValue, 1>{GValue(i)}) || !child.IsObject()) continue;
+            std::string line;
+            const int m = static_cast<int>(Number(child, "numChildren", 0));
+            for (int j = 0; j < m && j < 24; ++j) {
+                GValue grand;
+                if (child.Invoke("getChildAt", &grand, std::array<GValue, 1>{GValue(j)}) && grand.IsObject()) line += Member(grand, "name") + " ";
+            }
+            spdlog::info("HUD root child {} '{}' ({} children): {}", i, Member(child, "name"), m, line);
+        }
+    }
+    int visits = 0;
+    WalkFloating(root, "root", 0, visits, seen);
+}
+}
+
+namespace {
 HudText ReadHudText(bool gamepad) {
 #if defined(SCINTILLA_AE)
     AE_GATE("bNativeHudText", {});
@@ -1195,6 +1250,7 @@ HudText ReadHudText(bool gamepad) {
 #endif
     if (!movie) return out;
     out.ok = true;
+    LogFloatingNodes(movie);
     GValue v, f;
     if (Var(movie, kSubtitles, v) && Shown(v)) {
         if (v.GetMember("SubtitleText_tf", &f)) out.line = Trim(Member(f, "text"));
