@@ -1801,7 +1801,7 @@ void SetPlayerInputBlocked(bool block, bool& held) {
 
 // The pad, read straight from XInput so the wheel can be aimed like a radial menu and driven without the game's own menu.
 struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; };
-PadReading ReadPad() {
+[[maybe_unused]] PadReading ReadPad() {
     struct Pad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
     struct State { DWORD packet; Pad pad; };
     using Fn = DWORD(WINAPI*)(DWORD, State*);
@@ -1825,10 +1825,10 @@ PadReading ReadPad() {
     }
     return best;
 }
-constexpr WORD kPadUp = 0x0001, kPadDown = 0x0002, kPadLeft = 0x0004, kPadRight = 0x0008, kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000;
+[[maybe_unused]] constexpr WORD kPadUp = 0x0001, kPadDown = 0x0002, kPadLeft = 0x0004, kPadRight = 0x0008, kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000;
 
 // The wheel's groups in the order the view lays them out, each holding its quick-key slots.
-std::vector<std::vector<int>> WheelGroups(const std::map<int, std::string>& groupOf) {
+[[maybe_unused]] std::vector<std::vector<int>> WheelGroups(const std::map<int, std::string>& groupOf) {
     static const std::array<const char*, 10> order{"rifle", "pistol", "shotgun", "heavy", "melee", "grenade", "mine", "aid", "apparel", "other"};
     std::vector<std::vector<int>> groups;
     for (const char* name : order) {
@@ -1842,7 +1842,7 @@ std::vector<std::vector<int>> WheelGroups(const std::map<int, std::string>& grou
     return groups;
 }
 // Which favourite sits at this angle (degrees, screen space: 0 is right, 90 is down)? Mirrors the layout the view draws.
-int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
+[[maybe_unused]] int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
     const auto groups = WheelGroups(groupOf);
     if (groups.empty()) return -1;
     const auto weight = [](size_t n) { return n == 1 ? 1.0 : n == 2 ? 1.5 : 2.0; };
@@ -1866,11 +1866,14 @@ int WheelPick(const std::map<int, std::string>& groupOf, double angle) {
     return groups.back().back();
 }
 Json ReadFavourites(bool replace) {
+#if !defined(SCINTILLA_AE)
+    replace = false;  // the wheel drives the game's quick keys, which the 1.10 builds' headers do not expose: the game's own menu stays
+#endif
     static std::uintptr_t identity = 0;
     static double hiddenFrom = -1;
-    static bool flagsLogged = false, locked = false, padMode = false, padSeeded = false, padLogged = false, chosenSet = false;
-    static WORD prevButtons = 0;
-    static int chosen = -1;
+    [[maybe_unused]] static bool flagsLogged = false, locked = false, padMode = false, padSeeded = false, padLogged = false, chosenSet = false;
+    [[maybe_unused]] static WORD prevButtons = 0;
+    [[maybe_unused]] static int chosen = -1;
     static std::string lastSeen;
     static int lines = 0;
     auto* ui = RE::UI::GetSingleton();
@@ -2012,8 +2015,9 @@ Json ReadFavourites(bool replace) {
 
     // With a pad the wheel is driven here (the game's own menu is told to ignore the controls): the right stick aims,
     // left/right on the D-pad step round, A or X use the item, B closes. Without one the game's menu is left in charge.
-    std::map<int, std::string> groupOf;
+    [[maybe_unused]] std::map<int, std::string> groupOf;
     for (const auto& s : slots) groupOf[s.value("k", 0)] = s.value("g", std::string("other"));
+#if defined(SCINTILLA_AE)
     const auto pad = ReadPad();
     if (!padSeeded) {
         padSeeded = true;
@@ -2046,10 +2050,12 @@ Json ReadFavourites(bool replace) {
                 else if (pressed & (kPadLeft | kPadUp)) chosen = ring[(i + n - 1) % n];
             }
             if (pressed & (kPadA | kPadX)) {
+#if defined(SCINTILLA_AE)
                 if (auto* favourites = RE::FavoritesManager::GetSingleton()) {
                     const bool used = favourites->UseQuickkeyItem(static_cast<std::uint32_t>(chosen));
                     spdlog::info("Favourites: quick key {} used from the wheel: {}", chosen + 1, used);
                 }
+#endif
                 close = true;
             }
         }
@@ -2061,6 +2067,9 @@ Json ReadFavourites(bool replace) {
         }
         prevButtons = pad.buttons;
     }
+#else
+    const int selected = found.empty() ? -1 : found.begin()->first;
+#endif
 
     Json out{{"slots", std::move(slots)}, {"selected", selected}};
     if (equipped.weapon) {
