@@ -329,7 +329,7 @@
       "id": "iLootScale:Main",
       "text": "Quick loot size (%)",
       "type": "slider",
-      "help": "Makes the quick loot list (the container or body list you see when you look at one) bigger or smaller. 100 is the standard size; the list stays level with the crosshair as it grows or shrinks.",
+      "help": "Makes the quick loot list (the container or body list you see when you look at one) bigger or smaller. 100 is the standard size (a comfortable reading size at 1080p); the list stays level with the crosshair as it grows or shrinks.",
       "valueOptions": {
         "min": 50,
         "max": 150,

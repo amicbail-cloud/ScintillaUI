@@ -1198,6 +1198,13 @@
   // Per-item icons from the optional local icon pack (icons-fallui.js, FallUI's Icon Library). Without it the drawn glyphs above are used.
   var FAV_GROUP_ICON = { rifle: "AssaultRifle", pistol: "Pistol", shotgun: "CombatShotgun", heavy: "Minigun", melee: "MeleeOneHand", grenade: "Grenade", mine: "Mine", apparel: "Shirt" },
     FAV_NAME_ICONS = [
+      [/bottle ?caps?|pre-?war money|\bmoney\b|\bcurrency\b/, "Currency"], [/fusion core/, "Core"], [/fusion cell|energy cell|microfusion|plasma cartridge|\bbattery\b|\bcells?\b/, "Battery"],
+      [/shotgun shell|\bshells?\b/, "AmmoShells"], [/\brounds?\b|cartridge|\bammo\b|bullets?|flamer fuel|\bmini ?nuke\b|\bdart\b|cannonball/, "Ammo"],
+      [/bobby ?pin|lock ?pick/, "BobbyPin"], [/holotape/, "Holotape"], [/keycard|key ?card/, "Keycard"], [/\bkeys?\b/, "Key"], [/magazine|comic|monthly/, "Magazine"],
+      [/\bbook\b|newspaper|journal|\bnote\b|letter|manual|schematic|paper|document|recipe/, "Paper"], [/bobblehead|bobble/, "Bobblehead"], [/lantern|lamp|flashlight/, "Lantern"],
+      [/jewel|necklace|wedding|\bring\b|watch/, "Jewel"], [/duct tape|\btape\b|screwdriver|\btools?\b|hammer|pliers|spanner|vise|clamp|wonderglue|\bglue\b|adhesive/, "Tools"],
+      [/steel|aluminum|copper|\blead\b|\bgold\b|silver|ingot|\bbrass\b/, "Ingot"], [/leather/, "Leather"], [/cigar|\bbox\b|crate|lunch ?box|toolbox|\bcase\b|carton|cardboard|\bsack\b/, "Boxed"],
+      [/\bradio\b/, "Radio"], [/biohazard|nuclear material|radioactive/, "Biohazard"], [/stealth ?boy/, "StealthBoy"], [/teddy|doll|toy\b/, "Atom"],
       [/lever|leveraction/, "Leveraction"], [/assault/, "AssaultRifle"], [/handmade/, "HandmadeRifle"], [/combat rifle/, "CombatRifle"], [/hunting/, "HuntingRifle"],
       [/submachine|smg/, "SMG"], [/radium/, "RadiumRifle"], [/gauss/, "GaussRifle"], [/pipe.*(auto|bolt)|bolt.?action/, "PipeAutoRifle"], [/syringer/, "Syringer"],
       [/laser musket/, "LaserMusket"], [/institute rifle/, "InstituteRifle"], [/institute laser/, "InstituteLaser"], [/gatling/, "GatlingLaser"], [/laser rifle/, "LaserRifle"],
@@ -1218,7 +1225,7 @@
       [/gas mask|respirator/, "GasMask"], [/mask/, "ArmorMask"], [/goggles|glasses|shades/, "ArmorGoggles"], [/bandana/, "Bandana"], [/fedora|hat\b/, "Fedora"], [/helmet|helm\b/, "ArmorHelmet"],
       [/glove|gauntlet/, "GloveL"], [/dress|gown/, "Dress"], [/jumpsuit|uniform|vault/, "Uniform"], [/suit|tuxedo/, "Suit"], [/vest|armou?r|chest|torso|plate/, "BulletProofVest"], [/boot|\blegs?\b|shoe/, "LegL"], [/backpack/, "Backpack"], [/shirt|top\b/, "Shirt"], [/cap\b/, "Cap"]
     ],
-    FAV_IC_ICON = { stimpak: "MedSyringe", radaway: "MedPack", nuka: "BottleNuka", food: "Food", chem: "MedPills", apparel: "Shirt", fist: "Fist" };
+    FAV_IC_ICON = { stimpak: "MedSyringe", radaway: "MedPack", nuka: "BottleNuka", food: "Food", chem: "MedPills", apparel: "Shirt", fist: "Fist", misc: "Sack", ammo: "Ammo" };
 
   function favIconName(s) {
     var lib = window.FALLUI_ICONS, n = String((s && s.n) || "").toLowerCase(), i, hit;
@@ -1228,7 +1235,8 @@
       if (hit[1] && lib[hit[1]] && hit[0].test(n)) return hit[1];
     }
     hit = FAV_GROUP_ICON[s && s.g] || FAV_IC_ICON[s && s.ic];
-    return hit && lib[hit] ? hit : null;
+    if (hit && lib[hit]) return hit;
+    return lib.Sack ? "Sack" : lib.Boxed ? "Boxed" : null; // every item gets a picture when the icon pack is installed
   }
 
   // One icon, centred on (0,0), about `size` units across. Uses the icon pack when present, the drawn glyph otherwise.

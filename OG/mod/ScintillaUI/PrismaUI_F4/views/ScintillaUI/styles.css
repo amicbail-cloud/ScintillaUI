@@ -212,7 +212,7 @@ body{font-family:var(--f-label)}
 .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px;font-family:var(--f-mono);font-size:calc(14px*var(--ts,1));color:var(--muted)}
 /* Quick loot: a shallow arc of rows, the chosen one level with the crosshair and nearest the centre.
    Drawn at 67% of its design size so 100% in the menu is the small default; --ls is the MCM size. */
-.loot{left:0;top:0;width:1920px;height:1080px;pointer-events:none;opacity:0;transition:opacity .25s;transform-origin:1150px 540px;transform:scale(calc(.67*var(--ls,1)));text-shadow:0 1px 4px rgba(0,0,0,.9)}
+.loot{left:0;top:0;width:1920px;height:1080px;pointer-events:none;opacity:0;transition:opacity .25s;transform-origin:1150px 540px;transform:scale(calc(.74*var(--ls,1)));text-shadow:0 1px 4px rgba(0,0,0,.9)}
 .loot.show{opacity:1}
 .lt-head{position:absolute;left:1184px;top:258px;width:560px;height:76px}
 .lt-title{position:absolute;left:0;top:0;display:flex;align-items:center;gap:14px;font-size:52px;font-weight:600;line-height:1;color:var(--ink)}
