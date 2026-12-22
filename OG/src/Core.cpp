@@ -209,6 +209,7 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
     settings["hitMarkerOpacity"] = std::max(10, get("iHitMarkerOpacity", 100, 100)) / 100.0;
     settings["ringScale"] = std::max(80, get("iRingScale", 100, 150)) / 100.0;
     settings["dialogueScale"] = std::max(50, get("iDialogueScale", 80, 120)) / 100.0;
+    settings["lootScale"] = std::max(50, get("iLootScale", 100, 150)) / 100.0;
     settings["subtitleScale"] = std::max(50, get("iSubtitleScale", 100, 150)) / 100.0;
     return settings;
 }

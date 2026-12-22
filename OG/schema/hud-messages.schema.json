@@ -431,6 +431,12 @@
           "maximum": 1.2,
           "description": "Dialogue box text size multiplier (MCM Dialogue text size)."
         },
+        "lootScale": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5,
+          "description": "Quick loot list size multiplier (MCM Quick loot size)."
+        },
         "showCrosshair": {
           "type": "boolean"
         },
@@ -1302,7 +1308,16 @@
                   },
                   "leg": {
                     "type": "boolean"
-                  }
+                  },
+                  "fav": {"type": "boolean"},
+                  "better": {"type": "boolean"},
+                  "v": {"type": "integer", "minimum": 0},
+                  "g": {"type": "string"},
+                  "ic": {"type": "string"},
+                  "dmg": {"type": "integer"},
+                  "arm": {"type": "integer"},
+                  "hp": {"type": "integer"},
+                  "rad": {"type": "integer"}
                 }
               }
             },

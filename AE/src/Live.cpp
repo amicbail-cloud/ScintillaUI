@@ -657,6 +657,80 @@ Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters) {
     return out;
 }
 
+namespace {
+// What the game's quick-loot list leaves out: each item's icon group, effect, weight and value.
+struct LootStack { RE::TESBoundObject* object; std::string name; std::uint32_t count; bool used = false; };
+
+std::string LowerCase(std::string text) {
+    for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+void LootDetail(Json& out, RE::TESBoundObject* object, const std::string& name) {
+    float weight = -1.0F;
+    int value = -1;
+    const char* group = "other";
+    const char* icon = "misc";
+    if (auto* weapon = object->As<RE::TESObjectWEAP>()) {
+        const auto& data = weapon->weaponData;
+        weight = data.weight;
+        value = static_cast<int>(data.value);
+        switch (TypeOf(*weapon)) {
+        case RE::WEAPON_TYPE::kGrenade: group = "grenade"; icon = "grenade"; break;
+        case RE::WEAPON_TYPE::kMine: group = "mine"; icon = "mine"; break;
+        case RE::WEAPON_TYPE::kGun:
+            if (HasKeyword(*weapon, {"WeaponTypePistol"})) { group = "pistol"; icon = "pistol"; }
+            else if (HasKeyword(*weapon, {"WeaponTypeShotgun"})) { group = "shotgun"; icon = "shotgun"; }
+            else if (HasKeyword(*weapon, {"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMissileLauncher", "WeaponTypeMinigun"})) { group = "heavy"; icon = "heavy"; }
+            else { group = "rifle"; icon = "rifle"; }
+            break;
+        default: group = "melee"; icon = "knife"; break;
+        }
+        if (data.attackDamage > 0) out["dmg"] = static_cast<int>(data.attackDamage);
+    } else if (auto* armor = object->As<RE::TESObjectARMO>()) {
+        weight = armor->armorData.weight;
+        value = static_cast<int>(armor->armorData.value);
+        group = "apparel";
+        icon = "apparel";
+        if (armor->armorData.rating > 100) out["arm"] = static_cast<int>(armor->armorData.rating / 100);
+    } else if (auto* aid = object->As<RE::AlchemyItem>()) {
+        weight = aid->GetFormWeight();
+        value = aid->data.costOverride;
+        const auto kind = Classify(*aid, name);
+        const std::string_view shape = kind.second;
+        group = "aid";
+        icon = shape == "syringe" ? "stimpak" : shape == "ivbag" ? "radaway" : shape == "bottle" ? "nuka" : shape == "food" ? "food" : "chem";
+        for (const auto* effect : aid->listOfEffects) {
+            if (!effect || !effect->effectSetting) continue;
+            const auto* av = effect->effectSetting->data.primaryAV;
+            const char* edid = av ? av->GetFormEditorID() : nullptr;
+            float magnitude = effect->data.magnitude;
+            if (!edid || !*edid || magnitude <= 0.0F) continue;
+            const auto id = LowerCase(edid);
+            const bool harmful = effect->effectSetting->data.flags.any(RE::EffectSetting::EffectSettingData::Flag::kDetrimental);
+            if (id == "health" && !out.contains("hp")) out["hp"] = std::lround(harmful ? -magnitude : magnitude);
+            else if (id.find("rad") != std::string::npos && id.find("resist") == std::string::npos && !out.contains("rad"))
+                out["rad"] = std::lround(harmful ? magnitude : -magnitude);
+        }
+    } else if (auto* ammo = object->As<RE::TESAmmo>()) {
+        weight = ammo->GetFormWeight();
+        value = ammo->GetFormValue();
+        group = "ammo";
+        icon = "ammo";
+    } else if (auto* misc = object->As<RE::TESObjectMISC>()) {
+        weight = misc->GetFormWeight();
+        value = misc->GetFormValue();
+    } else if (auto* book = object->As<RE::TESObjectBOOK>()) {
+        weight = book->GetFormWeight();
+        value = book->GetFormValue();
+    }
+    out["g"] = group;
+    out["ic"] = icon;
+    if (weight >= 0.0F) out["w"] = std::round(weight * 10.0F) / 10.0F;
+    if (value >= 0) out["v"] = value;
+}
+}
+
 Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string* log) {
 #if defined(SCINTILLA_AE)
     AE_GATE("bQuickLoot", nullptr);
@@ -686,11 +760,39 @@ Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string
     facing = std::remainder(facing, 2 * std::numbers::pi);
     if (std::abs(facing) > 1.3) return nullptr;
 
+    // The game's list carries names and counts only, so each row is matched to the container's own stack for its details.
+    std::vector<LootStack> stacks;
+    if (container->inventoryList) {
+        auto& list = *container->inventoryList;
+        RE::BSAutoReadLock inventoryLock{list.rwLock};
+        for (auto& entry : list.data) {
+            if (!entry.object) continue;
+            std::uint32_t id = 0;
+            for (auto* stack = entry.stackData.get(); stack; stack = stack->nextStack.get(), ++id) {
+                const char* text = entry.GetDisplayFullName(id);
+                stacks.push_back({entry.object, text && *text ? ToUtf8(text) : Name(entry.object), stack->GetCount()});
+            }
+        }
+    }
     Json items = Json::array();
     for (std::uint32_t i = 0; i < d.itemData.size(); ++i) {
         const auto& it = d.itemData[i];
-        Json item{{"n", CleanName(ToUtf8(it.itemName.c_str()), false)}, {"q", std::max<std::uint32_t>(1, it.itemCount)}};
+        const auto raw = ToUtf8(it.itemName.c_str());
+        const auto count = std::max<std::uint32_t>(1, it.itemCount);
+        Json item{{"n", CleanName(raw, false)}, {"q", count}};
         if (it.isLegendary) item["leg"] = true;
+        if (it.isFavorite) item["fav"] = true;
+        if (it.isBetterThanEquippedItem) item["better"] = true;
+        LootStack* match = nullptr;
+        for (auto& s : stacks) {
+            if (s.used || s.name != raw) continue;
+            if (s.count == count) { match = &s; break; }
+            if (!match) match = &s;
+        }
+        if (match) {
+            match->used = true;
+            LootDetail(item, match->object, raw);
+        }
         items.push_back(std::move(item));
     }
     Json keys = Json::array();

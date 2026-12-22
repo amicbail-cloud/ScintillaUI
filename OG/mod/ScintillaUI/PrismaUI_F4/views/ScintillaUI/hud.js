@@ -1185,7 +1185,9 @@
       food: "M-11 -12H11V16H-11ZM-11 -12L-8 -18H8L11 -12Z",
       chem: "M-14 0A9 9 0 0 1 -5 -9H-1V9H-5A9 9 0 0 1 -14 0ZM1 -9H5A9 9 0 0 1 5 9H1Z",
       apparel: "M-14 -16L-6 -19Q0 -14 6 -19L14 -16L22 -6L15 -1L11 -5V17H-11V-5L-15 -1L-22 -6Z",
-      fist: "M-12 -8H12V8Q12 16 4 16H-4Q-12 16 -12 8ZM-8 -14H-4V-8H-8ZM-2 -16H2V-8H-2ZM4 -14H8V-8H4Z"
+      fist: "M-12 -8H12V8Q12 16 4 16H-4Q-12 16 -12 8ZM-8 -14H-4V-8H-8ZM-2 -16H2V-8H-2ZM4 -14H8V-8H4Z",
+      misc: "M-9 -14Q0 -22 9 -14L14 -8V14H-14V-8Z",
+      ammo: "M-4 -16Q0 -22 4 -16V8H-4ZM-8 10H8V16H-8Z"
     },
     FAV_GROUPS = [
       ["rifle", "RIFLES"], ["pistol", "PISTOLS"], ["shotgun", "SHOTGUNS"], ["heavy", "HEAVY"], ["melee", "MELEE"],
@@ -1522,6 +1524,75 @@
     h.hidden = false;
   }
 
+  // Quick loot. Rows sit on a shallow arc (a circle of radius LOOT.r): the chosen row is level with the crosshair and nearest
+  // the centre, the ones either side step away. Only the rows near the choice exist, so a full safe stays cheap.
+  var LOOT = { r: 330, hn: 70, hs: 96, gap: 5, cy: 540, x0: 1150, reach: 3 },
+    lootRows = {},
+    lootSig = "";
+  var LOOT_HEART = '<svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
+
+  function lootY(d) {
+    if (d === 0) return LOOT.cy;
+    var a = Math.abs(d),
+      y = LOOT.hs / 2 + LOOT.gap + LOOT.hn / 2 + (a > 1 ? (a - 1) * (LOOT.hn + LOOT.gap) : 0);
+    return LOOT.cy + (d < 0 ? -y : y);
+  }
+
+  function lootX(d) {
+    var y = Math.abs(lootY(d) - LOOT.cy);
+    return LOOT.x0 + (LOOT.r - Math.sqrt(LOOT.r * LOOT.r - y * y));
+  }
+
+  function lootNum(n, plus) {
+    return (n < 0 ? "\u2212" : plus && n > 0 ? "+" : "") + Math.abs(n);
+  }
+
+  function lootRowHTML(i) {
+    var ink = "currentColor",
+      glyph = favIcon({ n: i.n, g: i.g, ic: i.ic }, ink, 58, 1),
+      eff = "";
+    if (i.dmg) eff += "<span><i>DMG</i><b>" + i.dmg + "</b></span>";
+    if (i.arm) eff += "<span><i>ARM</i><b>" + i.arm + "</b></span>";
+    if (i.hp) eff += '<span class="hp"><i>HP</i><b>' + lootNum(i.hp, false) + "</b></span>";
+    if (i.rad) eff += '<span class="rad"><i>RAD</i><b>' + lootNum(i.rad, true) + "</b></span>";
+    var vw = i.v !== undefined && i.w > 0 ? Math.round(i.v / i.w) : "\u2013",
+      stat = function(label, v) {
+        return '<div class="lt-st"><i>' + label + "</i><b>" + (v === undefined ? "\u2013" : v) + "</b></div>";
+      };
+    return '<div class="lt-band"></div><div class="lt-ico"><div class="lt-ring"><svg viewBox="-34 -34 68 68">' + glyph + "</svg></div></div>" +
+      '<div class="lt-body"><div class="lt-name"><span>' + (i.leg ? '<i class="lleg">\u2605</i>' : "") + esc(i.n) + (i.q > 1 ? " (" + i.q + ")" : "") + "</span>" +
+      (i.fav ? '<span class="lt-fav">' + LOOT_HEART + "</span>" : "") + (i.better ? '<span class="lt-better">BETTER</span>' : "") + "</div>" +
+      '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : Math.round(i.w * 10) / 10) + stat("V/W", vw) + "</div></div>";
+  }
+
+  function lootLayout(items, sel) {
+    var list = $("lList"), k, d, a, el, h, dc;
+    for (k in lootRows) {
+      if (Math.abs(+k - sel) > LOOT.reach) {
+        lootRows[k].remove();
+        delete lootRows[k];
+      }
+    }
+    for (k = Math.max(0, sel - LOOT.reach); k <= Math.min(items.length - 1, sel + LOOT.reach); k++) {
+      if (!lootRows[k]) {
+        el = document.createElement("div");
+        el.className = "lt-row";
+        el.innerHTML = lootRowHTML(items[k]);
+        list.appendChild(el);
+        lootRows[k] = el;
+      }
+      el = lootRows[k];
+      d = k - sel;
+      a = Math.abs(d);
+      dc = Math.max(-LOOT.reach, Math.min(LOOT.reach, d));
+      h = d === 0 ? LOOT.hs : LOOT.hn;
+      el.style.height = h + "px";
+      el.style.transform = "translate(" + lootX(dc).toFixed(1) + "px," + (lootY(dc) - h / 2).toFixed(1) + "px)";
+      el.style.opacity = a === 0 ? 1 : a === 1 ? 0.92 : a === 2 ? 0.62 : 0;
+      el.classList.toggle("sel", d === 0);
+    }
+  }
+
   function showLoot(l) {
     S.loot = l;
     var el = $("loot");
@@ -1531,21 +1602,35 @@
       return;
     }
     $("lName").textContent = l.name || "Container";
-    var items = l.items || [],
-      sel = Math.max(0, Math.min(l.sel || 0, items.length - 1));
-    var wt = items.reduce(function(a, i) {
-      return a + (i.w || 0) * (i.q || 1);
-    }, 0);
-    $("lWt").textContent = l.locked ? "LOCKED" : wt > 0 ? "WT " + wt.toFixed(1) : items.length > 7 ? items.length + " ITEMS" : "";
-    var start = Math.max(0, Math.min(sel - 3, items.length - 7)),
-      shown = items.slice(start, start + 7);
-    $("lList").innerHTML = l.locked ? '<li><span style="color:var(--muted)">Locked</span><small></small></li>' :
-      shown.map(function(i, k) {
-        var cls = (start + k === sel ? "sel" : "") + (k === 0 && start > 0 ? " more-up" : "") + (k === shown.length - 1 && start + 7 < items.length ? " more-down" : "");
-        return '<li class="' + cls.trim() + '"><span>' + (i.leg ? '<i class="lleg">★</i>' : "") + esc(i.n) + "</span><small>" + (i.q > 1 ? "×" + i.q : "") + "</small></li>";
-      }).join("") || '<li><span style="color:var(--muted)">Empty</span><small></small></li>';
+    var items = l.locked ? [] : l.items || [],
+      sel = Math.max(0, Math.min(l.sel || 0, items.length - 1)),
+      sig = items.map(function(i) {
+        return i.n + "|" + i.q;
+      }).join("\n");
+    if (sig !== lootSig) {
+      lootSig = sig;
+      for (var k in lootRows) lootRows[k].remove();
+      lootRows = {};
+    }
+    lootLayout(items, sel);
+    $("lEmpty").textContent = l.locked ? "Locked" : items.length ? "" : "Empty";
+    var w = S.weight || {},
+      cur = +w.cur || 0,
+      max = +w.max || 0,
+      add = items.length ? (items[sel].w || 0) * (items[sel].q || 1) : 0,
+      pct = function(n) {
+        return max > 0 ? Math.max(0, Math.min(100, n / max * 100)) : 0;
+      };
+    $("lCarry").textContent = max > 0 ? Math.round(cur) + " / " + Math.round(max) : "";
+    $("lPlus").textContent = add > 0 ? "+" + Math.round(add * 10) / 10 : "";
+    $("lFill").style.width = pct(cur) + "%";
+    $("lAdd").style.left = pct(cur) + "%";
+    $("lAdd").style.width = Math.min(100 - pct(cur), pct(add)) + "%";
+    el.classList.toggle("over", max > 0 && cur > max);
     if (l.keys) $("lKeys").innerHTML = l.keys.map(function(k) {
-      return "<span>" + (k.key ? '<span class="kbd">' + esc(String(k.key).replace(/^gp:/, "")) + "</span> " : "") + esc(k.text) + "</span>";
+      var key = k.key ? String(k.key) : "",
+        pad = /^gp:/.test(key);
+      return '<div class="lt-key">' + (key ? '<span class="kbd' + (pad ? " pad" : "") + '">' + esc(key.replace(/^gp:/, "")) + "</span>" : "") + esc(k.text) + "</div>";
     }).join("");
     el.classList.toggle("steal", !!l.steal);
     el.classList.add("show");
@@ -3201,7 +3286,8 @@
     iconScale: 1,
     ringScale: 1,
     dialogueScale: 1,
-    subtitleScale: 1
+    subtitleScale: 1,
+    lootScale: 1
   };
 
   // Menu choices. Each part is Dynamic, Always on or Always off; screen rules (Pip-Boy, menus and so on) still win
@@ -3353,6 +3439,10 @@
     if (x.ringScale !== undefined) {
       S.settings.ringScale = clamp(+x.ringScale || 1, .8, 1.5);
       stage.style.setProperty("--rs", S.settings.ringScale);
+    }
+    if (x.lootScale !== undefined) {
+      S.settings.lootScale = clamp(+x.lootScale || 1, .5, 1.5);
+      stage.style.setProperty("--ls", S.settings.lootScale);
     }
     if (x.dialogueScale !== undefined) {
       S.settings.dialogueScale = clamp(+x.dialogueScale || 1, .5, 1.2);

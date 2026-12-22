@@ -210,24 +210,54 @@ body{font-family:var(--f-label)}
 .rules td.h{color:rgba(230,226,214,.25)}
 .rules tr.cur td{background:rgba(235,154,34,.08)}
 .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px;font-family:var(--f-mono);font-size:calc(14px*var(--ts,1));color:var(--muted)}
-.loot{left:1010px;top:470px;width:calc(340px*(.5 + .5*var(--ts,1)));padding:12px 0 10px;opacity:0;transform:translateX(-8px);transition:opacity .3s,transform .3s}
-.loot.show{opacity:1;transform:none}
-.l-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 16px 8px;border-bottom:1px solid var(--line)}
-.l-head b{font-size:calc(18px*var(--ts,1));font-weight:500;letter-spacing:0.015em}
-.l-head small{font-family:var(--f-mono);font-size:calc(13px*var(--ts,1));color:var(--muted);letter-spacing:0.050em}
-.l-list{list-style:none;margin:0;padding:6px 0}
-.l-list li{position:relative;display:flex;justify-content:space-between;gap:12px;padding:5px 16px;font-size:calc(17px*var(--ts,1))}
-.l-list li small{font-family:var(--f-mono);font-size:calc(15px*var(--ts,1));color:var(--muted)}
-.l-list li.sel{background:rgba(235,154,34,.12)}
-.l-list li.sel::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;background:var(--pip)}
-.l-keys{display:flex;flex-wrap:wrap;gap:6px 18px;padding:9px 16px 0;border-top:1px solid var(--line);font-size:calc(14px*var(--ts,1));color:var(--muted)}
-.l-list li.more-up{-webkit-mask-image:linear-gradient(transparent,#000 70%);mask-image:linear-gradient(transparent,#000 70%)}
-.l-list li.more-down{-webkit-mask-image:linear-gradient(#000 30%,transparent);mask-image:linear-gradient(#000 30%,transparent)}
-.l-list .lleg{font-style:normal;color:var(--amber);margin-right:6px}
-.loot.steal .l-head b,.loot.steal .l-keys{color:var(--rad)}
-.loot.steal .l-list li.sel{background:rgba(255,120,90,.12)}
-.loot.steal .l-list li.sel::before{background:var(--rad)}
-.l-keys span{display:flex;align-items:center;gap:7px;white-space:nowrap}
+/* Quick loot: a shallow arc of rows, the chosen one level with the crosshair and nearest the centre.
+   Drawn at 67% of its design size so 100% in the menu is the small default; --ls is the MCM size. */
+.loot{left:0;top:0;width:1920px;height:1080px;pointer-events:none;opacity:0;transition:opacity .25s;transform-origin:1150px 540px;transform:scale(calc(.67*var(--ls,1)));text-shadow:0 1px 4px rgba(0,0,0,.9)}
+.loot.show{opacity:1}
+.lt-head{position:absolute;left:1184px;top:258px;width:560px;height:76px}
+.lt-title{position:absolute;left:0;top:0;display:flex;align-items:center;gap:14px;font-size:52px;font-weight:600;line-height:1;color:var(--ink)}
+.lt-ci,.lt-bag{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.lt-ci{width:31px;height:31px}
+.lt-carry{position:absolute;right:0;top:4px;display:flex;align-items:center;gap:11px;font-size:38px;font-weight:600;line-height:1;color:var(--ink)}
+.lt-bag{width:35px;height:35px}
+.lt-plus{font-size:22px;font-weight:500;color:var(--amber);min-width:42px;text-align:left}
+.lt-bar{position:absolute;right:0;top:54px;width:230px;height:4px;background:rgba(230,226,214,.22)}
+.lt-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);transition:width .3s}
+.lt-bar u{position:absolute;top:0;bottom:0;background:var(--amber);text-decoration:none;transition:all .3s}
+.loot.over .lt-bar i{background:var(--hp)}
+.lt-list{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.lt-row{position:absolute;left:0;top:0;width:585px;display:flex;align-items:center;color:var(--ink);transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .22s,height .3s;will-change:transform}
+.lt-band{position:absolute;left:28px;right:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(10,10,8,.5) 0%,rgba(10,10,8,.5) 62%,rgba(10,10,8,0) 100%);transition:background .3s}
+.lt-row.sel .lt-band{background:linear-gradient(90deg,rgba(10,10,8,.66) 0%,rgba(10,10,8,.66) 66%,rgba(10,10,8,0) 100%)}
+.lt-ico{position:relative;flex:0 0 86px;height:100%;display:flex;align-items:center;justify-content:center}
+.lt-ring{width:56px;height:56px;border-radius:50%;border:2.5px solid rgba(230,226,214,.78);background:rgba(18,18,15,.72);display:flex;align-items:center;justify-content:center;transition:all .3s}
+.lt-ring svg{width:72%;height:72%;display:block}
+.lt-row.sel .lt-ring{width:80px;height:80px;border-width:5px;border-color:var(--ink);box-shadow:0 0 0 4px rgba(8,8,6,.82)}
+.lt-body{position:relative;flex:1;min-width:0;padding-left:6px}
+.lt-row:not(.sel) .lt-body{opacity:.84}
+.lt-name{font-size:29px;font-weight:500;line-height:1.05;display:flex;align-items:center;gap:10px;white-space:nowrap;transition:font-size .3s}
+.lt-row.sel .lt-name{font-size:37px;font-weight:600}
+.lt-name .lleg{font-style:normal;color:var(--amber);margin-right:6px}
+.lt-fav{display:inline-flex;color:var(--amber)}
+.lt-fav svg{width:16px;height:16px;fill:currentColor}
+.lt-better{font-size:.62em;color:var(--st);letter-spacing:.08em}
+.lt-stats{display:flex;margin-top:3px;font-size:21px;line-height:1;transition:font-size .3s}
+.lt-row.sel .lt-stats{font-size:26px;margin-top:5px}
+.lt-st{display:flex;align-items:baseline;gap:8px;width:116px}
+.lt-eff{width:200px;display:flex;gap:14px}
+.lt-eff span{display:flex;align-items:baseline;gap:8px}
+.lt-st i,.lt-eff i{font-style:normal;font-size:.7em;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.lt-st b,.lt-eff b{font-weight:500}
+.lt-row.sel .lt-st b,.lt-row.sel .lt-eff b{font-weight:600}
+.lt-eff .hp b{color:var(--hp)}.lt-eff .rad b{color:var(--rad)}
+.lt-empty{position:absolute;left:1200px;top:520px;font-size:34px;color:var(--muted)}
+.lt-keys{position:absolute;left:1200px;top:806px;display:flex;gap:42px;align-items:center;font-size:31px;font-weight:500;color:var(--ink)}
+.lt-key{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.lt-key .kbd{min-width:37px;height:37px;padding:0 8px;border:2.5px solid rgba(230,226,214,.85);border-radius:8px;background:rgba(10,10,8,.5);display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-size:22px;font-weight:600;text-shadow:none}
+.lt-key .kbd.pad{border-radius:50%}
+.loot.steal .lt-title,.loot.steal .lt-keys{color:var(--rad)}
+.loot.steal .lt-row.sel .lt-ring{border-color:var(--rad)}
+@media (prefers-reduced-motion:reduce){.lt-row,.lt-ring,.lt-name,.lt-stats,.lt-band{transition:none}}
 
 .vitals{left:56px;bottom:56px;display:flex;flex-direction:column;gap:14px}
 .lmeta{display:flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:calc(13px*var(--ts,1));letter-spacing:0.130em;text-transform:uppercase;color:var(--muted)}
@@ -708,13 +738,6 @@ html.ingame,html.ingame body{background:transparent!important}
 .res{font-weight:600}
 .mag::after{content:"";align-self:center;width:22px;height:30px;margin-left:2px;background:var(--ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M1 9q0-6 3-8 3 2 3 8zM8 9q0-6 3-8 3 2 3 8zM15 9q0-6 3-8 3 2 3 8zM1 11h6v18H1zM8 11h6v18H8zM15 11h6v18h-6z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M1 9q0-6 3-8 3 2 3 8zM8 9q0-6 3-8 3 2 3 8zM15 9q0-6 3-8 3 2 3 8zM1 11h6v18H1zM8 11h6v18H8zM15 11h6v18h-6z'/%3E%3C/svg%3E") center/contain no-repeat}
 .wname{color:var(--ink);font-weight:600}
-
-/* selection in the loot list */
-.l-list li.sel{background:var(--cyan);color:#14140f;text-shadow:none}
-.l-list li.sel small,.l-list li.sel .lleg{color:#14140f}
-.l-list li.sel::before{display:none}
-.loot.steal .l-list li.sel{background:#d8343b;color:#fff}
-.loot.steal .l-list li.sel small{color:#fff}
 
 /* enemy health: a plain slim bar */
 .t-name{font-weight:700}

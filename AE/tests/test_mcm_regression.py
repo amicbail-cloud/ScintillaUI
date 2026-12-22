@@ -119,7 +119,7 @@ class McmRegressionTests(unittest.TestCase):
         }""")
 
     def test_every_mcm_value_maps_through_native_settings_without_arrival_coupling(self):
-        supported = set(BOOLS) | set(CONTEXTS) | set(ENUMS) | set(CALM) | {"iIdleOpacity", "iMaxEffectHours", "iCalmDelay", "iTextScale", "iIconScale", "iRingScale", "iDialogueScale", "iSubtitleScale", "iHitMarkerOpacity"}
+        supported = set(BOOLS) | set(CONTEXTS) | set(ENUMS) | set(CALM) | {"iIdleOpacity", "iMaxEffectHours", "iCalmDelay", "iTextScale", "iIconScale", "iRingScale", "iDialogueScale", "iSubtitleScale", "iLootScale", "iHitMarkerOpacity"}
         # replaced in the menu by the Dynamic / Always on / Always off choices
         replaced = set("iIdleOpacity bShowLevelBar bShowCrosshair bHideFullVitals bLocationOnArrival bHideHealthyFigure "
                        "bSurvivalEnemyMarkers iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split())
@@ -156,6 +156,8 @@ class McmRegressionTests(unittest.TestCase):
                         expected["dialogueScale"] = value / 100
                     elif key == "iSubtitleScale":
                         expected["subtitleScale"] = value / 100
+                    elif key == "iLootScale":
+                        expected["lootScale"] = value / 100
                     self.assertEqual(settings, expected)
                     self.assertEqual(result["effectHourLimit"], value if key == "iMaxEffectHours" else 2)
                     self.assertTrue(result["quickLootFirst"], "HUD options never change quick loot first")

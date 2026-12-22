@@ -78,6 +78,41 @@ class HudTests(unittest.TestCase):
     def send(self, message):
         self.page.evaluate("data => window.hudUpdate(data)", json.dumps(message))
 
+    def test_quick_loot_arc_follows_the_choice_and_the_size_setting(self):
+        names = [("10mm Pistol", 3.5, 50), ("Stimpak", .1, 48), ("RadAway", .1, 80), ("Purified Water", .5, 20),
+                 ("Radroach Meat", .1, 3), ("Nuka-Cola", 1, 20), ("Fusion Core", 0, 200)]
+        items = [{"n": n, "q": 2 if n == "Stimpak" else 1, "w": w, "v": v, "g": "aid", "ic": "stimpak", "hp": 30} for n, w, v in names]
+        self.send({"snapshot": True, "weight": {"cur": 187, "max": 250}})
+        self.send({"loot": {"name": "Footlocker", "sel": 2, "items": items,
+                   "keys": [{"text": "Take", "key": "gp:A"}, {"text": "Transfer", "key": "gp:X"}]}})
+        self.page.wait_for_timeout(500)
+        rows = self.page.locator(".lt-row")
+        self.assertEqual(rows.count(), 6, "Only the rows within reach of the choice exist")
+        box = lambda loc: loc.evaluate("e => { const r = e.getBoundingClientRect(); return {x: r.left, y: r.top + r.height / 2, w: r.width}; }")
+        ring = lambda i: box(self.page.locator(".lt-row").nth(i).locator(".lt-ring"))
+        chosen = box(self.page.locator(".lt-row.sel .lt-ring"))
+        for i in (0, 1, 3, 4):
+            self.assertLess(chosen["x"], ring(i)["x"] + 1, "The chosen row is nearest the centre of the screen")
+        self.assertLess(ring(1)["x"] - chosen["x"], ring(0)["x"] - chosen["x"] + 1, "Rows step away along a gentle arc")
+        cross = self.page.locator("#cross").evaluate("e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }")
+        self.assertLess(abs(chosen["y"] - cross), 6, "The chosen row is level with the crosshair")
+        self.assertEqual(self.page.locator("#lCarry").inner_text(), "187 / 250")
+        self.assertEqual(self.page.locator("#lKeys .kbd.pad").count(), 2)
+        width = box(self.page.locator(".lt-row.sel .lt-ring"))["w"]
+        self.send({"loot": {"name": "Footlocker", "sel": 4, "items": items}})
+        self.page.wait_for_timeout(500)
+        self.assertEqual(self.page.locator(".lt-row.sel .lt-name").inner_text().strip(), "Radroach Meat")
+        self.send({"settings": {"lootScale": 1.5}})
+        self.page.wait_for_timeout(400)
+        self.assertAlmostEqual(box(self.page.locator(".lt-row.sel .lt-ring"))["w"], width * 1.5, delta=1.5, msg="The size setting scales the list")
+        self.send({"settings": {"lootScale": 9}})
+        self.page.wait_for_timeout(300)
+        self.assertAlmostEqual(box(self.page.locator(".lt-row.sel .lt-ring"))["w"], width * 1.5, delta=1.5, msg="and is capped at 150%")
+        self.send({"loot": None})
+        self.page.wait_for_timeout(400)
+        self.assertEqual(self.page.locator("#loot").evaluate("e => getComputedStyle(e).opacity"), "0")
+        self.assertEqual(self.errors, [])
+
     def test_crosshair_master_and_independent_hit_markers(self):
         self.page.clock.install()
         self.send({"snapshot": True, "settings": {"showCrosshair": False},

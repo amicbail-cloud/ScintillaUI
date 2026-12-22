@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
                                 {{"iShowWeight", 99}, {"bMineWarnings", -1}});
     Check(invalid.value("showWeight", "") == "always" && !invalid.value("mineWarnings", true),
           "Out-of-range override preserves valid default");
-    Check(settings.size() == 44 && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
+    Check(settings.size() == 45 && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
           settings.value("showWeaponLegendary", false) == true && settings.value("showArmorWheel", false) == true,
           "All HUD settings supplied with safe defaults");
     Check(DialogueText("<font color='#ff0000'>Fine.</font> 2 < 3", 0, 0) == "Fine. 2 < 3" &&
@@ -258,6 +258,9 @@ int main(int argc, char** argv) {
     Check(MakeSettings({}, {}).value("dialogueScale", 0.0) == 0.8 && MakeSettings({}, {{"iDialogueScale", 120}}).value("dialogueScale", 0.0) == 1.2 &&
           MakeSettings({}, {{"iDialogueScale", 20}}).value("dialogueScale", 0.0) == 0.5 && MakeSettings({}, {{"iDialogueScale", 130}}).value("dialogueScale", 0.0) == 0.8,
           "Dialogue size defaults to 80% and stays within 50-120%");
+    Check(MakeSettings({}, {}).value("lootScale", 0.0) == 1.0 && MakeSettings({}, {{"iLootScale", 150}}).value("lootScale", 0.0) == 1.5 &&
+          MakeSettings({}, {{"iLootScale", 20}}).value("lootScale", 0.0) == 0.5 && MakeSettings({}, {{"iLootScale", 160}}).value("lootScale", 0.0) == 1.0,
+          "Quick loot size defaults to 100% and stays within 50-150%");
     Check(MakeSettings({}, {}).value("subtitleScale", 0.0) == 1.0 && MakeSettings({}, {{"iSubtitleScale", 150}}).value("subtitleScale", 0.0) == 1.5 &&
           MakeSettings({}, {{"iSubtitleScale", 20}}).value("subtitleScale", 0.0) == 0.5 && MakeSettings({}, {{"iSubtitleScale", 160}}).value("subtitleScale", 0.0) == 1.0,
           "Subtitle size defaults to 100% and stays within 50-150%");
