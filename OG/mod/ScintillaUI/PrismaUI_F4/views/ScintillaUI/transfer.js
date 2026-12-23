@@ -20,14 +20,25 @@ const PAGE = 15;
 let data = { name: 'Container', mine: [], other: [], carry: null, caps: 0 };
 let side = 0, cat = 0, sub = null, sortKey = null, sortDir = 1, query = '', compare = false, inspect = false, searching = false;
 let sel = [0, 0], selId = [null, null], shownModel = '';
+let many = null, keysShown = '';   // many: the "how many?" box, { side, id, n, max }
+// The game asks how many once a stack is bigger than this; smaller stacks move one at a time.
+const ASK_ABOVE = 5;
+const MARKS = {
+  fav: '<svg class="mark" viewBox="0 0 24 24" aria-label="Favourite"><path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z"/></svg>',
+  eq: '<svg class="mark" viewBox="0 0 24 24" aria-label="Equipped"><path d="M12 2l10 10-10 10L2 12z"/></svg>',
+  steal: '<svg class="hand" viewBox="0 0 24 24" aria-label="Stealing"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7-2.5 0-3.8-1-5-3l-2.5-4.3a1.5 1.5 0 0 1 2.5-1.6L8 14"/></svg>'
+};
+const mode = () => data.mode || 'loot';
+const theft = () => mode() === 'steal' || mode() === 'pickpocket';
+const barter = () => mode() === 'barter';
 
 const $ = s => document.querySelector(s);
 const svg = k => `<svg viewBox="0 0 24 24">${ICONS[k] || ICONS.misc}</svg>`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const perWeight = x => x.w ? Math.round(x.v / x.w) : null;
 const COLUMN = { AMMO: x => x.ammo, DMG: x => x.dmg, RNG: x => x.rng, DR: x => x.dr, ER: x => x.er, RR: x => x.rr, EXTRAS: x => x.ex,
-  HP: x => x.hp, Rads: x => x.rad, WT: x => x.w, VAL: x => x.v, 'V/W': perWeight };
-const columns = () => ({ weapon: ['AMMO', 'DMG', 'RNG', 'WT', 'VAL', 'V/W'], apparel: ['DR', 'ER', 'RR', 'WT', 'VAL', 'V/W'],
+  HP: x => x.hp, Rads: x => x.rad, WT: x => x.w, VAL: x => x.v, PRICE: x => x.price, 'V/W': perWeight };
+const columns = () => barter() ? ['WT', 'PRICE'] : ({ weapon: ['AMMO', 'DMG', 'RNG', 'WT', 'VAL', 'V/W'], apparel: ['DR', 'ER', 'RR', 'WT', 'VAL', 'V/W'],
   aid: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'], food: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'] }[CATS[cat][0]] || ['WT', 'VAL', 'V/W']);
 const listOf = s => (s ? data.other : data.mine) || [];
 const inCategory = x => {
@@ -62,13 +73,91 @@ function statRows(x) {
     rows = [['Damage', x.dmg, 'dmg'], ['Range', x.rng, 'rng'], ['Ammo', x.ammo && `${x.ammo} (${ammo ? ammo.q : 0})`]];
   } else if (x.g === 'apparel') rows = [['Ballistic resist', x.dr, 'dr'], ['Energy resist', x.er, 'er'], ['Radiation resist', x.rr, 'rr']];
   else rows = [['HP', x.hp], ['Rads', x.rad], ['Effect', x.ex]];
-  rows.push(['Mods', x.mods], ['Weight', x.w, 'w'], ['Value', x.v, 'v'], ['Value/weight', perWeight(x) ?? '–']);
+  rows.push(['Mods', x.mods], ['Weight', x.w, 'w']);
+  if (barter()) rows.push(['Price', x.price != null ? `${x.price} each` : null]);
+  else rows.push(['Value', x.v, 'v'], ['Value/weight', perWeight(x) ?? '–']);
   return rows.filter(r => r[1] != null && r[1] !== '')
     .map(r => `<div class="st"><span>${r[0]}</span><b>${esc(r[1])}${r[2] ? delta(r[2]) : ''}</b></div>`).join('');
 }
 
+const selected = () => visible(side)[sel[side]] || null;
+const tradeStaged = () => barter() && (((data.trade || {}).amount || 0) > 0 || [...listOf(0), ...listOf(1)].some(x => x.in));
+const verb = x => {
+  if (barter()) return x && x.in >= x.q ? 'Undo' : side ? 'Buy' : 'Sell';
+  if (side) return theft() ? 'Steal' : 'Take';
+  return mode() === 'pickpocket' ? 'Plant' : 'Store';
+};
+// The second action: put gear on a companion or settler, or reset a trade, or invest in the shop.
+function altAction(x) {
+  if (mode() === 'companion' && side === 1 && x && (x.g === 'apparel' || x.g === 'weapon'))
+    return { label: x.eq ? 'Unequip' : 'Equip on them', send: { do: 'equip', side, id: x.id } };
+  if (tradeStaged()) return { label: 'Reset trade', send: { do: 'reset' } };
+  if (barter() && data.trade && data.trade.canInvest) return { label: 'Invest', send: { do: 'invest' } };
+  return null;
+}
+
+function keyBar(x) {
+  const pad = data.pad, alt = altAction(x), out = [];
+  const add = (act, keyboard, button, label) => {
+    const cap = pad ? button : keyboard;
+    if (cap) out.push(`<div data-act="${act}"><em class="${cap.length === 1 ? 'round' : ''}">${cap}</em><span>${label}</span></div>`);
+  };
+  add('go', 'E', 'A', verb(x));
+  if (barter()) add('all', 'R', 'X', 'Accept trade');
+  else if (mode() !== 'pickpocket') add('all', 'R', 'X', mode() === 'steal' ? 'Steal all' : 'Take all');
+  if (alt) add('alt', 'T', 'Y', alt.label);
+  if (SUBS[CATS[cat][0]]) add('sub', null, 'LS', 'Sub-category');
+  add('sort', null, 'LT', 'Sort');
+  if (mode() !== 'pickpocket') add('compare', 'Y', 'RT', 'Compare');
+  add('inspect', 'X', 'RS', 'Inspect');
+  add('search', 'F', null, 'Search');
+  add('swap', null, '✥', 'Move / side');
+  add('exit', 'Tab', 'B', barter() ? 'Cancel' : 'Exit');
+  return out.join('');
+}
+
+function manyBox() {
+  const x = many && listOf(many.side).find(y => y.id === many.id);
+  if (!x) { many = null; return ''; }
+  many.max = x.q;
+  many.n = Math.max(1, Math.min(many.n, many.max));
+  const k = (act, keyboard, button, label) => `<div data-act="${act}"><em>${data.pad ? button : keyboard}</em><span>${label}</span></div>`;
+  return `<div class="veil"></div><div class="many"><h3>${esc(x.n)}: how many?</h3><b>${many.n}</b>`
+    + `<u data-bar><i style="width:${many.n / many.max * 100}%"></i></u><small>of ${many.max}</small><div class="mkeys">`
+    + k('less', '◄', '✥ ◄', '1 less') + k('more', '►', '✥ ►', '1 more') + k('prev', '▼', 'LB', '10 less') + k('next', '▲', 'RB', '10 more')
+    + k('all', 'R', 'X', 'All') + k('go', 'E', 'A', verb(x)) + k('back', 'Tab', 'B', 'Cancel') + '</div></div>';
+}
+
+function tradeBox() {
+  const t = data.trade || {};
+  const worth = list => list.reduce((sum, x) => sum + (x.in || 0) * (x.price || 0), 0);
+  const buying = worth(listOf(0)), selling = worth(listOf(1));
+  const pays = t.pays !== false, amount = t.amount || 0;
+  const mine = data.caps, theirs = t.vendorCaps || 0;
+  const after = (from, change) => Math.max(0, from + change);
+  const line = (label, value, cls = '') => `<div class="${cls}"><span>${label}</span><span>${value}</span></div>`;
+  return (buying ? line('Buying', buying) : '') + (selling ? line('Selling', selling) : '')
+    + line(pays || !amount ? 'You pay' : 'You get', amount, 'due')
+    + line('Your caps', amount ? `${mine} → ${after(mine, pays ? -amount : amount)}` : mine, pays && amount > mine ? 'short' : '')
+    + line('Their caps', amount ? `${theirs} → ${after(theirs, pays ? amount : -amount)}` : theirs, !pays && amount > theirs ? 'short' : '');
+}
+
+function pickBox(x) {
+  const odds = x && data.pick && data.pick.id === x.id && data.pick.side === side ? data.pick.percent : null;
+  return `<small>PICKPOCKETING</small><b>${odds == null ? '–' : odds + '%'}</b><span>chance to ${side ? 'steal' : 'plant'} this</span><em>Get caught and they turn hostile</em>`;
+}
+
+function cardNote(x) {
+  if (mode() === 'steal' && side) return '<div class="crime">STEALING</div>';
+  if (mode() === 'pickpocket' && side && x.eq) return '<div class="warn">Equipped: may need a perk</div>';
+  if (mode() === 'pickpocket' && !side && (x.i === 'grenade' || x.i === 'mine')) return '<div class="warn">Live explosive: may need a perk</div>';
+  if (mode() === 'companion' && side && x.eq) return `<div class="note">Worn by ${esc(data.name)}</div>`;
+  return '';
+}
+
 function render() {
-  $('#tabs').innerHTML = CATS.map((c, i) => `<div class="tab ${i === cat ? 'on' : ''}" data-cat="${i}" title="${c[1]}">${svg(c[2])}</div>`).join('');
+  const badge = t => data.pad ? `<em>${t}</em>` : '';
+  $('#tabs').innerHTML = badge('LB') + CATS.map((c, i) => `<div class="tab ${i === cat ? 'on' : ''}" data-cat="${i}" title="${c[1]}">${svg(c[2])}</div>`).join('') + badge('RB');
   const C = columns();
   let chosen = null;
   [0, 1].forEach(s => {
@@ -81,21 +170,28 @@ function render() {
     if (s === side) chosen = list[sel[s]] || null;
     const start = Math.max(0, Math.min(sel[s] - 9, list.length - PAGE));
     const panel = $('#p' + s);
-    panel.className = 'panel ' + (s === side ? 'on' : '');
+    panel.className = 'panel ' + (s === side ? 'on' : '') + (s && theft() ? ' theft' : '');
     const by = k => k === sortKey ? 'by' : '';
     const carried = data.carry ? data.carry.cur : total(listOf(0)), max = data.carry ? data.carry.max : 0;
+    const theirs = data.theirCarry;
     const boxes = s
-      ? `<div class="box">${svg('wt')}${total(list)} / ${total(listOf(1))} / ∞</div>`
+      ? (barter() ? '' : `<div class="box ${theirs && theirs.cur > theirs.max ? 'over' : ''}">${svg('wt')}${total(list)} / ${theirs ? `${theirs.cur} / ${theirs.max}` : `${total(listOf(1))} / ∞`}</div>`)
       : `<div class="box load ${max && carried > max ? 'over' : ''}">${svg('wt')}${total(list)} / ${carried} / ${max}<u><i style="width:${max ? Math.min(100, carried / max * 100) : 0}%"></i></u></div><div class="box">${svg('caps')}${data.caps}</div>`;
+    const title = s ? esc(data.name) + (theirs ? ` · ${theirs.cur} / ${theirs.max}` : '') : 'Inventory';
+    const tag = x => x.in ? `<span class="tag">${s ? 'SELLING' : 'BUYING'}${x.in > 1 ? ' ' + x.in : ''}</span>` : '';
     panel.innerHTML = `<div class="subs">${(SUBS[CATS[cat][0]] || []).map(k => `<span data-sub="${k}" class="${!sub || sub === k ? 'on' : ''}">${svg(k)}</span>`).join('')}</div>`
-      + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">${s ? esc(data.name) : 'Inventory'}</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
+      + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">${title}</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
       + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${svg(x.i)}</span>`
-        + `<span class="nm">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}${x.fav ? '<span class="mark">♥</span>' : ''}${x.eq ? '<span class="mark">◆</span>' : ''}</span>`
+        + `<span class="nm"><span class="label">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}</span>${x.fav ? MARKS.fav : ''}${x.eq ? MARKS.eq : ''}${s && theft() ? MARKS.steal : ''}${tag(x)}</span>`
         + C.map(k => `<span class="c ${k}">${esc(COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
       + `<div class="boxes">${boxes}</div>`;
   });
-  $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${esc(chosen.n)}</h2>${statRows(chosen)}` : '';
-  $('#verb').textContent = side ? 'Take' : 'Store';
+  $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${esc(chosen.n)}</h2>${statRows(chosen)}${cardNote(chosen)}` : '';
+  $('#pick').innerHTML = mode() === 'pickpocket' ? pickBox(chosen) : '';
+  $('#trade').innerHTML = barter() ? tradeBox() : '';
+  $('#many').innerHTML = many ? manyBox() : '';
+  const keys = keyBar(chosen);
+  if (keys !== keysShown) $('#keys').innerHTML = keysShown = keys;
   $('#st').classList.toggle('inspect', inspect);
   $('#find').classList.toggle('open', searching);
   // The game draws the 3D item; tell it which one is selected.
@@ -108,25 +204,85 @@ const moveSelection = n => { sel[side] += n; selId[side] = null; };
 const resetLists = () => { sub = null; sortKey = null; sel = [0, 0]; selId = [null, null]; };
 const setCategory = i => { cat = (i + CATS.length) % CATS.length; resetLists(); };
 function closeSearch() { searching = false; query = ''; $('#q').value = ''; $('#q').blur(); }
-function resetView() { side = 0; cat = 0; compare = inspect = false; closeSearch(); resetLists(); shownModel = ''; }
+function resetView() { side = 0; cat = 0; compare = inspect = false; many = null; closeSearch(); resetLists(); shownModel = ''; }
+
+// The pickpocket odds depend on how many are being moved.
+function setMany(n) {
+  many.n = Math.max(1, Math.min(n, many.max));
+  if (mode() === 'pickpocket') send({ do: 'count', count: many.n });
+}
+function endMany() {
+  many = null;
+  if (mode() === 'pickpocket') send({ do: 'count', count: -1 });
+}
+function move(x, from, count) {
+  send({ do: 'move', side: from, id: x.id, count });
+  shownModel = '';   // the game picks its own item after a move; show ours again
+}
 
 const ACTIONS = {
   go() {
-    const x = visible(side)[sel[side]];
-    if (x && !x.eq) send({ do: 'move', side, id: x.id, count: x.q });
+    if (many) {
+      const x = listOf(many.side).find(y => y.id === many.id);
+      if (x) move(x, many.side, many.n);
+      many = null;
+      return;
+    }
+    const x = selected();
+    if (!x) return;
+    if (x.q > ASK_ABOVE) { many = { side, id: x.id, n: x.q, max: x.q }; setMany(x.q); }
+    else move(x, side, 1);
   },
-  all() { send({ do: 'all' }); },
+  all() {
+    if (many) setMany(many.max);
+    else if (barter()) send({ do: 'accept' });
+    else if (mode() !== 'pickpocket') send({ do: 'all' });
+  },
+  alt() {
+    const action = altAction(selected());
+    if (action) send(action.send);
+  },
+  less() { setMany(many.n - 1); },
+  more() { setMany(many.n + 1); },
   inspect() { inspect = !inspect; },
   compare() { compare = !compare; },
   search() { if (searching) closeSearch(); else { searching = true; setTimeout(() => $('#q').focus()); } },
+  sort() {
+    const order = [null, ...columns()];
+    sortKey = order[(order.indexOf(sortKey) + 1) % order.length];
+    sortDir = sortKey ? -1 : 1;
+  },
+  sub() {
+    const order = [null, ...(SUBS[CATS[cat][0]] || [])];
+    sub = order[(order.indexOf(sub) + 1) % order.length];
+    sel = [0, 0]; selId = [null, null];
+  },
   exit() { resetView(); send({ do: 'exit' }); },
-  back() { if (searching) closeSearch(); else if (inspect) inspect = false; else ACTIONS.exit(); },
+  back() { if (many) endMany(); else if (searching) closeSearch(); else if (inspect) inspect = false; else ACTIONS.exit(); },
   swap() { side = 1 - side; },
-  prev() { setCategory(cat - 1); },
-  next() { setCategory(cat + 1); },
+  prev() { if (many) setMany(many.n - 10); else setCategory(cat - 1); },
+  next() { if (many) setMany(many.n + 10); else setCategory(cat + 1); },
   up() { moveSelection(-1); },
   down() { moveSelection(1); }
 };
+// While the "how many?" box is up, only these do anything.
+const IN_BOX = ['go', 'all', 'back', 'less', 'more', 'prev', 'next'];
+function act(name, repeat) {
+  if (many) name = { up: 'next', down: 'prev', exit: 'back' }[name] || name;
+  if (!name || (many && !IN_BOX.includes(name))) return;
+  if (repeat && !['up', 'down', 'less', 'more', 'prev', 'next'].includes(name)) return;
+  ACTIONS[name]();
+  if (name !== 'exit') render();
+}
+
+// Controller buttons, bound by the plugin. The D-pad and left stick arrive as arrow keys.
+const PAD = { A: 'go', B: 'back', X: 'all', Y: 'alt', LB: 'prev', RB: 'next', LT: 'sort', RT: 'compare', LS: 'sub', RS: 'inspect' };
+window.addEventListener('prisma-controller-action', e => {
+  const { action, state } = e.detail;
+  if (state === 'released' || !PAD[action]) return;
+  data.pad = true;
+  act(PAD[action], state === 'repeat');
+});
 
 window.transferUpdate = json => {
   const message = typeof json === 'string' ? JSON.parse(json) : json;
@@ -137,12 +293,16 @@ window.transferUpdate = json => {
 document.addEventListener('click', e => {
   const hit = s => e.target.closest(s);
   let m;
-  if ((m = hit('.row'))) {
+  if ((m = hit('[data-bar]'))) {
+    const r = m.getBoundingClientRect();
+    setMany(Math.round((e.clientX - r.left) / r.width * many.max));
+  } else if ((m = hit('[data-act]'))) { act(m.dataset.act); return; }
+  else if (many) return;
+  else if ((m = hit('.row'))) {
     const s = +m.dataset.s, i = +m.dataset.i;
     if (s === side && i === sel[s]) ACTIONS.go();
     else { side = s; sel[s] = i; selId[s] = null; }
-  } else if ((m = hit('[data-act]'))) ACTIONS[m.dataset.act]();
-  else if ((m = hit('[data-cat]'))) setCategory(+m.dataset.cat);
+  } else if ((m = hit('[data-cat]'))) setCategory(+m.dataset.cat);
   else if ((m = hit('[data-sub]'))) { sub = sub === m.dataset.sub ? null : m.dataset.sub; sel = [0, 0]; selId = [null, null]; }
   else if ((m = hit('[data-sort]'))) {
     const k = m.dataset.sort;
@@ -153,7 +313,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('wheel', e => {
   const panel = e.target.closest('.panel');
-  if (!panel) return;
+  if (!panel || many) return;
   side = panel.id === 'p1' ? 1 : 0;
   moveSelection(e.deltaY > 0 ? 1 : -1);
   render();
@@ -174,13 +334,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const action = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'swap', ArrowRight: 'swap', e: 'go', Enter: 'go', r: 'all', x: 'inspect', y: 'compare',
-    f: 'search', q: 'prev', w: 'next', Tab: 'exit', Escape: 'back' }[key];
+  const action = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: many ? 'less' : 'swap', ArrowRight: many ? 'more' : 'swap', e: 'go', Enter: 'go',
+    r: 'all', t: 'alt', x: 'inspect', y: 'compare', f: 'search', q: 'prev', w: 'next', Tab: 'exit', Escape: 'back' }[key];
   if (!action) return;
   e.preventDefault();
-  if (e.repeat && !['up', 'down'].includes(action)) return;
-  ACTIONS[action]();
-  if (action !== 'exit') render();
+  act(action, e.repeat);
 });
 
 const fit = () => { $('#st').style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; };
@@ -188,7 +346,8 @@ addEventListener('resize', fit);
 fit();
 
 // transfer.html#preview in a browser shows sample items.
-if (location.hash === '#preview') {
+if (location.hash.startsWith('#preview')) {
+  const screen = (location.hash.split('=')[1] || 'loot').replace(',pad', '');
   document.body.style.background = '#2d2c27';
   const item = (id, g, i, n, q, w, v, more = {}) => ({ id, g, i, n, q, w, v, ...more });
   data = {
@@ -199,5 +358,18 @@ if (location.hash === '#preview') {
       item('7', 'ammo', 'ammo', 'Shotgun Shell', 216, 0, 3)],
     other: Array.from({ length: 24 }, (_, n) => item('o' + n, n % 3 ? 'food' : 'junk', n % 3 ? 'raw' : 'junk', (n % 3 ? 'Tato ' : 'Desk Fan ') + n, n + 1, 0.5, 7 + n, n % 3 ? { hp: 10, rad: 5 } : {}))
   };
+  if (screen === 'steal') Object.assign(data, { mode: 'steal', name: 'Cash Register' });
+  if (screen === 'pickpocket') Object.assign(data, { mode: 'pickpocket', name: 'Settler', pick: { side: 1, id: 'o0', percent: 62 } });
+  if (screen === 'companion') Object.assign(data, { mode: 'companion', name: 'Piper', theirCarry: { cur: 62, max: 150 } });
+  if (screen === 'barter') {
+    data.mode = 'barter'; data.name = 'Arturo';
+    data.trade = { amount: 154, pays: true, vendorCaps: 420, canInvest: true };
+    data.mine.forEach(x => x.price = x.v);
+    data.other.forEach(x => x.price = x.v * 4);
+    data.other[0].in = 1; data.mine[1].in = 1;
+  }
+  if (screen !== 'loot' && screen !== 'many') { side = 1; data.other[0].eq = true; }
+  data.pad = location.hash.includes('pad');
   render();
+  if (screen === 'many') { sel[0] = 6; selId[0] = null; render(); ACTIONS.go(); setMany(40); render(); }
 }

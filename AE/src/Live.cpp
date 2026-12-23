@@ -1153,8 +1153,8 @@ Json ReadSurvival() {
     return out;
 }
 
-Json ReadWeight() {
-    auto* player = RE::PlayerCharacter::GetSingleton();
+Json ReadWeight(RE::Actor* who) {
+    auto* player = who ? who : static_cast<RE::Actor*>(RE::PlayerCharacter::GetSingleton());
     auto* av = RE::ActorValue::GetSingleton();
     if (!player || !av) return nullptr;
 #if defined(SCINTILLA_AE)

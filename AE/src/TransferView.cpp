@@ -6,7 +6,7 @@
 namespace Scintilla::Plugin {
 namespace {
 PrismaView view = 0;
-bool viewReady = false, shown = false, gamepadMenu = false, menuSeen = false;
+bool viewReady = false, shown = false, menuSeen = false, fresh = false;
 std::atomic<bool> queued{false};
 std::mutex lock;
 std::vector<Json> actions;               // from the view, waiting for the UI thread
@@ -29,6 +29,10 @@ void Ready(PrismaView readyView) noexcept {
             if (readyView != view || !api || !api->IsValid(view)) return;
             api->RegisterJSListener(view, "transferAction", OnAction);
             api->SetViewRole(view, PRISMA_UI_API::ViewRole::kPanel);
+            // While the view has focus these reach it as named actions and the game never sees the press.
+            // The D-pad and left stick arrive as arrow keys without binding.
+            for (const char* button : {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS"})
+                if (!api->BindControllerAction(view, button, button)) spdlog::warn("Transfer menu: could not bind {}", button);
             api->Hide(view);
             viewReady = true;
         });
@@ -52,7 +56,8 @@ void Capture(Transfer::Placement place) {
         // One move per pass: the game rebuilds its lists between frames, and a stale list would move the wrong row.
         auto end = actions.begin();
         while (end != actions.end()) {
-            const bool moves = end->value("do", std::string{}) == "move";
+            const auto what = end->value("do", std::string{});
+            const bool moves = what == "move" || what == "equip" || what == "accept" || what == "reset";
             ++end;
             if (moves) break;
         }
@@ -86,14 +91,13 @@ void TransferTick() {
         return;
     }
     const auto* ui = RE::UI::GetSingleton();
-    const bool open = session && options.live && transferMenu && viewReady && ui && ui->GetMenuOpen(RE::BSFixedString("ContainerMenu"));
+    const bool open = session && options.live && transferMenu && viewReady && ui &&
+        (ui->GetMenuOpen(RE::BSFixedString("ContainerMenu")) || ui->GetMenuOpen(RE::BSFixedString("BarterMenu")));
     if (!open) {
         if (shown || menuSeen) CloseTransfer();
         return;
     }
-    // Controller players keep the game's menu: ours is keyboard and mouse only for now.
-    if (!menuSeen) { menuSeen = true; gamepadMenu = api->IsUsingGamepad(); lastRead = {}; }
-    if (gamepadMenu) return;
+    if (!menuSeen) { menuSeen = true; fresh = true; lastRead = {}; }
 
     bool waiting = false;
     std::optional<Transfer::State> state;
@@ -122,8 +126,11 @@ void TransferTick() {
         api->SetViewOwnsEscape(view, true);
         shown = true;
         lastSent.clear();
-        api->InteropCall(view, "transferUpdate", R"({"reset":true})");
+        // A new menu starts from the top; coming back from a message box keeps your place.
+        if (fresh) api->InteropCall(view, "transferUpdate", R"({"reset":true})");
+        fresh = false;
     }
+    state->data["pad"] = api->IsUsingGamepad();
     auto text = state->data.dump(-1, ' ', false, Json::error_handler_t::replace);
     if (text != lastSent) {
         api->InteropCall(view, "transferUpdate", text.c_str());

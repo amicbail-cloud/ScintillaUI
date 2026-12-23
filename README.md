@@ -44,7 +44,7 @@ Menus and the Pip-Boy can still hide parts that are set to Always on.
 - **Favourites wheel:** draws your 12 favourites as a grouped wheel (rifles, pistols, consumables and so on) with the quick-key numbers, what you hold now, and the details and mods of the highlighted item. The game's own favourites menu stays underneath and keeps the controls. Switch it off in the mod menu to get the original back. Armour and clothing you favourite sit in an Apparel group, and the worn piece gets the same bright arc as the held weapon.
 
 - **Favourites slow time:** the game runs at 25% speed while the wheel is open. Change it with the **Favourites wheel game speed** slider (100 turns it off).
-- **Transfer menu:** containers open as two lists (yours and theirs) with category tabs, sortable columns, search and compare. Keyboard and mouse only: controller play and picking pockets keep the game's own menu. Two sliders move and size the 3D item, and a switch turns the menu off.
+- **Transfer menu:** containers, workshop storage, bodies, companions, settlers and vendors open as two lists (yours and theirs) with category tabs, sortable columns, search and compare. Theft is marked, pickpocketing shows the game's own odds, and stacks over five ask how many. Keyboard, mouse or controller. Two sliders move and size the 3D item, and a switch turns the menu off.
 
 ## Check it in game
 

@@ -275,7 +275,7 @@
       "id": "bTransferMenu:Main",
       "text": "Transfer menu",
       "type": "switcher",
-      "help": "Replaces the container menu with this HUD's two-list transfer menu (keyboard and mouse). Picking pockets and controller play keep the game's own menu.",
+      "help": "Replaces the container, companion and vendor menus with this HUD's two-list transfer menu, for keyboard, mouse or controller.",
       "valueOptions": {
         "sourceType": "ModSettingBool"
       }

@@ -6,6 +6,11 @@ using GValue = RE::Scaleform::GFx::Value;
 
 // ContainerMenuBase members, read by offset because the 1.10 build's headers do not describe that class.
 constexpr std::size_t kPlayerEntries = 0x1A0 + 0x60, kContainerEntries = 0x220 + 0x60, kModelManager = 0x2A0, kContainerRef = 0x428;
+constexpr std::size_t kMenuMode = 0x410, kVendorActor = 0x474;
+// The game's own modes for ContainerMenu.
+enum : std::uint32_t { kLoot = 0, kStealing = 1, kPickpocket = 2, kTeammate = 3 };
+// ContainerMenuBase::GetInventoryItemByListIndex. A trade keeps staged items outside the two ordinary arrays; this finds both.
+constexpr std::size_t kItemByListIndex = 0x1B;
 
 // The calls into the game. The 1.10 build's library gives some of these an OG-only address, so they are spelled out here.
 namespace Engine {
@@ -71,25 +76,84 @@ std::vector<std::uint32_t> StacksOf(const UiEntry& entry) {
 
 template <class T> T& Member(RE::IMenu* menu, std::size_t offset) { return *reinterpret_cast<T*>(reinterpret_cast<std::byte*>(menu) + offset); }
 
+bool IsBarter = false;   // which of the two menus OpenMenu() last found
+
 RE::Scaleform::Ptr<RE::IMenu> OpenMenu() {
     auto* ui = RE::UI::GetSingleton();
-    const RE::BSFixedString name("ContainerMenu");
-    if (!ui || !ui->GetMenuOpen(name)) return nullptr;
-    auto menu = ui->GetMenu(name);
-    return menu && menu->uiMovie ? menu : nullptr;
+    if (!ui) return nullptr;
+    for (const bool barter : {true, false}) {
+        const RE::BSFixedString name(barter ? "BarterMenu" : "ContainerMenu");
+        if (!ui->GetMenuOpen(name)) continue;
+        auto menu = ui->GetMenu(name);
+        if (!menu || !menu->uiMovie) continue;
+        IsBarter = barter;
+        return menu;
+    }
+    return nullptr;
 }
 
 RE::NiPointer<RE::TESObjectREFR> ContainerOf(RE::IMenu* menu) {
     return Member<RE::ObjectRefHandle>(menu, kContainerRef).get();
 }
 
-bool Call(RE::IMenu* menu, const char* function, const GValue* args, std::size_t count) {
+bool Call(RE::IMenu* menu, const char* function, const GValue* args, std::size_t count, GValue* result = nullptr) {
     GValue code;
     if (!menu->menuObj.IsObject() || !menu->menuObj.GetMember("BGSCodeObj", &code) || !code.IsObject()) {
         spdlog::warn("Transfer menu: the game's code object is missing; {} not sent", function);
         return false;
     }
-    return code.Invoke(function, nullptr, args, count);
+    return code.Invoke(function, result, args, count);
+}
+
+// A part of the game's menu, by the names its own script uses. Undefined when any step is missing.
+GValue Part(RE::IMenu* menu, std::initializer_list<const char*> names) {
+    GValue at = menu->menuObj;
+    for (const char* name : names) {
+        GValue next;
+        if (!at.IsObject() || !at.GetMember(name, &next)) return GValue{};
+        at = next;
+    }
+    return at;
+}
+
+double NumberOf(const GValue& value, double fallback = 0) {
+    if (value.IsNumber()) return value.GetNumber();
+    if (value.IsInt()) return value.GetInt();
+    if (value.IsUInt()) return value.GetUInt();
+    return fallback;
+}
+
+// The first whole number in a text field, such as "420 (+154)" or "62% ".
+int LeadingNumber(const GValue& field) {
+    const auto text = Live::Member(field, "text");
+    const auto at = text.find_first_of("0123456789");
+    return at == std::string::npos ? 0 : std::atoi(text.c_str() + at);
+}
+
+// The list the game writes its trade entries into. FallUI keeps its own copy; the game's menu uses the list itself.
+GValue TradeList(RE::IMenu* menu, bool inContainer) {
+    GValue list = Part(menu, {inContainer ? "containerListArray" : "playerListArray"});
+    if (list.IsArray() && list.GetArraySize() > 0) return list;
+    return inContainer ? Part(menu, {"ContainerList_mc", "entryList"}) : Part(menu, {"PlayerInventory_mc", "PlayerList_mc", "entryList"});
+}
+
+const UiEntry* EntryAt(RE::IMenu* menu, bool inContainer, std::uint32_t index) {
+    if (IsBarter) {
+        using Fn = const UiEntry* (*)(RE::IMenu*, bool, std::uint32_t);
+        auto* const* table = *reinterpret_cast<void* const* const*>(menu);
+        return reinterpret_cast<Fn>(table[kItemByListIndex])(menu, inContainer, index);
+    }
+    auto& entries = Member<RE::BSTArray<UiEntry>>(menu, inContainer ? kContainerEntries : kPlayerEntries);
+    return index < entries.size() ? &entries[index] : nullptr;
+}
+
+std::uint32_t EntryCount(RE::IMenu* menu, bool inContainer) {
+    std::uint32_t size = 0;
+    if (IsBarter) {
+        const auto list = TradeList(menu, inContainer);
+        if (list.IsArray()) size = list.GetArraySize();
+    } else size = Member<RE::BSTArray<UiEntry>>(menu, inContainer ? kContainerEntries : kPlayerEntries).size();
+    return size > 4000 ? 0 : size;
 }
 
 std::string Key(const UiEntry& entry) {
@@ -185,14 +249,16 @@ void Stats(Json& out, RE::BGSInventoryItem& item, std::uint32_t stackId, const s
     }
 }
 
-Json Rows(RE::IMenu* menu, std::size_t offset) {
+Json Rows(RE::IMenu* menu, bool inContainer) {
     Json rows = Json::array();
     auto* inventory = RE::BGSInventoryInterface::GetSingleton();
     if (!inventory) return rows;
-    auto& entries = Member<RE::BSTArray<UiEntry>>(menu, offset);
-    if (entries.size() > 4000) return rows;
-    for (std::uint32_t index = 0; index < entries.size(); ++index) {
-        auto& entry = entries[index];
+    const std::uint32_t size = EntryCount(menu, inContainer);
+    const GValue trade = IsBarter ? TradeList(menu, inContainer) : GValue{};
+    for (std::uint32_t index = 0; index < size; ++index) {
+        const auto* found = EntryAt(menu, inContainer, index);
+        if (!found) continue;
+        const auto& entry = *found;
         auto* item = const_cast<RE::BGSInventoryItem*>(inventory->RequestInventoryItem(entry.invHandle.id));
         const auto stacks = StacksOf(entry);
         if (!item || !item->object || stacks.empty()) continue;
@@ -200,6 +266,16 @@ Json Rows(RE::IMenu* menu, std::size_t offset) {
         bool equipped = false;
         for (const auto id : stacks) {
             if (const auto* stack = item->GetStackByID(id)) { count += stack->GetCount(); equipped |= stack->IsEquipped(); }
+        }
+        int incoming = 0;
+        if (IsBarter) {
+            // The game shows count less barterCount; a negative barterCount is stock on its way into this list.
+            GValue shown;
+            if (!Live::ArrayItem(trade, index, &shown) || !shown.IsObject()) continue;
+            const int staged = static_cast<int>(Live::Number(shown, "barterCount", 0));
+            const int left = static_cast<int>(Live::Number(shown, "count", count)) - staged;
+            count = static_cast<std::uint32_t>(std::max(0, left));
+            incoming = std::max(0, -staged);
         }
         if (count == 0) continue;
         const std::uint32_t first = stacks.front();
@@ -219,6 +295,12 @@ Json Rows(RE::IMenu* menu, std::size_t offset) {
             }
         }
         if (equipped) row["eq"] = true;
+        if (incoming > 0) row["in"] = incoming;
+        if (IsBarter) {
+            GValue price;
+            const GValue args[2] = {GValue(static_cast<std::int32_t>(index)), GValue(inContainer)};
+            if (Call(menu, "getItemValue", args, 2, &price)) row["price"] = static_cast<int>(NumberOf(price));
+        }
         rows.push_back(std::move(row));
     }
     return rows;
@@ -226,11 +308,43 @@ Json Rows(RE::IMenu* menu, std::size_t offset) {
 
 // Where the key is in the game's list right now, or -1. Lists are rebuilt after every move, so this is never cached.
 int IndexOf(RE::IMenu* menu, bool inContainer, const std::string& key) {
-    auto& entries = Member<RE::BSTArray<UiEntry>>(menu, inContainer ? kContainerEntries : kPlayerEntries);
-    if (entries.size() > 4000) return -1;
-    for (std::uint32_t i = 0; i < entries.size(); ++i)
-        if (Key(entries[i]) == key) return static_cast<int>(i);
+    const std::uint32_t size = EntryCount(menu, inContainer);
+    for (std::uint32_t i = 0; i < size; ++i)
+        if (const auto* entry = EntryAt(menu, inContainer, i); entry && Key(*entry) == key) return static_cast<int>(i);
     return -1;
+}
+
+// What the view has selected, so the pickpocket odds can be asked for it.
+struct Selection { bool container = false; std::string id; int count = -1; } selection;
+
+// The game works the odds out and writes them on its own menu; ask for the selected item, then read them.
+Json PickOdds(RE::IMenu* menu) {
+    if (selection.id.empty()) return nullptr;
+    const int index = IndexOf(menu, selection.container, selection.id);
+    if (index < 0) return nullptr;
+    const GValue args[3] = {GValue(index), GValue(selection.container), GValue(selection.count)};
+    if (!Call(menu, "updateItemPickpocketInfo", args, 3)) return nullptr;
+    const auto field = Part(menu, {"PickpocketInfo_mc", "Percent_tf"});
+    if (!field.IsObject()) return nullptr;
+    GValue visible;
+    if (field.GetMember("visible", &visible) && visible.IsBoolean() && !visible.GetBoolean()) return nullptr;
+    return Json{{"percent", LeadingNumber(field)}, {"side", selection.container ? 1 : 0}, {"id", selection.id}};
+}
+
+// The trade so far, as the game's own menu states it.
+Json TradeTotals(RE::IMenu* menu) {
+    Json out{{"amount", 0}, {"pays", true}, {"vendorCaps", LeadingNumber(Part(menu, {"ContainerInventory_mc", "VendorCaps_tf"}))}};
+    const auto panel = Part(menu, {"CapsTransferInfo_mc"});
+    GValue visible;
+    if (panel.IsObject() && panel.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
+        out["amount"] = LeadingNumber(Part(menu, {"CapsTransferInfo_mc", "TransferCaps_tf"}));
+        const auto arrow = Part(menu, {"CapsTransferInfo_mc", "CapsArrowRight_mc"});
+        GValue toVendor;
+        out["pays"] = !(arrow.IsObject() && arrow.GetMember("visible", &toVendor) && toVendor.IsBoolean()) || toVendor.GetBoolean();
+    }
+    const auto invest = Part(menu, {"canInvest"});
+    out["canInvest"] = invest.IsBoolean() && invest.GetBoolean();
+    return out;
 }
 
 // The game shows the model where its own item card was; ours wants it at the bottom centre.
@@ -268,23 +382,46 @@ void UseWideStackIndices(bool wide) { wideIndices = wide; }
 State Read(const Placement& place) {
     State out;
     auto menu = OpenMenu();
-    if (!menu) return out;
+    if (!menu) { selection = {}; return out; }
     auto* player = RE::PlayerCharacter::GetSingleton();
     const auto container = ContainerOf(menu.get());
     if (!player || !container || container.get() == player || !container->inventoryList) return out;
-    // Picking a pocket has its own odds and warnings, which only the game's menu shows.
-    if (auto* actor = container->As<RE::Actor>(); actor && !actor->IsDead(false) && Live::IsSneaking()) return out;
+    const std::uint32_t mode = IsBarter ? kLoot : Member<std::uint32_t>(menu.get(), kMenuMode);
+    static std::uintptr_t seen = 0;
+    if (const auto identity = reinterpret_cast<std::uintptr_t>(menu.get()); identity != seen) {
+        seen = identity;
+        spdlog::info("Transfer menu: {} opened, game mode {}", IsBarter ? "BarterMenu" : "ContainerMenu", mode);
+    }
+    // Power armour, the junk jet and workbenches have menus of their own.
+    if (mode > kTeammate) return out;
     out.open = true;
     SetSeeThrough(menu.get());
     auto* ui = RE::UI::GetSingleton();
     out.message = ui && ui->GetMenuOpen(RE::BSFixedString("MessageBoxMenu"));
     Place(menu.get(), place);
 
-    const char* display = container->GetDisplayFullName();
+    RE::TESObjectREFR* named = container.get();
+    RE::NiPointer<RE::TESObjectREFR> vendor;
+    if (IsBarter) {
+        vendor = Member<RE::ObjectRefHandle>(menu.get(), kVendorActor).get();
+        if (vendor) named = vendor.get();
+    }
+    const char* display = named->GetDisplayFullName();
     Json data{{"name", CleanName(display && *display ? Live::ToUtf8(display) : std::string("Container"), false)},
-              {"mine", Rows(menu.get(), kPlayerEntries)}, {"other", Rows(menu.get(), kContainerEntries)}};
+              {"mine", Rows(menu.get(), false)}, {"other", Rows(menu.get(), true)},
+              {"mode", IsBarter ? "barter" : mode == kStealing ? "steal" : mode == kPickpocket ? "pickpocket" : mode == kTeammate ? "companion" : "loot"}};
     const auto weight = Live::ReadWeight();
     if (weight.is_object()) data["carry"] = weight;
+    if (mode == kTeammate)
+        if (auto* actor = container->As<RE::Actor>()) {
+            const auto theirs = Live::ReadWeight(actor);
+            if (theirs.is_object()) data["theirCarry"] = theirs;
+        }
+    if (mode == kPickpocket) {
+        const auto odds = PickOdds(menu.get());
+        if (odds.is_object()) data["pick"] = odds;
+    }
+    if (IsBarter) data["trade"] = TradeTotals(menu.get());
     int caps = 0;
     if (player->inventoryList) {
         auto& list = *player->inventoryList;
@@ -301,24 +438,41 @@ void Act(const Json& action) {
     auto menu = OpenMenu();
     if (!menu) return;
     const auto what = action.value("do", std::string{});
+    const std::uint32_t mode = IsBarter ? kLoot : Member<std::uint32_t>(menu.get(), kMenuMode);
     if (what == "exit") {
-        if (auto* queue = RE::UIMessageQueue::GetSingleton()) queue->AddMessage(RE::BSFixedString("ContainerMenu"), RE::UI_MESSAGE_TYPE::kHide);
+        if (!Call(menu.get(), "exitMenu", nullptr, 0))
+            if (auto* queue = RE::UIMessageQueue::GetSingleton())
+                queue->AddMessage(RE::BSFixedString(IsBarter ? "BarterMenu" : "ContainerMenu"), RE::UI_MESSAGE_TYPE::kHide);
         return;
     }
     if (what == "all") {
-        Call(menu.get(), "takeAllItems", nullptr, 0);
+        if (!IsBarter && mode != kPickpocket) Call(menu.get(), "takeAllItems", nullptr, 0);
+        return;
+    }
+    if (IsBarter && (what == "accept" || what == "reset" || what == "invest")) {
+        Call(menu.get(), what == "accept" ? "sendXButton" : what == "reset" ? "sendYButton" : "confirmInvest", nullptr, 0);
+        return;
+    }
+    if (what == "count") {
+        selection.count = action.value("count", -1);
         return;
     }
     const bool inContainer = action.value("side", 0) == 1;
-    const int index = IndexOf(menu.get(), inContainer, action.value("id", std::string{}));
+    const auto id = action.value("id", std::string{});
+    const int index = IndexOf(menu.get(), inContainer, id);
     if (index < 0) return;
     if (what == "show") {
+        selection = {inContainer, id, -1};
         const GValue args[2] = {GValue(index), GValue(inContainer)};
         Call(menu.get(), "show3D", args, 2);
     } else if (what == "move") {
         const int count = std::max(1, action.value("count", 1));
         const GValue args[3] = {GValue(index), GValue(count), GValue(inContainer)};
         Call(menu.get(), "transferItem", args, 3);
+        selection.count = -1;
+    } else if (what == "equip" && !IsBarter && mode == kTeammate) {
+        const GValue args[2] = {GValue(index), GValue(inContainer)};
+        Call(menu.get(), "toggleSelectedItemEquipped", args, 2);
     }
 }
 }

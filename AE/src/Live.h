@@ -9,6 +9,8 @@
 #include <string>
 #include <string_view>
 
+namespace RE { class Actor; }
+
 namespace Scintilla::Live {
 
 struct Raw {
@@ -47,7 +49,8 @@ bool NoteSurvivalMessage(const std::string& text);
 void ClearSurvivalMessage(const char* need);
 std::array<int, 3> SurvivalMessageStages();
 void SetSurvivalMessageStages(const std::array<int, 3>& stages);
-Json ReadWeight();
+// The player's carried and most weight, or another actor's.
+Json ReadWeight(RE::Actor* who = nullptr);
 Json ReadTarget(std::uint32_t lastHitId, bool recentHit);
 Json ReadStealth(int* raw);
 struct HudText {
