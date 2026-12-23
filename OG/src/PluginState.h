@@ -67,6 +67,8 @@ extern float maxEffectSeconds;
 extern bool dropMarkers;
 extern bool dialogueBox;
 extern bool favouritesWheel;
+extern bool transferMenu;
+extern int transferDrop, transferScale, favouritesSpeed;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;
 
@@ -94,4 +96,7 @@ void ModEvents(const Json& current);
 Scintilla::Ini ReadIni(const std::filesystem::path& path);
 void SendSettings();
 void AutoTestTick();
+void TransferTick();
+void CloseTransfer();
+void SlowTimeTick();
 }

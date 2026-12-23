@@ -260,6 +260,51 @@
       }
     },
     {
+      "id": "iFavouritesSpeed:Main",
+      "text": "Favourites wheel game speed (%)",
+      "type": "slider",
+      "help": "How fast the game runs while the favourites wheel is open. 25 is slow motion; 100 leaves time alone.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 5,
+        "max": 100,
+        "step": 5
+      }
+    },
+    {
+      "id": "bTransferMenu:Main",
+      "text": "Transfer menu",
+      "type": "switcher",
+      "help": "Replaces the container menu with this HUD's two-list transfer menu (keyboard and mouse). Picking pockets and controller play keep the game's own menu.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "iTransferModelDrop:Main",
+      "text": "Transfer menu: 3D item height",
+      "type": "slider",
+      "help": "Moves the turning 3D item further down the screen. Raise it if the item covers the details card.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 0,
+        "max": 60,
+        "step": 2
+      }
+    },
+    {
+      "id": "iTransferModelScale:Main",
+      "text": "Transfer menu: 3D item size (%)",
+      "type": "slider",
+      "help": "Size of the 3D item compared with the game menu.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 25,
+        "max": 200,
+        "step": 5
+      }
+    },
+    {
       "text": "Look",
       "type": "section"
     },

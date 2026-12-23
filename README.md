@@ -1,8 +1,6 @@
 # ScintillaUI
 
-A STALKER 2 styled player HUD for Fallout 4, running on PrismaUI F4.
-
-It is a fork of [Phosphor HUD](https://github.com/PRISMA-USER-INTERFACE-FRAMEWORK/phosphorHUD) 0.9.28 (MIT), used with the author's permission. The game-side plugin, its message format and most of the page script are Phosphor's work. Scintilla changes the names, the look, the health and AP bars and the compass position. Keep the licence files when you share it.
+A STALKER 2 styled player HUD for Fallout 4, running on PrismaUI F4. Keep the licence files for the bundled libraries when you share it.
 
 | Folder | Game version |
 |---|---|
@@ -26,7 +24,7 @@ Needs Visual Studio 2022 (C++ workload), xmake, a CommonLibF4-NG checkout in `CO
 
 ## Install
 
-You need F4SE, Address Library and PrismaUI F4. MCM is optional. Install the zip with your mod manager. Do not run it alongside Phosphor HUD, as both replace the same parts of the vanilla HUD.
+You need F4SE, Address Library and PrismaUI F4. MCM is optional. Install the zip with your mod manager. Do not run it alongside another mod that replaces the same parts of the vanilla HUD.
 
 The files land here:
 
@@ -45,6 +43,9 @@ Menus and the Pip-Boy can still hide parts that are set to Always on.
 
 - **Favourites wheel:** draws your 12 favourites as a grouped wheel (rifles, pistols, consumables and so on) with the quick-key numbers, what you hold now, and the details and mods of the highlighted item. The game's own favourites menu stays underneath and keeps the controls. Switch it off in the mod menu to get the original back. Armour and clothing you favourite sit in an Apparel group, and the worn piece gets the same bright arc as the held weapon.
 
+- **Favourites slow time:** the game runs at 25% speed while the wheel is open. Change it with the **Favourites wheel game speed** slider (100 turns it off).
+- **Transfer menu:** containers open as two lists (yours and theirs) with category tabs, sortable columns, search and compare. Keyboard and mouse only: controller play and picking pockets keep the game's own menu. Two sliders move and size the 3D item, and a switch turns the menu off.
+
 ## Check it in game
 
 1. Load a save. The new HUD should appear and the vanilla meters should be gone.
@@ -62,7 +63,6 @@ Open `index.html#preview` from the view folder for the version with test buttons
 - The view folder is `PrismaUI_F4/views`, which is what PrismaUI F4 reads.
 - The page is a fixed 1920×1080 stage scaled to the screen, not `vw`/`vh` units.
 - Updates are applied as they arrive rather than queued with `requestAnimationFrame`. The plugin already limits how often it sends them.
-- `hud.js` is Phosphor's script, adapted, not rewritten.
 - PrismaUI's F12 developer tools need a focused view, and this HUD never takes focus, so debug in a browser.
 
 ## Tests

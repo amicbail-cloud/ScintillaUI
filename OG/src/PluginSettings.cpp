@@ -18,6 +18,10 @@ void SendSettings() {
     dropMarkers = settings.value("legendaryDropMarkers", true);
     dialogueBox = settings.value("dialogueBox", true);
     favouritesWheel = settings.value("favouritesWheel", true);
+    favouritesSpeed = settings.value("favouritesSpeed", 25);
+    transferMenu = settings.value("transferMenu", true);
+    transferDrop = settings.value("transferModelDrop", 30);
+    transferScale = settings.value("transferModelScale", 100);
     Scintilla::Mines::SetEnabled(settings.value("mineWarnings", true));
     if (settings.contains("contextRules") && settings["contextRules"].is_object())
         dialogueRule = settings["contextRules"].value("dialogue", std::string("recommended"));

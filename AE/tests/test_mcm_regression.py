@@ -25,7 +25,10 @@ CONTEXTS = dict(zip(
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
-BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel")
+BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu")
+# whole numbers the menu passes straight through
+NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelDrop": "transferModelDrop",
+           "iTransferModelScale": "transferModelScale"}
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),
                 "vitals compass kit party tracker effects cross".split()))
 ENUMS = {"iTextReadability": ("textReadability", ["off", "subtle", "strong"]),
@@ -119,7 +122,7 @@ class McmRegressionTests(unittest.TestCase):
         }""")
 
     def test_every_mcm_value_maps_through_native_settings_without_arrival_coupling(self):
-        supported = set(BOOLS) | set(CONTEXTS) | set(ENUMS) | set(CALM) | {"iIdleOpacity", "iMaxEffectHours", "iCalmDelay", "iTextScale", "iIconScale", "iRingScale", "iDialogueScale", "iSubtitleScale", "iLootScale", "iHitMarkerOpacity"}
+        supported = set(BOOLS) | set(CONTEXTS) | set(ENUMS) | set(CALM) | set(NUMBERS) | {"iIdleOpacity", "iMaxEffectHours", "iCalmDelay", "iTextScale", "iIconScale", "iRingScale", "iDialogueScale", "iSubtitleScale", "iLootScale", "iHitMarkerOpacity"}
         # replaced in the menu by the Dynamic / Always on / Always off choices
         replaced = set("iIdleOpacity bShowLevelBar bShowCrosshair bHideFullVitals bLocationOnArrival bHideHealthyFigure "
                        "bSurvivalEnemyMarkers iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split())
@@ -142,6 +145,8 @@ class McmRegressionTests(unittest.TestCase):
                     elif key in ENUMS:
                         name, values = ENUMS[key]
                         expected[name] = values[value]
+                    elif key in NUMBERS:
+                        expected[NUMBERS[key]] = value
                     elif key == "iIdleOpacity":
                         expected["idleOpacity"] = value / 100
                     elif key == "iHitMarkerOpacity":

@@ -1,5 +1,6 @@
 #include "Live.h"
 #include "Mods.h"
+#include "Transfer.h"
 #include "UiMailbox.h"
 #include <format>
 #include <F4SE/F4SE.h>
@@ -14,6 +15,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <chrono>
 #include <map>
 #include <numbers>
@@ -2343,3 +2345,5 @@ void LogAeSelfCheck(const Json& snapshot, const Pipboy::Snapshot& pip) {
 }
 #endif
 }
+
+#include "TransferMenu.inl"

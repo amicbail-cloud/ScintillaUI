@@ -163,7 +163,8 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
         {"bShowFeed", "showFeed", 1},
         {"bShowStealth", "showStealth", 1},
         {"bDialogueBox", "dialogueBox", 1},
-        {"bFavouritesWheel", "favouritesWheel", 1}
+        {"bFavouritesWheel", "favouritesWheel", 1},
+        {"bTransferMenu", "transferMenu", 1}
     };
     for (const auto& setting : booleans) settings[setting.hud] = get(setting.ini, setting.fallback, 1) != 0;
     struct Element { const char* ini; const char* hud; int fallback; };
@@ -197,6 +198,10 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
     const char* calmRules[] = {"show", "dim", "hide"};
     for (const auto& [ini, hud] : calm) settings["calmRules"][hud] = calmRules[get(ini, 0, 2)];
     settings["calmDelay"] = get("iCalmDelay", 5, 15);
+    // Game speed while the favourites wheel is up, in percent; 100 leaves time alone.
+    settings["favouritesSpeed"] = std::max(5, get("iFavouritesSpeed", 25, 100));
+    settings["transferModelDrop"] = get("iTransferModelDrop", 30, 60);
+    settings["transferModelScale"] = std::max(25, get("iTransferModelScale", 100, 200));
     const char* weights[] = {"near", "always", "never"};
     const char* mutations[] = {"bar", "feed", "off"};
     const char* readability[] = {"off", "subtle", "strong"};

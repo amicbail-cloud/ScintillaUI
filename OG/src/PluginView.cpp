@@ -113,6 +113,8 @@ void EndSession() {
     generation.fetch_add(1);
     session = false;
     StopLive();
+    CloseTransfer();
+    SlowTimeTick();
     SetSuppressed(false);
     RestoreNativeHud();
     messagesBaseline = false;

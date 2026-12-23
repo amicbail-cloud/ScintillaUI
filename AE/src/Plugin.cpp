@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "Transfer.h"
 
 namespace Scintilla::Plugin {
 API* api = nullptr;
@@ -10,6 +11,8 @@ float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
 bool dialogueBox = true;
 bool favouritesWheel = true;
+bool transferMenu = true;
+int transferDrop = 30, transferScale = 100, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {
 std::atomic<bool> tickQueued{false};
@@ -387,6 +390,8 @@ void Tick() {
     Scintilla::Mods::SetEventCapture(capture);
     Scintilla::Mines::SetEventCapture(capture);
     if (!dataReady) return;
+    TransferTick();
+    SlowTimeTick();
     AutoTestTick();
     if (!ViewValid()) {
         displaying = false;
@@ -508,7 +513,7 @@ void Poll(std::stop_token stop) {
 }
 
 namespace {
-constexpr std::uint32_t kCoSaveId = 0x444F5348;
+constexpr std::uint32_t kCoSaveId = 0x53434E54;   // "SCNT"
 constexpr std::uint32_t kSurvivalRecord = 0x53555256;
 constexpr std::uint32_t kSurvivalVersion = 1;
 void F4SEAPI OnCoSaveRevert(const F4SE::SerializationInterface*) {
@@ -541,7 +546,7 @@ extern "C" __declspec(dllexport) constinit auto F4SEPlugin_Version = []() noexce
     version.PluginVersion({1, 0, 0, 0});
 #endif
     version.PluginName("ScintillaUI");
-    version.AuthorName("ScintillaUI, based on Phosphor HUD");
+    version.AuthorName("ScintillaUI");
     version.UsesAddressLibrary(true);
     version.UsesSigScanning(false);
     version.HasNoStructUse(false);
@@ -591,6 +596,9 @@ extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadIn
         Scintilla::AE::Initialize();
 #endif
         F4SE::Init(f4se, false);
+#if !defined(SCINTILLA_AE)
+        Scintilla::Transfer::UseWideStackIndices(f4se->RuntimeVersion() == F4SE::RUNTIME_1_10_984);
+#endif
         const auto* messaging = F4SE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(Scintilla::Plugin::HandleMessage)) return false;
         if (const auto* serialization = F4SE::GetSerializationInterface()) {
