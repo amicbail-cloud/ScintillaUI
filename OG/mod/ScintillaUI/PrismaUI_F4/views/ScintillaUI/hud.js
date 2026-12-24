@@ -1037,7 +1037,7 @@
     clearTimeout(bannerTimer);
     bannerTimer = null;
     bannerBusy = false;
-    ["quest", "lvlup", "msg", "subs"].forEach(function(id) {
+    ["quest", "qpanel", "lvlup", "msg", "subs"].forEach(function(id) {
       var el = $(id);
       if (el) {
         el.classList.remove("show");
@@ -1081,9 +1081,10 @@
 
   function quest(q) {
     wakeCalm("tracker");
+    var ms = q.ms || (q.panel ? 8000 : 6500);
     enqueueBanner(function() {
-      showQuestBanner(q);
-    }, q.ms || 6500);
+      (q.panel ? showQuestPanel : showQuestBanner)(q);
+    }, ms);
   }
 
   function showQuestBanner(q) {
@@ -1098,6 +1099,21 @@
     el.classList.remove("show");
     void el.offsetWidth;
     showFor(el, q.ms || 6500);
+  }
+
+  // The pop-out: slides in from the left with every objective shown so far.
+  function showQuestPanel(q) {
+    var el = $("qpanel");
+    el.classList.toggle("good", q.tone === "good");
+    $("qpEye").textContent = q.eyebrow || "Quest updated";
+    $("qpTitle").textContent = q.title || "";
+    $("qpObj").innerHTML = (q.objectives || []).map(function(o) {
+      var cls = (o.done ? "done" : "now") + (o.just ? " just" : "");
+      return '<li class="' + cls + '"><i>' + (o.done ? "\u2713" : "\u25c6") + "</i><span>" + esc(o.t) + "</span></li>";
+    }).join("");
+    el.classList.remove("show");
+    void el.offsetWidth;
+    showFor(el, q.ms || 8000);
   }
 
   function message(title, text, ms) {

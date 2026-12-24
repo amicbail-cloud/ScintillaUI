@@ -164,7 +164,9 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
         {"bShowStealth", "showStealth", 1},
         {"bDialogueBox", "dialogueBox", 1},
         {"bFavouritesWheel", "favouritesWheel", 1},
-        {"bTransferMenu", "transferMenu", 1}
+        {"bTransferMenu", "transferMenu", 1},
+        {"bQuestPanel", "questPanel", 1},
+        {"bFavouritesRightOnly", "favouritesRightOnly", 1}
     };
     for (const auto& setting : booleans) settings[setting.hud] = get(setting.ini, setting.fallback, 1) != 0;
     struct Element { const char* ini; const char* hud; int fallback; };

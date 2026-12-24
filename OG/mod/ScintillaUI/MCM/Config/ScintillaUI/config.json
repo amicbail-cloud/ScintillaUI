@@ -260,6 +260,24 @@
       }
     },
     {
+      "id": "bFavouritesRightOnly:Main",
+      "text": "Favourites on D-pad right only",
+      "type": "switcher",
+      "help": "On a controller only D-pad right opens favourites. Up, down and left do nothing outside menus.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bQuestPanel:Main",
+      "text": "Quest progress panel",
+      "type": "switcher",
+      "help": "New, updated and completed quests slide in from the left with their objectives. Off uses the short banner.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
       "id": "iFavouritesSpeed:Main",
       "text": "Favourites wheel game speed (%)",
       "type": "slider",

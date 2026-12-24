@@ -66,6 +66,9 @@
         "done": {
           "type": "boolean"
         },
+        "just": {
+          "type": "boolean"
+        },
         "dist": {
           "type": "number"
         }
@@ -947,6 +950,9 @@
           "items": {
             "$ref": "#/$defs/objective"
           }
+        },
+        "panel": {
+          "type": "boolean"
         },
         "tone": {
           "enum": [

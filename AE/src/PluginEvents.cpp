@@ -94,6 +94,29 @@ void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message) {
             for (const auto& [text, done] : q.objectives) if (!done) return text;
             return {};
         };
+        // The pop-out panel: the whole quest, with what has just changed picked out.
+        if (questPanel && id != 0) {
+            const auto was = [&](const std::string& text) -> int {
+                if (before == questsSeen.end()) return -1;
+                for (const auto& [t, d] : before->second.objectives) if (t == text) return d ? 1 : 0;
+                return -1;
+            };
+            Json steps = Json::array();
+            bool changed = false, done = !q.objectives.empty();
+            for (const auto& [text, finished] : q.objectives) {
+                const bool just = was(text) != (finished ? 1 : 0);
+                changed = changed || just;
+                done = done && finished;
+                steps.push_back(Json{{"t", text}, {"done", finished}, {"just", just}});
+            }
+            if (before != questsSeen.end() && !changed) continue;
+            while (steps.size() > 6) steps.erase(steps.begin());
+            Json panel{{"eyebrow", done ? "Quest completed" : before == questsSeen.end() ? "New quest" : "Quest updated"},
+                       {"title", Scintilla::Live::CleanName(q.text, false)}, {"objectives", steps}, {"panel", true}};
+            if (done) panel["tone"] = "good";
+            banners.push_back(std::move(panel));
+            continue;
+        }
         if (before == questsSeen.end()) {
             if (id == 0) continue;
             Json banner{{"eyebrow", "Quest started"}, {"title", Scintilla::Live::CleanName(q.text, false)}};

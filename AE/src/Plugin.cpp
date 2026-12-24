@@ -11,6 +11,7 @@ float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
 bool dialogueBox = true;
 bool favouritesWheel = true;
+bool questPanel = true, favouritesRightOnly = true;
 bool transferMenu = true;
 int transferDrop = 30, transferScale = 100, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
