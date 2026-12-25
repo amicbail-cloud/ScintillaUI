@@ -1081,6 +1081,8 @@
 
   function quest(q) {
     wakeCalm("tracker");
+    /* as in EmberUI: turning notices off turns quest notices off too, and at most four wait their turn */
+    if (S.settings.showFeed === false || bannerQ.length >= 4) return;
     var ms = q.ms || (q.panel ? 8000 : 6500);
     enqueueBanner(function() {
       (q.panel ? showQuestPanel : showQuestBanner)(q);
@@ -1529,6 +1531,17 @@
     $("wLegTxt").textContent = S.weaponLegendary.join(" · ");
   }
 
+  /* Extended item information: what the item is worth and does, under its name. */
+  function itemLine(i) {
+    if (!i) return "";
+    var parts = [["dmg", "DMG"], ["arm", "DR"], ["hp", "HP"], ["rad", "RADS"], ["w", "WT"], ["v", "CAPS"]].filter(function(f) {
+      return i[f[0]] !== undefined;
+    }).map(function(f) {
+      return "<span>" + f[1] + " <b>" + esc(String(i[f[0]])) + "</b></span>";
+    });
+    return parts.length ? '<span class="h-info">' + parts.join("") + "</span>" : "";
+  }
+
   function setPrompt(p) {
     var h = $("hint");
     if (!p) {
@@ -1536,7 +1549,7 @@
       return;
     }
     if (p.keys) {
-      h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") +
+      h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") + itemLine(p.info) +
         '<span class="h-keys">' + p.keys.map(function(k) {
           return "<span>" + (k.key ? '<span class="kbd">' + esc(String(k.key).replace(/^gp:/, "")) + "</span> " : "") + esc(k.text) + "</span>";
         }).join("") + "</span>";

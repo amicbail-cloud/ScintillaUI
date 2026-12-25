@@ -219,6 +219,9 @@ void HudTextFields(Json& current, Json& message, const Scintilla::Live::HudText&
         }
         Json p{{"name", Scintilla::Live::CleanName(t.rolloverName, false)}, {"keys", keys}};
         if (t.crime) p["crime"] = true;
+        if (itemInfo) {
+            if (auto info = Scintilla::Live::ReadAimed(p["name"].get<std::string>()); !info.is_null() && !info.empty()) p["info"] = std::move(info);
+        }
         current["prompt"] = std::move(p);
     } else current["prompt"] = nullptr;
     current["subtitle"] = t.subtitleShown ? Json{{"who", t.who}, {"line", t.line}, {"ms", 60000}} : Json(nullptr);

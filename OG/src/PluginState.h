@@ -67,7 +67,7 @@ extern float maxEffectSeconds;
 extern bool dropMarkers;
 extern bool dialogueBox;
 extern bool favouritesWheel;
-extern bool questPanel, favouritesRightOnly;
+extern bool questPanel, favouritesRightOnly, itemInfo;
 extern bool transferMenu;
 extern int transferDrop, transferScale, favouritesSpeed;
 extern std::string dialogueRule;

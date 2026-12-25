@@ -54,10 +54,12 @@ async def main():
     a = ap.parse_args()
 
     js = pathlib.Path(a.hud).with_name("hud.js").read_text(encoding="utf-8")
+    extra = "".join(pathlib.Path(a.hud).with_name(n).read_text(encoding="utf-8") for n in ("fx-live.js", "layout.js"))
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     problems = []
 
     in_hud, in_schema = hud_fields(js), set(schema["properties"])
+    in_hud |= set(re.findall(r"\bm\.(struck)\b", extra))
     for f in sorted(in_hud - in_schema):
         problems.append(f"schema is missing a field index.html reads: {f}")
     for f in sorted(in_schema - in_hud):

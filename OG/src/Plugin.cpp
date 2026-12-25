@@ -11,7 +11,7 @@ float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
 bool dialogueBox = true;
 bool favouritesWheel = true;
-bool questPanel = true, favouritesRightOnly = true;
+bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 bool transferMenu = true;
 int transferDrop = 30, transferScale = 100, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
@@ -343,6 +343,7 @@ void LiveTick() {
             if (kind == "food") Scintilla::Live::ClearSurvivalMessage("food");
             if (kind == "drink") Scintilla::Live::ClearSurvivalMessage("water");
         }
+        if (auto struck = Scintilla::Live::ReadStruck(); !struck.empty()) message["struck"] = std::move(struck);
         if (key != effectsKey || now - lastEffects >= std::chrono::seconds(5)) {
             message["effects"] = std::move(effects);
             effectsKey = key;

@@ -840,3 +840,20 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .fav-hint span{color:#8f8a7d}
 .fav-hint span:first-child,.fav-hint span:last-child,.fav-hint span.hot{color:#d8d2c2}
 .fav-hint span.hot{color:#f0b04a}
+
+/* Placement zones (EmberUI layout rules); only used once a part has been moved. */
+.zone{position:absolute;display:flex;flex-direction:column;gap:14px;pointer-events:none;z-index:2}
+.zone.L{left:56px;align-items:flex-start;text-align:left}
+.zone.C{left:50%;align-items:center;text-align:center;transform:translateX(-50%)}
+.zone.R{right:56px;align-items:flex-end;text-align:right}
+.zone.T{top:24px}
+.zone.M{top:50%;transform:translateY(-50%)}
+.zone.B{bottom:56px}
+.zone > .zoned{position:static;width:auto;height:auto}
+.zone > .cg.zoned{display:flex;flex-direction:column;align-items:inherit}
+.zone > .cg.zoned > *,.zone > .zoned:not(.cg){position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;margin:0}
+.stage.no-enemy-level #tLvl{display:none}
+
+/* Extended item information under the aimed name. */
+.h-info{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;gap:14px;text-shadow:0 1px 2px #000;font-family:var(--f-mono);font-size:calc(14px*var(--ts,1));letter-spacing:.08em;color:var(--muted)}
+.h-info b{color:var(--ink)}

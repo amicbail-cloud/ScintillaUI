@@ -15,7 +15,9 @@ HUD = MOD / "PrismaUI_F4/views/ScintillaUI/index.html"
 MCM = MOD / "MCM/Config/ScintillaUI"
 ALL_CONTROLS = [c for c in json.loads((MCM / "config.json").read_text(encoding="utf-8"))["content"] if "id" in c]
 ELEMENTS = dict(zip(['iHealth', 'iStamina', 'iStatusIcons', 'iLevelBar', 'iLocation', 'iCompass', 'iQuestTracker', 'iCompanions', 'iWeapon', 'iLimbs', 'iEffects', 'iCrosshair'], ['health', 'stamina', 'status', 'level', 'location', 'compass', 'tracker', 'companions', 'weapon', 'limbs', 'effects', 'crosshair']))
-PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS}
+# checked by McmElementTests
+LAYOUT_KEYS = {f"i{p}{k}" for p in "Compass Enemy Banner Notifications Tracker Location Level Bars Limbs Equipment".split() for k in ("Zone", "Order")}
+PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "iFxStyle", "iFxWeapons", "iFxBars"}
 CONTROLS = [c for c in ALL_CONTROLS if c["id"].split(":")[0] not in PLUGIN_ONLY]
 BOOLS = dict(zip(
     "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder iClockFormat".split(),
@@ -25,7 +27,7 @@ CONTEXTS = dict(zip(
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
-BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu", bQuestPanel="questPanel", bFavouritesRightOnly="favouritesRightOnly")
+BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu", bQuestPanel="questPanel", bFavouritesRightOnly="favouritesRightOnly", bEnemyLevel="enemyLevel", bItemInfo="itemInfo")
 # whole numbers the menu passes straight through
 NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelDrop": "transferModelDrop",
            "iTransferModelScale": "transferModelScale"}
@@ -66,9 +68,16 @@ class McmElementTests(unittest.TestCase):
     def test_every_part_offers_dynamic_on_and_off(self):
         by_id = {c["id"].split(":")[0]: c for c in ALL_CONTROLS}
         for ini, name in ELEMENTS.items():
-            self.assertEqual(by_id[ini]["valueOptions"]["options"], ["Dynamic", "Always on", "Always off"], ini)
+            self.assertEqual(by_id[ini]["valueOptions"]["options"], ["Dynamic", "Always on", "Always off", "Same as everything"], ini)
             for value, mode in enumerate(("dynamic", "on", "off")):
                 self.assertEqual(native({ini: value}, elements=True)["settings"]["elements"][name], mode, ini)
+                self.assertEqual(native({ini: 3, "iAll": value}, elements=True)["settings"]["elements"][name], mode, ini)
+
+    def test_effect_and_layout_choices_reach_the_view(self):
+        out = native({"iFxStyle": 0, "iFxWeapons": 1, "iFxBars": 1, "iBarsZone": 0, "iBarsOrder": 3})["settings"]
+        self.assertEqual(out["fx"], {"style": 0, "weapons": "on", "bars": "off"})
+        self.assertEqual(out["layout"]["bars"], [0, 3])
+        self.assertEqual(out["layout"]["compass"], [1, 1])
 
 
 class McmRegressionTests(unittest.TestCase):

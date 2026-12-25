@@ -33,6 +33,10 @@ Json ReadContext(Raw& raw);
 bool IsAds();
 bool IsSneaking();
 Json ReadEffects(std::string& key, float maxSeconds);
+// Harmful effects that have just landed on the player, for the bar effects.
+Json ReadStruck();
+// Weight, value and stats of the loose item the prompt names; null for anything else.
+Json ReadAimed(const std::string& name);
 std::string CleanName(std::string name, bool cutPipes);
 double Heading();
 void ResetCompass();
