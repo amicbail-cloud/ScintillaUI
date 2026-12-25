@@ -862,3 +862,9 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .wicon{display:block;width:44px;height:44px;margin:0 0 2px auto}
 .wicon[hidden]{display:none}
 .h-icon{width:22px;height:22px;align-self:center}
+
+/* On screens taller than 16:9 (16:10 handhelds) the edge parts sit at the true top and bottom, as in EmberUI.
+   The crosshair, prompt, warnings and world markers stay where they are. */
+.stage .msg,.stage .target,.stage .feed,.stage .rcol,.stage .lvlup,.stage .qbanner,.stage .qpanel,.stage .perkpop,.stage .compass,.stage .limbbox,.stage .zone.T{margin-top:calc(-1 * var(--drop,0px))}
+.stage .vitals,.stage .kit,.stage .critm,.stage .fusion,.stage .stealth,.stage .subs,.stage .zone.B{margin-bottom:calc(-1 * var(--drop,0px))}
+.stage .dlg{margin-top:var(--drop,0px)}

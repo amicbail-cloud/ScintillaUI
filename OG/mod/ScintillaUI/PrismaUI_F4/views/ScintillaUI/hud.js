@@ -15,6 +15,8 @@
       h = vp.clientHeight;
     if (!w || !h) return;
     var s = Math.min(w / 1920, h / 1080);
+    /* How far the screen runs past the 16:9 stage, above and below: edge parts move out into it. */
+    stage.style.setProperty("--drop", Math.max(0, (h / s - 1080) / 2) + "px");
     stage.style.setProperty("--wide-gutter", Math.max(0, (w / s - 1920) / 2) + "px");
     stage.style.transform = "translate(" + (w - 1920 * s) / 2 + "px," + (h - 1080 * s) / 2 + "px) scale(" + s + ")";
     if (typeof layoutCoresSoon === "function") layoutCoresSoon();
@@ -1532,12 +1534,18 @@
   }
 
   /* Extended item information: what the item is worth and does, under its name. */
+  /* One decimal place; something that weighs next to nothing reads "<0.1" rather than 0. */
+  function weightText(w) {
+    var n = Math.round(w * 10) / 10;
+    return n === 0 && w > 0 ? "<0.1" : n;
+  }
+
   function itemLine(i, name) {
     if (!i) return "";
     var parts = [["dmg", "DMG"], ["arm", "DR"], ["hp", "HP"], ["rad", "RADS"], ["w", "WT"], ["v", "CAPS"]].filter(function(f) {
       return i[f[0]] !== undefined;
     }).map(function(f) {
-      return "<span>" + f[1] + " <b>" + esc(String(i[f[0]])) + "</b></span>";
+      return "<span>" + f[1] + " <b>" + esc(String(f[0] === "w" ? weightText(i.w) : i[f[0]])) + "</b></span>";
     });
     return parts.length ? '<span class="h-info">' + (i.ic ? '<svg class="h-icon" viewBox="-32 -32 64 64">' + packIcon({ n: name, g: i.g, ic: i.ic }) + "</svg>" : "") + parts.join("") + "</span>" : "";
   }
@@ -1612,7 +1620,7 @@
     return '<div class="lt-band"></div><div class="lt-ico"><div class="lt-ring"><svg viewBox="-34 -34 68 68">' + glyph + "</svg></div></div>" +
       '<div class="lt-body"><div class="lt-name"><span>' + (i.leg ? '<i class="lleg">\u2605</i>' : "") + esc(i.n) + (i.q > 1 ? " (" + i.q + ")" : "") + "</span>" +
       (i.fav ? '<span class="lt-fav">' + LOOT_HEART + "</span>" : "") + (i.better ? '<span class="lt-better">BETTER</span>' : "") + "</div>" +
-      '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : Math.round(i.w * 10) / 10) + stat("V/W", vw) + "</div></div>";
+      '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : weightText(i.w)) + stat("V/W", vw) + "</div></div>";
   }
 
   function lootLayout(items, sel) {
