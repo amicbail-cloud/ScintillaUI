@@ -1107,6 +1107,8 @@
     el.classList.toggle("good", q.tone === "good");
     $("qpEye").textContent = q.eyebrow || "Quest updated";
     $("qpTitle").textContent = q.title || "";
+    $("qpSum").textContent = q.summary || "";
+    $("qpSum").hidden = !q.summary;
     $("qpObj").innerHTML = (q.objectives || []).map(function(o) {
       var cls = (o.done ? "done" : "now") + (o.just ? " just" : "");
       return '<li class="' + cls + '"><i>' + (o.done ? "\u2713" : "\u25c6") + "</i><span>" + esc(o.t) + "</span></li>";

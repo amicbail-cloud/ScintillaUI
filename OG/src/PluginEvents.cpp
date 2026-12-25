@@ -74,6 +74,56 @@ void RegisterHitWatch() {
 }
 
 namespace {
+// The summary the Pip-Boy shows under a quest (its newest log entry), read from the game's own Pip-Boy data.
+std::string QuestSummary(std::uint32_t formId) {
+#if defined(SCINTILLA_AE)
+    AE_GATE("bEngineQuests", {});
+    const auto readable = [](const void* p) {
+        MEMORY_BASIC_INFORMATION info{};
+        return p && VirtualQuery(p, &info, sizeof(info)) && info.State == MEM_COMMIT && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+    };
+    auto* manager = RE::PipboyDataManager::GetSingleton();
+    if (!readable(manager)) return {};
+    auto& data = manager->questData;
+    data.LockDataGroup();
+    std::string out;
+    static bool listed = false;
+    if (readable(data.questArray)) {
+        for (auto* element : data.questArray->elements) {
+            if (!readable(element) || element->GetType() != RE::PipboyValue::kObject) continue;
+            auto* quest = static_cast<RE::PipboyObject*>(element);
+            std::uint32_t id = 0;
+            RE::PipboyValue* text = nullptr;
+            std::string names;
+            for (const auto& [name, value] : quest->memberMap) {
+                const std::string_view key{ name.c_str() };
+                names += std::string(key) + " ";
+                if (!readable(value)) continue;
+                if (key == "formID" && value->GetType() == RE::PipboyValue::kUint32)
+                    id = static_cast<RE::PipboyPrimitiveValue<std::uint32_t>*>(value)->m_value;
+                else if (key == "desc" && value->GetType() == RE::PipboyValue::kString)
+                    text = value;
+            }
+            if (!listed) {
+                spdlog::info("Quest summary: Pip-Boy quest fields are {}", names);
+                listed = true;
+            }
+            if (id != formId) continue;
+            if (text) {
+                // A Pip-Boy string keeps its text straight after the PipboyValue header.
+                const auto* entry = reinterpret_cast<const RE::BSFixedStringCS*>(reinterpret_cast<const std::byte*>(text) + sizeof(RE::PipboyValue));
+                out = Scintilla::Live::ToUtf8(entry->c_str());
+            }
+            break;
+        }
+    }
+    data.UnlockDataGroup();
+    return out;
+#else
+    (void)formId;
+    return {};
+#endif
+}
 struct QuestSeen { std::string text; std::vector<std::pair<std::string, bool>> objectives; };
 std::map<std::uint32_t, QuestSeen> questsSeen;
 }
@@ -114,6 +164,7 @@ void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message) {
             Json panel{{"eyebrow", done ? "Quest completed" : before == questsSeen.end() ? "New quest" : "Quest updated"},
                        {"title", Scintilla::Live::CleanName(q.text, false)}, {"objectives", steps}, {"panel", true}};
             if (done) panel["tone"] = "good";
+            if (auto summary = QuestSummary(id); !summary.empty()) panel["summary"] = std::move(summary);
             banners.push_back(std::move(panel));
             continue;
         }

@@ -53,13 +53,14 @@ def png_alpha_rows(data):
 
 class HudTests(unittest.TestCase):
     def test_quest_panel_slides_in_and_resets_with_a_snapshot(self):
-        self.send({"quest": {"panel": True, "eyebrow": "Quest updated", "title": "Jewel of the Commonwealth", "ms": 60000,
+        self.send({"quest": {"panel": True, "eyebrow": "Quest updated", "title": "Jewel of the Commonwealth", "ms": 60000, "summary": "A lead in Diamond City.",
                              "objectives": [{"t": "Find Diamond City", "done": True, "just": True}, {"t": "Ask about Shaun", "done": False}]}})
         shown = lambda: self.page.locator("#qpanel").evaluate("e => e.classList.contains('show')")
         self.assertTrue(shown())
         self.assertFalse(self.page.locator("#quest").evaluate("e => e.classList.contains('show')"))
         self.assertEqual(self.page.locator("#qpObj li.done.just").count(), 1)
         self.assertEqual(self.page.locator("#qpObj li.now").count(), 1)
+        self.assertEqual(self.page.locator("#qpSum").text_content(), "A lead in Diamond City.")
         self.send({"reset": True})
         self.assertFalse(shown())
 
