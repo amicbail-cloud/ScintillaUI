@@ -4,7 +4,7 @@
   if (!window.ScintillaFx || !window.hudUpdate) return;
   var draw = window.hudUpdate, stage = document.getElementById("stage");
   var set = { style: 1, weapons: "dynamic", bars: "dynamic" }, calm = 5;
-  var weapon = "", seen = null, made = null, hurt = {}, last = {}, timer = 0;
+  var weapon = "", armed = "", seen = null, made = null, hurt = {}, last = {}, timer = 0;
   var PAD = 16, ABOVE = 20, BELOW = 14, HOLD = 2500;
   /* Legendary and damage-type words in the weapon's name. English names only, as in EmberUI. */
   var NAMES = [
@@ -120,6 +120,13 @@
     if (m.settings) {
       if (m.settings.fx) set = m.settings.fx;
       if (m.settings.calmDelay) calm = m.settings.calmDelay;
+    }
+    var icon = document.getElementById("wIcon"), name = document.getElementById("wName");
+    if (m.weapon !== undefined) armed = m.weapon;
+    if (icon && (m.weapon !== undefined || m.settings)) {
+      var picture = armed && window.ScintillaIcon ? window.ScintillaIcon({ n: armed }) : "";
+      icon.innerHTML = picture;
+      if (picture) icon.removeAttribute("hidden"); else icon.setAttribute("hidden", "");
     }
     if (!fresh) {
       if (m.struck) m.struck.forEach(function (s) { react(s.bar, s.fx); });

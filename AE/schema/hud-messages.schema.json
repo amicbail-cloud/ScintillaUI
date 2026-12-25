@@ -672,6 +672,9 @@
         },
         "itemInfo": {
           "type": "boolean"
+        },
+        "fallUIIcons": {
+          "type": "boolean"
         }
       }
     },
@@ -1508,6 +1511,12 @@
                 },
                 "v": {
                   "type": "number"
+                },
+                "g": {
+                  "type": "string"
+                },
+                "ic": {
+                  "type": "string"
                 }
               }
             }

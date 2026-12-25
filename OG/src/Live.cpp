@@ -766,8 +766,6 @@ Json ReadAimed(const std::string& name) {
     if (!best) return nullptr;
     Json out = Json::object();
     LootDetail(out, best, name);
-    out.erase("g");
-    out.erase("ic");
     return out;
 }
 

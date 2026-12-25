@@ -1248,7 +1248,7 @@
     FAV_IC_ICON = { stimpak: "MedSyringe", radaway: "MedPack", nuka: "BottleNuka", food: "Food", chem: "MedPills", apparel: "Shirt", fist: "Fist", misc: "Sack", ammo: "Ammo" };
 
   function favIconName(s) {
-    var lib = window.FALLUI_ICONS, n = String((s && s.n) || "").toLowerCase(), i, hit;
+    var lib = S.settings.fallUIIcons && window.FALLUI_ICONS, n = String((s && s.n) || "").toLowerCase(), i, hit;
     if (!lib) return null;
     for (i = 0; i < FAV_NAME_ICONS.length; i++) {
       hit = FAV_NAME_ICONS[i];
@@ -1532,15 +1532,26 @@
   }
 
   /* Extended item information: what the item is worth and does, under its name. */
-  function itemLine(i) {
+  function itemLine(i, name) {
     if (!i) return "";
     var parts = [["dmg", "DMG"], ["arm", "DR"], ["hp", "HP"], ["rad", "RADS"], ["w", "WT"], ["v", "CAPS"]].filter(function(f) {
       return i[f[0]] !== undefined;
     }).map(function(f) {
       return "<span>" + f[1] + " <b>" + esc(String(i[f[0]])) + "</b></span>";
     });
-    return parts.length ? '<span class="h-info">' + parts.join("") + "</span>" : "";
+    return parts.length ? '<span class="h-info">' + (i.ic ? '<svg class="h-icon" viewBox="-32 -32 64 64">' + packIcon({ n: name, g: i.g, ic: i.ic }) + "</svg>" : "") + parts.join("") + "</span>" : "";
   }
+
+  /* A thing's picture: FallUI's when chosen and installed, the built-in drawing otherwise. */
+  function packIcon(thing) {
+    if (!thing.ic) {
+      var n = String(thing.n || "").toLowerCase();
+      thing.ic = /pistol|revolver|10mm|\.44|deliverer/.test(n) ? "pistol" : /shotgun/.test(n) ? "shotgun" : /knife|machete|sword|bat\b|sledge|fist|knuckle|ripper/.test(n) ? "knife" : "rifle";
+    }
+    return favIcon(thing, "#e6e0d0", 56, 1);
+  }
+
+  window.ScintillaIcon = packIcon;
 
   function setPrompt(p) {
     var h = $("hint");
@@ -1549,7 +1560,7 @@
       return;
     }
     if (p.keys) {
-      h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") + itemLine(p.info) +
+      h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") + itemLine(p.info, p.name) +
         '<span class="h-keys">' + p.keys.map(function(k) {
           return "<span>" + (k.key ? '<span class="kbd">' + esc(String(k.key).replace(/^gp:/, "")) + "</span> " : "") + esc(k.text) + "</span>";
         }).join("") + "</span>";

@@ -322,6 +322,15 @@
       }
     },
     {
+      "id": "bFallUIIcons:Main",
+      "text": "Use FallUI icons",
+      "type": "switcher",
+      "help": "On: item pictures from FallUI's Icon Library, if the icon pack is installed. Off: ScintillaUI's own icons.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
       "text": "Elemental effects",
       "type": "section"
     },

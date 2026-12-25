@@ -27,7 +27,7 @@ CONTEXTS = dict(zip(
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
-BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu", bQuestPanel="questPanel", bFavouritesRightOnly="favouritesRightOnly", bEnemyLevel="enemyLevel", bItemInfo="itemInfo")
+BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu", bQuestPanel="questPanel", bFavouritesRightOnly="favouritesRightOnly", bEnemyLevel="enemyLevel", bItemInfo="itemInfo", bFallUIIcons="fallUIIcons")
 # whole numbers the menu passes straight through
 NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelDrop": "transferModelDrop",
            "iTransferModelScale": "transferModelScale"}

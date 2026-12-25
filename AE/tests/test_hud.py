@@ -1356,6 +1356,7 @@ class HudTests(unittest.TestCase):
 
     def test_favourites_icon_pack(self):
         """Catches the optional icon pack not being used (or breaking the wheel) when it is present: items match icons by name, with group fallbacks."""
+        self.send({"settings": {"fallUIIcons": True}})
         self.page.evaluate("""() => { window.FALLUI_ICONS = {}; ["AssaultRifle", "CombatKnife", "Pistol10mm", "MedSyringe", "Grenade", "MineCryo", "Shirt", "Minigun"].forEach(n => window.FALLUI_ICONS[n] = { w: 26, h: 26, g: '<path class="pk-' + n + '" d="M0 0H26V26H0Z"/>' }); }""")
         slots = [
             {"k": 0, "n": "Assault Rifle", "g": "rifle", "ic": "rifle", "a": "EQUIP", "s": []},
