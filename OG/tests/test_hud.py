@@ -1032,11 +1032,13 @@ class HudTests(unittest.TestCase):
         self.send({"context": {"powerArmor": False, "menus": []}})
         self.assertAlmostEqual(self.box("#vitals")["left"], 74.6667, delta=.1)
 
-    def test_standard_and_narrow_screens_keep_original_layout(self):
+    def test_standard_screens_and_tall_screen_edges(self):
+        """16:9 is unchanged; on a taller screen the bottom parts sit at the true bottom while the crosshair stays central."""
         for width, height, left, top, bottom in (
                 (1920, 1080, 56, 540, 56),
                 (3840, 2160, 112, 1080, 112),
-                (1280, 1024, 37.3333, 512, 189.3333)):
+                (1280, 1024, 37.3333, 512, 37.3333),
+                (1920, 1200, 56, 600, 56)):
             with self.subTest(width=width, height=height):
                 self.resize_hud(width, height)
                 self.assertAlmostEqual(self.box("#vitals")["left"], left, delta=.1)
