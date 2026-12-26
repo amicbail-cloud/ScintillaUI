@@ -15,6 +15,8 @@
       h = vp.clientHeight;
     if (!w || !h) return;
     var s = Math.min(w / 1920, h / 1080);
+    /* How far the screen runs past the 16:9 stage, above and below: edge parts move out into it. */
+    stage.style.setProperty("--drop", Math.max(0, (h / s - 1080) / 2) + "px");
     stage.style.setProperty("--wide-gutter", Math.max(0, (w / s - 1920) / 2) + "px");
     stage.style.transform = "translate(" + (w - 1920 * s) / 2 + "px," + (h - 1080 * s) / 2 + "px) scale(" + s + ")";
     if (typeof layoutCoresSoon === "function") layoutCoresSoon();
@@ -1038,7 +1040,7 @@
     clearTimeout(bannerTimer);
     bannerTimer = null;
     bannerBusy = false;
-    ["quest", "lvlup", "msg", "subs"].forEach(function(id) {
+    ["quest", "qpanel", "lvlup", "msg", "subs"].forEach(function(id) {
       var el = $(id);
       if (el) {
         el.classList.remove("show");
@@ -1082,9 +1084,12 @@
 
   function quest(q) {
     wakeCalm("tracker");
+    /* as in EmberUI: turning notices off turns quest notices off too, and at most four wait their turn */
+    if (S.settings.showFeed === false || bannerQ.length >= 4) return;
+    var ms = q.ms || (q.panel ? 8000 : 6500);
     enqueueBanner(function() {
-      showQuestBanner(q);
-    }, q.ms || 6500);
+      (q.panel ? showQuestPanel : showQuestBanner)(q);
+    }, ms);
   }
 
   function showQuestBanner(q) {
@@ -1099,6 +1104,23 @@
     el.classList.remove("show");
     void el.offsetWidth;
     showFor(el, q.ms || 6500);
+  }
+
+  // The pop-out: slides in from the left with every objective shown so far.
+  function showQuestPanel(q) {
+    var el = $("qpanel");
+    el.classList.toggle("good", q.tone === "good");
+    $("qpEye").textContent = q.eyebrow || "Quest updated";
+    $("qpTitle").textContent = q.title || "";
+    $("qpSum").textContent = q.summary || "";
+    $("qpSum").hidden = !q.summary;
+    $("qpObj").innerHTML = (q.objectives || []).map(function(o) {
+      var cls = (o.done ? "done" : "now") + (o.just ? " just" : "");
+      return '<li class="' + cls + '"><i>' + (o.done ? "\u2713" : "\u25c6") + "</i><span>" + esc(o.t) + "</span></li>";
+    }).join("");
+    el.classList.remove("show");
+    void el.offsetWidth;
+    showFor(el, q.ms || 8000);
   }
 
   function message(title, text, ms) {
@@ -1229,7 +1251,7 @@
     FAV_IC_ICON = { stimpak: "MedSyringe", radaway: "MedPack", nuka: "BottleNuka", food: "Food", chem: "MedPills", apparel: "Shirt", fist: "Fist", misc: "Sack", ammo: "Ammo" };
 
   function favIconName(s) {
-    var lib = window.FALLUI_ICONS, n = String((s && s.n) || "").toLowerCase(), i, hit;
+    var lib = S.settings.fallUIIcons && window.FALLUI_ICONS, n = String((s && s.n) || "").toLowerCase(), i, hit;
     if (!lib) return null;
     for (i = 0; i < FAV_NAME_ICONS.length; i++) {
       hit = FAV_NAME_ICONS[i];
@@ -1512,6 +1534,34 @@
     $("wLegTxt").textContent = S.weaponLegendary.join(" · ");
   }
 
+  /* Extended item information: what the item is worth and does, under its name. */
+  /* One decimal place; something that weighs next to nothing reads "<0.1" rather than 0. */
+  function weightText(w) {
+    var n = Math.round(w * 10) / 10;
+    return n === 0 && w > 0 ? "<0.1" : n;
+  }
+
+  function itemLine(i, name) {
+    if (!i) return "";
+    var parts = [["dmg", "DMG"], ["arm", "DR"], ["hp", "HP"], ["rad", "RADS"], ["w", "WT"], ["v", "CAPS"]].filter(function(f) {
+      return i[f[0]] !== undefined;
+    }).map(function(f) {
+      return "<span>" + f[1] + " <b>" + esc(String(f[0] === "w" ? weightText(i.w) : i[f[0]])) + "</b></span>";
+    });
+    return parts.length ? '<span class="h-info">' + (i.ic ? '<svg class="h-icon" viewBox="-32 -32 64 64">' + packIcon({ n: name, g: i.g, ic: i.ic }) + "</svg>" : "") + parts.join("") + "</span>" : "";
+  }
+
+  /* A thing's picture: FallUI's when chosen and installed, the built-in drawing otherwise. */
+  function packIcon(thing) {
+    if (!thing.ic) {
+      var n = String(thing.n || "").toLowerCase();
+      thing.ic = /pistol|revolver|10mm|\.44|deliverer/.test(n) ? "pistol" : /shotgun/.test(n) ? "shotgun" : /knife|machete|sword|bat\b|sledge|fist|knuckle|ripper/.test(n) ? "knife" : "rifle";
+    }
+    return favIcon(thing, "#e6e0d0", 56, 1);
+  }
+
+  window.ScintillaIcon = packIcon;
+
   function setPrompt(p) {
     var h = $("hint");
     if (!p) {
@@ -1519,7 +1569,7 @@
       return;
     }
     if (p.keys) {
-      h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") +
+      h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") + itemLine(p.info, p.name) +
         '<span class="h-keys">' + p.keys.map(function(k) {
           return "<span>" + (k.key ? '<span class="kbd">' + esc(String(k.key).replace(/^gp:/, "")) + "</span> " : "") + esc(k.text) + "</span>";
         }).join("") + "</span>";
@@ -1571,7 +1621,7 @@
     return '<div class="lt-band"></div><div class="lt-ico"><div class="lt-ring"><svg viewBox="-34 -34 68 68">' + glyph + "</svg></div></div>" +
       '<div class="lt-body"><div class="lt-name"><span>' + (i.leg ? '<i class="lleg">\u2605</i>' : "") + esc(i.n) + (i.q > 1 ? " (" + i.q + ")" : "") + "</span>" +
       (i.fav ? '<span class="lt-fav">' + LOOT_HEART + "</span>" : "") + (i.better ? '<span class="lt-better">BETTER</span>' : "") + "</div>" +
-      '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : Math.round(i.w * 10) / 10) + stat("V/W", vw) + "</div></div>";
+      '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : weightText(i.w)) + stat("V/W", vw) + "</div></div>";
   }
 
   function lootLayout(items, sel) {

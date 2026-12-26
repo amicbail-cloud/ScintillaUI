@@ -13,6 +13,20 @@
       "type": "section"
     },
     {
+      "id": "iAll:Main",
+      "text": "Show everything",
+      "type": "dropdown",
+      "help": "Sets every part that is on 'Same as everything'.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Dynamic",
+          "Always on",
+          "Always off"
+        ]
+      }
+    },
+    {
       "id": "iHealth:Main",
       "text": "Health bar",
       "type": "dropdown",
@@ -22,7 +36,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -36,7 +51,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -50,7 +66,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -64,7 +81,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -78,7 +96,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -92,7 +111,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -106,7 +126,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -120,7 +141,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -134,7 +156,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -148,7 +171,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -162,7 +186,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -176,7 +201,8 @@
         "options": [
           "Dynamic",
           "Always on",
-          "Always off"
+          "Always off",
+          "Same as everything"
         ]
       }
     },
@@ -257,6 +283,95 @@
       "help": "Draws your favourites as a grouped wheel in this HUD's style. The game's own favourites menu still handles the controls. Off shows the original.",
       "valueOptions": {
         "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bFavouritesRightOnly:Main",
+      "text": "Favourites on D-pad right only",
+      "type": "switcher",
+      "help": "On a controller only D-pad right opens favourites. Up, down and left do nothing outside menus.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bQuestPanel:Main",
+      "text": "Detailed quest progress",
+      "type": "switcher",
+      "help": "On: a panel slides in with the journal entry and your steps. Off: the short notice.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bEnemyLevel:Main",
+      "text": "Enemy level",
+      "type": "switcher",
+      "help": "Show the enemy's level beside the name.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bItemInfo:Main",
+      "text": "Extended item information",
+      "type": "switcher",
+      "help": "When aiming at a loose item, show its weight, value and damage, armour or healing under the name. Base figures, without modifications.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bFallUIIcons:Main",
+      "text": "Use FallUI icons",
+      "type": "switcher",
+      "help": "On: item pictures from FallUI's Icon Library, if the icon pack is installed. Off: ScintillaUI's own icons.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "text": "Elemental effects",
+      "type": "section"
+    },
+    {
+      "id": "iFxStyle:Main",
+      "text": "Effect style",
+      "type": "dropdown",
+      "help": "Realistic: fire, frost, shock, poison and more on the weapon name and bars. English weapon names.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "No effect",
+          "Realistic effect"
+        ]
+      }
+    },
+    {
+      "id": "iFxWeapons:Main",
+      "text": "Weapon effects",
+      "type": "dropdown",
+      "help": "Dynamic: plays for a few seconds when you change weapon, then plain text.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Dynamic",
+          "Always on",
+          "Always off"
+        ]
+      }
+    },
+    {
+      "id": "iFxBars:Main",
+      "text": "Status bar effects",
+      "type": "dropdown",
+      "help": "Dynamic: a bar reacts for a moment when something hits it.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Dynamic",
+          "Always off"
+        ]
       }
     },
     {
@@ -774,23 +889,322 @@
       }
     },
     {
-      "text": "Quick switches",
+      "text": "Layout",
       "type": "section"
     },
     {
-      "id": "iAll:Main",
-      "text": "Show everything",
+      "id": "iCompassZone:Main",
+      "text": "Compass",
       "type": "dropdown",
-      "help": "Sets every HUD part at once. Per part leaves your choices above alone.",
+      "help": "Where Compass sits on screen.",
       "valueOptions": {
         "sourceType": "ModSettingInt",
         "options": [
-          "Per part",
-          "Dynamic",
-          "Always on",
-          "Always off"
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
         ]
       }
+    },
+    {
+      "id": "iCompassOrder:Main",
+      "text": "Compass order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iEnemyZone:Main",
+      "text": "Enemy health",
+      "type": "dropdown",
+      "help": "Where Enemy health sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iEnemyOrder:Main",
+      "text": "Enemy health order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iBannerZone:Main",
+      "text": "Level up and quest banners",
+      "type": "dropdown",
+      "help": "Where Level up and quest banners sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iBannerOrder:Main",
+      "text": "Level up and quest banners order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iNotificationsZone:Main",
+      "text": "Notifications",
+      "type": "dropdown",
+      "help": "Where Notifications sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iNotificationsOrder:Main",
+      "text": "Notifications order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iTrackerZone:Main",
+      "text": "Quest tracker and alerts",
+      "type": "dropdown",
+      "help": "Where Quest tracker and alerts sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iTrackerOrder:Main",
+      "text": "Quest tracker and alerts order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iLocationZone:Main",
+      "text": "Location and clock",
+      "type": "dropdown",
+      "help": "Where Location and clock sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iLocationOrder:Main",
+      "text": "Location and clock order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iLevelZone:Main",
+      "text": "Level and experience",
+      "type": "dropdown",
+      "help": "Where Level and experience sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iLevelOrder:Main",
+      "text": "Level and experience order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iBarsZone:Main",
+      "text": "Health, AP and status",
+      "type": "dropdown",
+      "help": "Where Health, AP and status sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iBarsOrder:Main",
+      "text": "Health, AP and status order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iLimbsZone:Main",
+      "text": "Limb figure",
+      "type": "dropdown",
+      "help": "Where Limb figure sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iLimbsOrder:Main",
+      "text": "Limb figure order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "id": "iEquipmentZone:Main",
+      "text": "Weapon, ammo and effects",
+      "type": "dropdown",
+      "help": "Where Weapon, ammo and effects sits on screen.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iEquipmentOrder:Main",
+      "text": "Weapon, ammo and effects order",
+      "type": "slider",
+      "help": "Stacking order when parts share a position: 1 is highest.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "min": 1,
+        "max": 11,
+        "step": 1
+      }
+    },
+    {
+      "text": "Quick switches",
+      "type": "section"
     },
     {
       "id": "bUseDefaults:Main",
@@ -812,15 +1226,6 @@
           "Metres",
           "Feet"
         ]
-      }
-    },
-    {
-      "id": "bElementalEffects:Main",
-      "text": "Elemental effects",
-      "type": "switcher",
-      "help": "Colours the weapon name by its damage type (English names), and flashes the health bar when you take radiation.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
       }
     },
     {
@@ -936,153 +1341,12 @@
       "type": "section"
     },
     {
-      "id": "iQuestStyle:Main",
-      "text": "Quest progress",
-      "type": "dropdown",
-      "help": "Detailed: a panel slides in with the journal entry and your steps. Simple: the banner.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Detailed",
-          "Simple"
-        ]
-      }
-    },
-    {
       "id": "bQuestHideUnstarted:Main",
       "text": "Hide quests you never started",
       "type": "switcher",
       "help": "No 'Quest started' notice for a quest that first appears with nothing left to do.",
       "valueOptions": {
         "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Positions",
-      "type": "section"
-    },
-    {
-      "text": "Parts moved to the same place will overlap.",
-      "type": "text"
-    },
-    {
-      "id": "iPosCompass:Main",
-      "text": "Compass position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosTracker:Main",
-      "text": "Quest tracker position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosWeapon:Main",
-      "text": "Weapon and ammo position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosVitals:Main",
-      "text": "Health and AP position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosEffects:Main",
-      "text": "Active effects position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosFeed:Main",
-      "text": "Pop-up notices position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
       }
     }
   ]

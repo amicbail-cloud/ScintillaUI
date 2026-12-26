@@ -35,6 +35,7 @@ const barter = () => mode() === 'barter';
 const $ = s => document.querySelector(s);
 const svg = k => `<svg viewBox="0 0 24 24">${ICONS[k] || ICONS.misc}</svg>`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const weightText = w => w > 0 && Math.round(w * 10) === 0 ? '<0.1' : Math.round(w * 10) / 10;
 const perWeight = x => x.w ? Math.round(x.v / x.w) : null;
 const COLUMN = { AMMO: x => x.ammo, DMG: x => x.dmg, RNG: x => x.rng, DR: x => x.dr, ER: x => x.er, RR: x => x.rr, EXTRAS: x => x.ex,
   HP: x => x.hp, Rads: x => x.rad, WT: x => x.w, VAL: x => x.v, PRICE: x => x.price, 'V/W': perWeight };
@@ -73,7 +74,7 @@ function statRows(x) {
     rows = [['Damage', x.dmg, 'dmg'], ['Range', x.rng, 'rng'], ['Ammo', x.ammo && `${x.ammo} (${ammo ? ammo.q : 0})`]];
   } else if (x.g === 'apparel') rows = [['Ballistic resist', x.dr, 'dr'], ['Energy resist', x.er, 'er'], ['Radiation resist', x.rr, 'rr']];
   else rows = [['HP', x.hp], ['Rads', x.rad], ['Effect', x.ex]];
-  rows.push(['Mods', x.mods], ['Weight', x.w, 'w']);
+  rows.push(['Mods', x.mods], ['Weight', x.w != null ? weightText(x.w) : null, 'w']);
   if (barter()) rows.push(['Price', x.price != null ? `${x.price} each` : null]);
   else rows.push(['Value', x.v, 'v'], ['Value/weight', perWeight(x) ?? '–']);
   return rows.filter(r => r[1] != null && r[1] !== '')
@@ -194,7 +195,7 @@ function render() {
       + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">${title}</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
       + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${svg(x.i)}</span>`
         + `<span class="nm"><span class="label">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}</span>${x.fav ? MARKS.fav : ''}${x.eq ? MARKS.eq : ''}${s && theft() ? MARKS.steal : ''}${tag(x)}</span>`
-        + C.map(k => `<span class="c ${k}">${esc(COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
+        + C.map(k => `<span class="c ${k}">${esc(k === 'WT' && x.w != null ? weightText(x.w) : COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
       + `<div class="boxes">${boxes}</div>`;
   });
   $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${esc(chosen.n)}</h2>${statRows(chosen)}${cardNote(chosen)}` : '';

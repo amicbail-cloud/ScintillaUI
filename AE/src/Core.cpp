@@ -166,26 +166,57 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
         {"bShowStealth", "showStealth", 1},
         {"bDialogueBox", "dialogueBox", 1},
         {"bFavouritesWheel", "favouritesWheel", 1},
-        {"bTransferMenu", "transferMenu", 1}
+        {"bTransferMenu", "transferMenu", 1},
+        {"bQuestPanel", "questPanel", 1},
+        {"bFavouritesRightOnly", "favouritesRightOnly", 1},
+        {"bEnemyLevel", "enemyLevel", 1},
+        {"bItemInfo", "itemInfo", 1},
+        {"bFallUIIcons", "fallUIIcons", 0}
     };
     for (const auto& setting : booleans) settings[setting.hud] = get(setting.ini, setting.fallback, 1) != 0;
     struct Element { const char* ini; const char* hud; int fallback; };
     constexpr Element elements[] = {
-        {"iHealth", "health", 0},
-        {"iStamina", "stamina", 0},
-        {"iStatusIcons", "status", 0},
-        {"iLevelBar", "level", 0},
-        {"iLocation", "location", 0},
-        {"iCompass", "compass", 1},
-        {"iQuestTracker", "tracker", 0},
-        {"iCompanions", "companions", 0},
-        {"iWeapon", "weapon", 0},
-        {"iLimbs", "limbs", 0},
-        {"iEffects", "effects", 0},
-        {"iCrosshair", "crosshair", 1}
+        {"iHealth", "health", 3},
+        {"iStamina", "stamina", 3},
+        {"iStatusIcons", "status", 3},
+        {"iLevelBar", "level", 3},
+        {"iLocation", "location", 3},
+        {"iCompass", "compass", 3},
+        {"iQuestTracker", "tracker", 3},
+        {"iCompanions", "companions", 3},
+        {"iWeapon", "weapon", 3},
+        {"iLimbs", "limbs", 3},
+        {"iEffects", "effects", 3},
+        {"iCrosshair", "crosshair", 3}
     };
     const char* modes[] = {"dynamic", "on", "off"};
-    for (const auto& element : elements) settings["elements"][element.hud] = modes[get(element.ini, element.fallback, 2)];
+    // A part on "Same as everything" (3) follows the Show everything switch.
+    const int all = get("iAll", 1, 2);
+    for (const auto& element : elements) {
+        const int own = get(element.ini, element.fallback, 3);
+        settings["elements"][element.hud] = modes[own == 3 ? all : own];
+    }
+    const char* fxModes[] = {"dynamic", "on", "off"};
+    settings["fx"] = Json{{"style", get("iFxStyle", 1, 1)}, {"weapons", fxModes[get("iFxWeapons", 0, 2)]},
+                          {"bars", get("iFxBars", 0, 1) == 0 ? "dynamic" : "off"}};
+    // Where each movable part sits: zone 0-7, then order in that zone.
+    struct Place { const char* key; const char* name; int zone; int order; };
+    constexpr Place places[] = {
+        {"compass", "Compass", 1, 1},
+        {"enemy", "Enemy", 1, 2},
+        {"banner", "Banner", 1, 3},
+        {"notifications", "Notifications", 2, 1},
+        {"tracker", "Tracker", 2, 2},
+        {"location", "Location", 5, 1},
+        {"level", "Level", 5, 2},
+        {"bars", "Bars", 5, 4},
+        {"limbs", "Limbs", 7, 1},
+        {"equipment", "Equipment", 7, 2}
+    };
+    for (const auto& place : places) {
+        const std::string zone = std::string("i") + place.name + "Zone", order = std::string("i") + place.name + "Order";
+        settings["layout"][place.key] = Json::array({get(zone.c_str(), place.zone, 7), std::max(1, get(order.c_str(), place.order, 11))});
+    }
     constexpr std::pair<const char*, const char*> contexts[] = {
         {"iCtxAds", "ads"}, {"iCtxScope", "scope"}, {"iCtxVats", "vats"}, {"iCtxDialogue", "dialogue"},
         {"iCtxWheel", "wheel"}, {"iCtxWorkshop", "workshop"}, {"iCtxPowerArmor", "powerarmor"}, {"iCtxScene", "scene"}
@@ -219,10 +250,7 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["lootScale"] = std::max(50, get("iLootScale", 100, 150)) / 100.0;
     settings["subtitleScale"] = std::max(50, get("iSubtitleScale", 100, 150)) / 100.0;
     // Options ported from EmberUI.
-    if (const int all = get("iAll", 0, 3); all > 0)
-        for (const auto& element : elements) settings["elements"][element.hud] = modes[all - 1];
     settings["distanceUnits"] = get("iDistanceUnits", 0, 1) == 1 ? "ft" : "m";
-    settings["elementalEffects"] = get("bElementalEffects", 1, 1) != 0;
     settings["favouritesView"] = get("iFavouritesView", 0, 1) == 1 ? "list" : "wheel";
     settings["favouritesDetail"] = get("bFavouritesDetail", 1, 1) != 0;
     settings["dialogueSide"] = get("iDialogueSide", 0, 1) == 1 ? "left" : "right";
@@ -231,13 +259,7 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["subtitlePlace"] = get("iSubtitlePlace", 0, 8);
     const char* fonts[] = {"standard", "garamond", "fell", "caveat"};
     settings["font"] = fonts[get("iFont", 0, 3)];
-    settings["questStyle"] = get("iQuestStyle", 0, 1) == 0 ? "detailed" : "simple";
     settings["questHideUnstarted"] = get("bQuestHideUnstarted", 1, 1) != 0;
-    constexpr std::pair<const char*, const char*> positions[] = {
-        {"iPosCompass", "compass"}, {"iPosTracker", "tracker"}, {"iPosWeapon", "weapon"},
-        {"iPosVitals", "vitals"}, {"iPosEffects", "effects"}, {"iPosFeed", "feed"}
-    };
-    for (const auto& [ini, hud] : positions) settings["positions"][hud] = get(ini, 0, 8);
     return settings;
 }
 ReplayFile ReadReplay(std::istream& input, const Json& schemaJson) {

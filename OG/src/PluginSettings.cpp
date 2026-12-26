@@ -20,9 +20,11 @@ void SendSettings() {
     favouritesWheel = settings.value("favouritesWheel", true);
     favouritesSpeed = settings.value("favouritesSpeed", 25);
     favouritesList = settings.value("favouritesView", std::string("wheel")) == "list";
-    questDetailed = settings.value("questStyle", std::string("detailed")) == "detailed";
     questHideUnstarted = settings.value("questHideUnstarted", true);
     transferMenu = settings.value("transferMenu", true);
+    questPanel = settings.value("questPanel", true);
+    favouritesRightOnly = settings.value("favouritesRightOnly", true);
+    itemInfo = settings.value("itemInfo", true);
     transferDrop = settings.value("transferModelDrop", 30);
     transferScale = settings.value("transferModelScale", 100);
     Scintilla::Mines::SetEnabled(settings.value("mineWarnings", true));

@@ -734,6 +734,41 @@ void LootDetail(Json& out, RE::TESBoundObject* object, const std::string& name) 
 }
 }
 
+// The game's prompt gives only a name, so find that item among the references around the player:
+// the one with that name, within reach, closest to the way the player faces.
+Json ReadAimed(const std::string& name) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* cell = player ? player->parentCell : nullptr;
+    if (!cell || name.empty()) return nullptr;
+    const std::string want = LowerCase(name);
+    const auto& at = player->data.location;
+    const float heading = player->data.angle.z;
+    RE::TESBoundObject* best = nullptr;
+    double bestScore = 1e9;
+    {
+        RE::BSAutoLock guard{cell->spinLock};
+        for (auto& ref : cell->references) {
+            if (!ref) continue;
+            const double dx = ref->data.location.x - at.x, dy = ref->data.location.y - at.y;
+            const double distance = std::sqrt(dx * dx + dy * dy);
+            if (distance > 350.0) continue;
+            auto* base = ref->GetObjectReference();
+            if (!base || !(base->As<RE::TESObjectWEAP>() || base->As<RE::TESObjectARMO>() || base->As<RE::AlchemyItem>() ||
+                           base->As<RE::TESAmmo>() || base->As<RE::TESObjectMISC>() || base->As<RE::TESObjectBOOK>()))
+                continue;
+            const char* display = ref->GetDisplayFullName();
+            if (!display || LowerCase(CleanName(ToUtf8(display), false)) != want) continue;
+            const double off = std::abs(std::remainder(std::atan2(dx, dy) - heading, 6.283185307179586));
+            const double score = distance + off * 200.0;
+            if (score < bestScore) { bestScore = score; best = base; }
+        }
+    }
+    if (!best) return nullptr;
+    Json out = Json::object();
+    LootDetail(out, best, name);
+    return out;
+}
+
 Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string* log) {
 #if defined(SCINTILLA_AE)
     AE_GATE("bQuickLoot", nullptr);
@@ -941,6 +976,32 @@ void ForEachActiveEffect(Visit&& visit) {
         visit(*effect, Name(effect->spell), setting ? Name(setting) : std::string{});
     }
 }
+}
+
+// What has newly landed on the player, told apart by the effect's English name. Food and chems are left out.
+Json ReadStruck() {
+    constexpr std::pair<std::string_view, const char*> kLooks[] = {
+        {"burn", "fire"}, {"incendiary", "fire"}, {"cryo", "frost"}, {"freez", "frost"}, {"shock", "shock"},
+        {"electri", "shock"}, {"poison", "poison"}, {"bleed", "bleed"}, {"radiation", "radiation"}, {"plasma", "plasma"}};
+    static std::vector<const RE::ActiveEffect*> seen;
+    std::vector<const RE::ActiveEffect*> now;
+    Json out = Json::array();
+    ForEachActiveEffect([&](const RE::ActiveEffect& effect, const std::string& name, const std::string& baseName) {
+        if (effect.spell->As<RE::AlchemyItem>()) return;
+        std::string text = name + " " + baseName;
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (text.find("resist") != std::string::npos) return;
+        const bool drain = text.find("drain") != std::string::npos;
+        const char* look = drain ? "drainsp" : nullptr;
+        for (const auto& [word, fx] : kLooks)
+            if (!look && text.find(word) != std::string::npos) look = fx;
+        if (!look) return;
+        now.push_back(&effect);
+        if (std::find(seen.begin(), seen.end(), &effect) == seen.end())
+            out.push_back(Json{{"bar", drain ? "ap" : "hp"}, {"fx", look}});
+    });
+    seen = std::move(now);
+    return out;
 }
 
 std::map<std::string, float> ReadIllnesses(float timescale) {

@@ -52,6 +52,18 @@ def png_alpha_rows(data):
 
 
 class HudTests(unittest.TestCase):
+    def test_quest_panel_slides_in_and_resets_with_a_snapshot(self):
+        self.send({"quest": {"panel": True, "eyebrow": "Quest updated", "title": "Jewel of the Commonwealth", "ms": 60000, "summary": "A lead in Diamond City.",
+                             "objectives": [{"t": "Find Diamond City", "done": True, "just": True}, {"t": "Ask about Shaun", "done": False}]}})
+        shown = lambda: self.page.locator("#qpanel").evaluate("e => e.classList.contains('show')")
+        self.assertTrue(shown())
+        self.assertFalse(self.page.locator("#quest").evaluate("e => e.classList.contains('show')"))
+        self.assertEqual(self.page.locator("#qpObj li.done.just").count(), 1)
+        self.assertEqual(self.page.locator("#qpObj li.now").count(), 1)
+        self.assertEqual(self.page.locator("#qpSum").text_content(), "A lead in Diamond City.")
+        self.send({"reset": True})
+        self.assertFalse(shown())
+
     @classmethod
     def setUpClass(cls):
         cls.runtime = sync_playwright().start()
@@ -1020,11 +1032,13 @@ class HudTests(unittest.TestCase):
         self.send({"context": {"powerArmor": False, "menus": []}})
         self.assertAlmostEqual(self.box("#vitals")["left"], 74.6667, delta=.1)
 
-    def test_standard_and_narrow_screens_keep_original_layout(self):
+    def test_standard_screens_and_tall_screen_edges(self):
+        """16:9 is unchanged; on a taller screen the bottom parts sit at the true bottom while the crosshair stays central."""
         for width, height, left, top, bottom in (
                 (1920, 1080, 56, 540, 56),
                 (3840, 2160, 112, 1080, 112),
-                (1280, 1024, 37.3333, 512, 189.3333)):
+                (1280, 1024, 37.3333, 512, 37.3333),
+                (1920, 1200, 56, 600, 56)):
             with self.subTest(width=width, height=height):
                 self.resize_hud(width, height)
                 self.assertAlmostEqual(self.box("#vitals")["left"], left, delta=.1)
@@ -1344,6 +1358,7 @@ class HudTests(unittest.TestCase):
 
     def test_favourites_icon_pack(self):
         """Catches the optional icon pack not being used (or breaking the wheel) when it is present: items match icons by name, with group fallbacks."""
+        self.send({"settings": {"fallUIIcons": True}})
         self.page.evaluate("""() => { window.FALLUI_ICONS = {}; ["AssaultRifle", "CombatKnife", "Pistol10mm", "MedSyringe", "Grenade", "MineCryo", "Shirt", "Minigun"].forEach(n => window.FALLUI_ICONS[n] = { w: 26, h: 26, g: '<path class="pk-' + n + '" d="M0 0H26V26H0Z"/>' }); }""")
         slots = [
             {"k": 0, "n": "Assault Rifle", "g": "rifle", "ic": "rifle", "a": "EQUIP", "s": []},

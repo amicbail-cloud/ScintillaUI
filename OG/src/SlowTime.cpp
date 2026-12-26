@@ -1,5 +1,7 @@
 #include "PluginState.h"
 #include <cmath>
+#include <map>
+#include <string>
 
 // Slows the game while the favourites wheel is up, and gives the speed back when it closes.
 namespace Scintilla::Plugin {
@@ -22,9 +24,42 @@ void SetSpeed(float multiplier) {
     set(reinterpret_cast<void*>(timer.address()), multiplier, true);
 #endif
 }
+
+// On a controller the game opens favourites from any D-pad direction. Unbinding up, down and left in the
+// gameplay control map leaves only right; turning the setting off puts the bindings back.
+// The dialogue menu (XDI) reads those same events to move through its list, so they are also put back for
+// as long as it is open. XDI itself stops favourites from opening there.
+void FavouriteButtonsTick() {
+    static std::map<std::string, std::int32_t> removed;
+    static bool listed = false;
+    auto* controls = RE::ControlMap::GetSingleton();
+    if (!controls) return;
+    auto* context = controls->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)];
+    if (!context) return;
+    auto& mappings = context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)];
+    if (mappings.empty()) return;
+    const auto* ui = RE::UI::GetSingleton();
+    const bool rightOnly = favouritesRightOnly && !(ui && ui->GetMenuOpen(RE::BSFixedString("DialogueMenu")));
+    for (auto& mapping : mappings) {
+        const std::string name = mapping.eventID.c_str();
+        const auto key = mapping.inputKey;
+        if (!listed && (key == 0x1 || key == 0x2 || key == 0x4 || key == 0x8))
+            spdlog::info("Favourites: D-pad 0x{:X} is bound to '{}'", key, name);
+        const bool favourite = _strnicmp(name.c_str(), "Quickkey", 8) == 0 || _strnicmp(name.c_str(), "Favorite", 8) == 0;
+        if (!favourite) continue;
+        if (rightOnly && (key == 0x1 || key == 0x2 || key == 0x4)) {
+            removed[name] = key;
+            mapping.inputKey = RE::ControlMap::kInvalid;
+        } else if (!rightOnly && key == static_cast<std::int32_t>(RE::ControlMap::kInvalid)) {
+            if (const auto found = removed.find(name); found != removed.end()) mapping.inputKey = found->second;
+        }
+    }
+    listed = true;
+}
 }
 
 void SlowTimeTick() {
+    FavouriteButtonsTick();
     static float applied = 0.0F;   // what we set, or 0 while the game runs at its own speed
     const auto* ui = RE::UI::GetSingleton();
     const bool want = session && options.live && favouritesSpeed < 100 && ui && ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu"));

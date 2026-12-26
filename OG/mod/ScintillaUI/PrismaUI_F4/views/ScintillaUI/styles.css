@@ -108,6 +108,20 @@ body{font-family:var(--f-label)}
 .qbanner.alert .q-obj li::before{content:"!";color:var(--rad)}
 .qbanner.good .q-eye{color:var(--pip)}
 .qbanner.good .q-rule{background:linear-gradient(90deg,transparent,var(--pip),transparent)}
+.qpanel{left:0;top:300px;width:460px;box-sizing:border-box;padding:18px 26px 20px 40px;background:linear-gradient(90deg,rgba(14,14,12,.94),rgba(14,14,12,.82) 80%,rgba(14,14,12,.62));border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-right:3px solid var(--cyan);opacity:0;visibility:hidden;transform:translateX(-105%);transition:transform .45s ease-out,opacity .45s,visibility 0s .45s}
+.qpanel.show{opacity:1;visibility:visible;transform:translateX(0);transition:transform .45s ease-out,opacity .3s}
+.qp-eye{font-family:var(--f-mono);font-size:calc(13px*var(--ts,1));letter-spacing:.2em;text-transform:uppercase;color:var(--cyan)}
+.qpanel.good .qp-eye{color:var(--pip)}
+.qpanel.good{border-right-color:var(--pip)}
+.qp-title{margin-top:4px;font-family:var(--f-label);font-size:calc(28px*var(--ts,1));font-weight:700;line-height:1.15;text-transform:uppercase}
+.qp-rule{height:1px;margin:10px 0 4px;background:linear-gradient(90deg,var(--cyan),transparent)}
+.qp-sum{margin:6px 0 2px;font-size:calc(17px*var(--ts,1));line-height:1.35;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.qp-sum[hidden]{display:none}
+.qp-obj{list-style:none;margin:0;padding:0}
+.qp-obj li{display:flex;gap:10px;margin-top:9px;font-size:calc(19px*var(--ts,1));line-height:1.25}
+.qp-obj i{flex:none;width:18px;text-align:center;font-style:normal;color:var(--cyan)}
+.qp-obj li.done{color:var(--muted)}
+.qp-obj li.just{font-weight:700}
 .qbanner{left:50%;top:176px;width:760px;text-align:center;opacity:0;transform:translate(-50%,-8px);transition:opacity .5s,transform .5s}
 .qbanner.show{opacity:1;transform:translate(-50%,0)}
 .q-eye{font-family:var(--f-mono);font-size:calc(15px*var(--ts,1));letter-spacing:0.170em;text-transform:uppercase;color:var(--cyan)}
@@ -826,3 +840,31 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .fav-hint span{color:#8f8a7d}
 .fav-hint span:first-child,.fav-hint span:last-child,.fav-hint span.hot{color:#d8d2c2}
 .fav-hint span.hot{color:#f0b04a}
+
+/* Placement zones (EmberUI layout rules); only used once a part has been moved. */
+.zone{position:absolute;display:flex;flex-direction:column;gap:14px;pointer-events:none;z-index:2}
+.zone.L{left:56px;align-items:flex-start;text-align:left}
+.zone.C{left:50%;align-items:center;text-align:center;transform:translateX(-50%)}
+.zone.R{right:56px;align-items:flex-end;text-align:right}
+.zone.T{top:24px}
+.zone.M{top:50%;transform:translateY(-50%)}
+.zone.B{bottom:56px}
+.zone > .zoned{position:static;width:auto;height:auto}
+.zone > .cg.zoned{display:flex;flex-direction:column;align-items:inherit}
+.zone > .cg.zoned > *,.zone > .zoned:not(.cg){position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;margin:0}
+.stage.no-enemy-level #tLvl{display:none}
+
+/* Extended item information under the aimed name. */
+.h-info{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;gap:14px;text-shadow:0 1px 2px #000;font-family:var(--f-mono);font-size:calc(14px*var(--ts,1));letter-spacing:.08em;color:var(--muted)}
+.h-info b{color:var(--ink)}
+
+/* Icon pack pictures on the weapon readout and the aimed item. */
+.wicon{display:block;width:44px;height:44px;margin:0 0 2px auto}
+.wicon[hidden]{display:none}
+.h-icon{width:22px;height:22px;align-self:center}
+
+/* On screens taller than 16:9 (16:10 handhelds) the edge parts sit at the true top and bottom, as in EmberUI.
+   The crosshair, prompt, warnings and world markers stay where they are. */
+.stage .msg,.stage .target,.stage .feed,.stage .rcol,.stage .lvlup,.stage .qbanner,.stage .qpanel,.stage .perkpop,.stage .compass,.stage .limbbox,.stage .zone.T{margin-top:calc(-1 * var(--drop,0px))}
+.stage .vitals,.stage .kit,.stage .critm,.stage .fusion,.stage .stealth,.stage .subs,.stage .zone.B{margin-bottom:calc(-1 * var(--drop,0px))}
+.stage .dlg{margin-top:var(--drop,0px)}

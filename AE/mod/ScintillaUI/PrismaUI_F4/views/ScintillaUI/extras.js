@@ -6,8 +6,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var set = {
     dialogueSide: "right", dialogueName: true, subtitlePlace: 0, talkSubtitlePlace: 0, font: "standard",
-    favouritesView: "wheel", favouritesDetail: false, elementalEffects: false, questStyle: "simple",
-    positions: {}
+    favouritesView: "wheel", favouritesDetail: false
   };
   var favourites = null;
 
@@ -119,77 +118,6 @@
     place($("subs"), set.subtitlePlace === 9 ? 0 : set.subtitlePlace, null, 760);
   }
 
-  /* ---- detailed quest panel ---- */
-  var panel = document.createElement("div"), panelTimer = 0;
-  panel.className = "qpanel";
-  var banner = $("quest");
-  if (banner) banner.parentNode.appendChild(panel);
-  function questPanel(q) {
-    if (set.questStyle !== "detailed" || !banner || q.tone === "alert") {
-      stage.classList.remove("qpanel-open");
-      return;
-    }
-    panel.innerHTML = '<div class="qp-eye">' + esc(q.eyebrow || "Quest completed") + "</div><h3>" + esc(q.title || "") + "</h3>" +
-      (q.text ? "<p>" + esc(q.text) + "</p>" : "") + "<ul>" + (q.objectives || []).map(function (o) {
-        return "<li" + (o.done ? ' class="done"' : "") + ">" + esc(o.t) + "</li>";
-      }).join("") + "</ul>";
-    stage.classList.add("qpanel-open");
-    panel.classList.add("show");
-    clearTimeout(panelTimer);
-    panelTimer = setTimeout(function () {
-      panel.classList.remove("show");
-      stage.classList.remove("qpanel-open");
-    }, q.text ? 12000 : 7000);
-  }
-
-  /* ---- where parts sit ---- */
-  var PARTS = { compass: "compass", tracker: "tracker", weapon: "ammo", vitals: "vitals", effects: "effects", feed: "feed" };
-  var moved = {};
-  function drawPositions() {
-    var frame = stage.getBoundingClientRect(), scale = frame.width / 1920 || 1;
-    Object.keys(PARTS).forEach(function (key) {
-      var node = $(PARTS[key]), p = PLACES[set.positions[key] || 0];
-      if (!node || (!p && !moved[key])) return;
-      ["position", "left", "top", "right", "bottom"].forEach(function (k) { node.style[k] = ""; });
-      moved[key] = !!p;
-      if (!p) return;
-      var absolute = getComputedStyle(node).position === "absolute";
-      if (!absolute) node.style.position = "relative";
-      var r = node.getBoundingClientRect();
-      var w = r.width / scale, h = r.height / scale, x = (r.left - frame.left) / scale, y = (r.top - frame.top) / scale;
-      var tx = p[0] === 0 ? 40 : p[0] === 1 ? (1920 - w) / 2 : 1880 - w;
-      var ty = p[1] === 0 ? 40 : p[1] === 1 ? (1080 - h) / 2 : 1040 - h;
-      var dx = tx - x, dy = ty - y;
-      if (absolute) {
-        var l = node.offsetLeft, t = node.offsetTop;
-        node.style.right = "auto";
-        node.style.bottom = "auto";
-        node.style.left = l + dx + "px";
-        node.style.top = t + dy + "px";
-      } else {
-        node.style.left = dx + "px";
-        node.style.top = dy + "px";
-      }
-    });
-  }
-
-  /* ---- elemental effects on the weapon name and, for radiation, the health bar ---- */
-  var radTimer = 0;
-  function drawElements() {
-    var name = $("wName");
-    if (!name) return;
-    var legendary = $("wLegTxt");
-    var el = set.elementalEffects ? element(name.textContent + " " + (legendary ? legendary.textContent : "")) : "";
-    if (name.getAttribute("data-el") !== el) name.setAttribute("data-el", el);
-  }
-  function radiation() {
-    var bar = $("k-hp");
-    if (!set.elementalEffects || !bar) return;
-    bar.classList.add("radhit");
-    clearTimeout(radTimer);
-    radTimer = setTimeout(function () { bar.classList.remove("radhit"); }, 1400);
-  }
-
   window.hudUpdate = function (data) {
     base(data);
     try {
@@ -202,10 +130,6 @@
       if (d.favourites !== undefined || changed) drawFavourites();
       if (d.dialogue !== undefined) speakerAt = (d.dialogue && d.dialogue.lineAt) || null;
       if (d.dialogue !== undefined || d.subtitle !== undefined || changed) drawDialogue();
-      if (d.quest) questPanel(d.quest);
-      if (d.radsGain) radiation();
-      drawElements();
-      if (changed || Object.keys(set.positions).length) drawPositions();
     } catch (e) {
       console.error("hudUpdate", e);
     }

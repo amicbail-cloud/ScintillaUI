@@ -76,6 +76,14 @@
         <ul class="q-obj" id="qObj"></ul>
       </div></div>
 
+      <div class="cg" data-g="banner"><div class="w qpanel" id="qpanel" role="status" aria-live="polite">
+        <div class="qp-eye" id="qpEye">Quest updated</div>
+        <div class="qp-title" id="qpTitle"></div>
+        <div class="qp-rule"></div>
+        <p class="qp-sum" id="qpSum"></p>
+        <ul class="qp-obj" id="qpObj"></ul>
+      </div></div>
+
       <div class="cg" data-g="cross" data-crosshair><div class="w cross" id="cross">
         <div class="ring" id="ring"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
         <span class="dot"></span>
@@ -179,6 +187,7 @@
           <div class="ammo" id="ammo">
             <div class="adren" id="adren" hidden><span class="ad-segs" id="adSegs"></span><small>Adrenaline <b id="adRank">0</b></small></div>
             <div class="wleg" id="wLeg" hidden><svg viewBox="0 0 12 12"><path d="M6 .8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z"/></svg><span id="wLegTxt"></span></div>
+            <svg class="wicon" id="wIcon" viewBox="-32 -32 64 64" aria-hidden="true" hidden></svg>
             <div class="wname" id="wName">10mm Pistol</div>
             <div class="mag"><span class="clip" id="clip">12</span><span class="sep"></span><span class="res" id="res">216</span></div>
             <div class="nade" id="nadeRow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="14" r="6.5"/><path d="M9 7.5h4V5h-4zM13 6h3l2 2" stroke-linejoin="round"/></svg><b id="nade">08</b><span class="nn" id="nadeName">FRAG</span></div>
@@ -457,4 +466,7 @@ hudUpdate('{"paused":true}')       // freeze timers while menus are open
 <script src="icons-fallui.js"></script>
 <script src="hud.js"></script>
 <script src="extras.js"></script>
+<script src="fx-engine.js"></script>
+<script src="fx-live.js"></script>
+<script src="layout.js"></script>
 </body></html>
