@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, qol-from-emberui]
     tags: ["v*"]
 
 jobs:
@@ -25,6 +25,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: node --check "mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/hud.js"
+      - run: node --check "mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/extras.js"
       - run: pip install pytest playwright jsonschema
       - run: python -m playwright install --with-deps chromium
       - run: python tools/replay.py
@@ -108,6 +109,42 @@ jobs:
         with:
           name: ae-dll
           path: AE/build/ae-experimental/ScintillaUI.dll
+          if-no-files-found: error
+
+  # Installable zips for trying a branch in game, without publishing a release.
+  test-package:
+    if: github.ref == 'refs/heads/qol-from-emberui'
+    needs: [hud, og-build, ae-build]
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        include:
+          - variant: AE
+            dll: ae-dll
+          - variant: OG
+            dll: og-dll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.dll }}
+          path: dl
+      - name: Assemble the mod folder
+        shell: pwsh
+        run: |
+          $v = '${{ matrix.variant }}'
+          $mod = Join-Path $v 'mod/ScintillaUI'
+          $plugins = Join-Path $mod 'F4SE/Plugins'
+          New-Item -ItemType Directory -Force -Path (Join-Path $plugins 'ScintillaUI') | Out-Null
+          Copy-Item -LiteralPath 'dl/ScintillaUI.dll' -Destination $plugins -Force
+          if ($v -eq 'AE') { Copy-Item -LiteralPath 'AE/ae/ScintillaUI.ini' -Destination $plugins -Force }
+          Copy-Item -LiteralPath (Join-Path $v 'examples/messages.jsonl') -Destination (Join-Path $plugins 'ScintillaUI/replay.jsonl') -Force
+          Copy-Item -LiteralPath (Join-Path $v 'schema/hud-messages.schema.json') -Destination (Join-Path $plugins 'ScintillaUI') -Force
+          Copy-Item -LiteralPath (Join-Path $v 'third_party/licenses') -Destination $mod -Recurse -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScintillaUI-test-${{ matrix.variant }}
+          path: ${{ matrix.variant }}/mod/ScintillaUI
           if-no-files-found: error
 
   release:
