@@ -26,14 +26,21 @@ CONTEXTS = dict(zip(
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
 BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu")
+BOOLS.update(bElementalEffects="elementalEffects", bFavouritesDetail="favouritesDetail", bDialogueName="dialogueName",
+             bQuestHideUnstarted="questHideUnstarted")
+POSITIONS = {"iPos" + part: part.lower() for part in "Compass Tracker Weapon Vitals Effects Feed".split()}
 # whole numbers the menu passes straight through
 NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelDrop": "transferModelDrop",
-           "iTransferModelScale": "transferModelScale"}
+           "iTransferModelScale": "transferModelScale",
+           "iTalkSubtitlePlace": "talkSubtitlePlace", "iSubtitlePlace": "subtitlePlace"}
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),
                 "vitals compass kit party tracker effects cross".split()))
 ENUMS = {"iTextReadability": ("textReadability", ["off", "subtle", "strong"]),
          "iShowWeight": ("showWeight", ["near", "always", "never"]),
-         "iMutationNotices": ("mutationNotices", ["bar", "feed", "off"])}
+         "iMutationNotices": ("mutationNotices", ["bar", "feed", "off"]),
+         "iDistanceUnits": ("distanceUnits", ["m", "ft"]), "iFavouritesView": ("favouritesView", ["wheel", "list"]),
+         "iDialogueSide": ("dialogueSide", ["right", "left"]), "iFont": ("font", ["standard", "garamond", "fell", "caveat"]),
+         "iQuestStyle": ("questStyle", ["detailed", "simple"])}
 ACTIVATE = {"ads": {"ads": True}, "scope": {"menus": ["ScopeMenu"]},
             "vats": {"menus": ["VATSMenu"]}, "dialogue": {"menus": ["DialogueMenu"]},
             "wheel": {"menus": ["FavoritesMenu"]}, "workshop": {"menus": ["WorkshopMenu"]},
@@ -69,6 +76,17 @@ class McmElementTests(unittest.TestCase):
             self.assertEqual(by_id[ini]["valueOptions"]["options"], ["Dynamic", "Always on", "Always off"], ini)
             for value, mode in enumerate(("dynamic", "on", "off")):
                 self.assertEqual(native({ini: value}, elements=True)["settings"]["elements"][name], mode, ini)
+
+
+class McmQuickSwitchTests(unittest.TestCase):
+    def test_show_everything_overrides_each_part(self):
+        for value, mode in enumerate(("dynamic", "on", "off"), 1):
+            elements = native({"iAll": value, "iCompass": 2}, elements=True)["settings"]["elements"]
+            self.assertEqual(set(elements.values()), {mode})
+
+    def test_use_defaults_ignores_choices(self):
+        self.assertEqual(native({"bUseDefaults": 1, "iFont": 2, "iCompass": 2}, elements=True),
+                         native({}, elements=True))
 
 
 class McmRegressionTests(unittest.TestCase):
@@ -122,7 +140,7 @@ class McmRegressionTests(unittest.TestCase):
         }""")
 
     def test_every_mcm_value_maps_through_native_settings_without_arrival_coupling(self):
-        supported = set(BOOLS) | set(CONTEXTS) | set(ENUMS) | set(CALM) | set(NUMBERS) | {"iIdleOpacity", "iMaxEffectHours", "iCalmDelay", "iTextScale", "iIconScale", "iRingScale", "iDialogueScale", "iSubtitleScale", "iLootScale", "iHitMarkerOpacity"}
+        supported = set(BOOLS) | set(CONTEXTS) | set(ENUMS) | set(CALM) | set(NUMBERS) | {"iIdleOpacity", "iMaxEffectHours", "iCalmDelay", "iTextScale", "iIconScale", "iRingScale", "iDialogueScale", "iSubtitleScale", "iLootScale", "iHitMarkerOpacity", "iAll", "bUseDefaults"} | set(POSITIONS)
         # replaced in the menu by the Dynamic / Always on / Always off choices
         replaced = set("iIdleOpacity bShowLevelBar bShowCrosshair bHideFullVitals bLocationOnArrival bHideHealthyFigure "
                        "bSurvivalEnemyMarkers iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split())
@@ -147,6 +165,8 @@ class McmRegressionTests(unittest.TestCase):
                         expected[name] = values[value]
                     elif key in NUMBERS:
                         expected[NUMBERS[key]] = value
+                    elif key in POSITIONS:
+                        expected["positions"][POSITIONS[key]] = value
                     elif key == "iIdleOpacity":
                         expected["idleOpacity"] = value / 100
                     elif key == "iHitMarkerOpacity":
@@ -209,7 +229,7 @@ class McmRegressionTests(unittest.TestCase):
         count = 0
         for control in CONTROLS:
             key = control["id"].split(":")[0]
-            if key == "bLocationOnArrival":
+            if key in ("bLocationOnArrival", "bUseDefaults"):  # defaults deliberately ignore every other choice
                 continue
             for value in choices(control):
                 with self.subTest(control=key, value=value):

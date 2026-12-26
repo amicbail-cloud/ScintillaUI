@@ -624,6 +624,7 @@
     focusId = null;
 
   function fmtDist(m) {
+    if (S.settings.distanceUnits === "ft") return Math.round(m * 3.28084) + " ft";
     return m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
   }
 
@@ -3457,6 +3458,7 @@
       stage.style.setProperty("--ds", S.settings.dialogueScale);
       layoutDialogueSoon();
     }
+    if (x.distanceUnits !== undefined) S.settings.distanceUnits = x.distanceUnits;
     if (x.subtitleScale !== undefined) {
       S.settings.subtitleScale = clamp(+x.subtitleScale || 1, .5, 1.5);
       stage.style.setProperty("--ss", S.settings.subtitleScale);

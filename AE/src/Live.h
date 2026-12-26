@@ -82,6 +82,7 @@ struct NativeHudRequest {
     bool hidePaBattery = false;
     bool dialogue = false;
     bool favourites = false;
+    bool favouritesList = false;
 };
 NativeHudSnapshot LatestNativeHud();
 void RequestNativeHud(NativeHudRequest request);

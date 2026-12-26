@@ -1,5 +1,6 @@
 #include "PluginState.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Scintilla::Plugin {
@@ -88,6 +89,20 @@ void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message) {
     }
     if (!questBaseline) { questsSeen = std::move(now); questBaseline = true; return; }
     Json banners = Json::array(), lines = Json::array();
+    // Only the Pip-Boy feed carries journal text; the engine's own quest list does not.
+    const auto feed = Scintilla::Pipboy::Latest();
+    const auto addDetail = [&](Json& banner, std::uint32_t id) {
+        if (!questDetailed) return;
+        for (const auto& quest : feed.quests)
+            if (quest.formId == id && !quest.journal.empty()) { banner["text"] = Scintilla::Live::CleanName(quest.journal, false); break; }
+        const auto found = now.find(id);
+        if (found == now.end()) return;
+        Json steps = Json::array();
+        const auto& all = found->second.objectives;
+        for (std::size_t i = all.size() > 6 ? all.size() - 6 : 0; i < all.size(); ++i)
+            steps.push_back(Json{{"t", all[i].first}, {"done", all[i].second}});
+        banner["objectives"] = std::move(steps);
+    };
     for (const auto& [id, q] : now) {
         const auto before = questsSeen.find(id);
         const auto firstOpen = [&]() -> std::string {
@@ -96,8 +111,10 @@ void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message) {
         };
         if (before == questsSeen.end()) {
             if (id == 0) continue;
+            if (questHideUnstarted && std::none_of(q.objectives.begin(), q.objectives.end(), [](const auto& o) { return !o.second; })) continue;
             Json banner{{"eyebrow", "Quest started"}, {"title", Scintilla::Live::CleanName(q.text, false)}};
             if (auto open = firstOpen(); !open.empty()) banner["objectives"] = Json::array({Json{{"t", open}}});
+            addDetail(banner, id);
             banners.push_back(std::move(banner));
             continue;
         }
@@ -107,16 +124,24 @@ void QuestEvents(const Scintilla::Pipboy::Snapshot& pip, Json& message) {
         };
         bool allDone = !q.objectives.empty(), allDoneBefore = !before->second.objectives.empty();
         for (const auto& [t, d] : before->second.objectives) allDoneBefore = allDoneBefore && d;
+        bool progressed = false;
         for (const auto& [text, done] : q.objectives) {
             allDone = allDone && done;
             const int was = wasDone(text);
+            progressed = progressed || (was == 0 && done) || (was == -1 && !done);
             if (was == 0 && done) lines.push_back(Json{{"text", text}, {"sub", "Objective completed · " + Scintilla::Live::CleanName(q.text, false)}, {"kind", "quest"}});
             else if (was == -1 && !done) lines.push_back(Json{{"text", text}, {"sub", id == 0 ? std::string("Miscellaneous") : Scintilla::Live::CleanName(q.text, false)}, {"kind", "quest"}});
         }
         if (id != 0 && allDone && !allDoneBefore) {
             Json last = Json::array();
             if (!q.objectives.empty()) last.push_back(Json{{"t", q.objectives.back().first}, {"done", true}});
-            banners.push_back(Json{{"eyebrow", "Quest completed"}, {"title", Scintilla::Live::CleanName(q.text, false)}, {"objectives", last}, {"tone", "good"}});
+            Json banner{{"eyebrow", "Quest completed"}, {"title", Scintilla::Live::CleanName(q.text, false)}, {"objectives", last}, {"tone", "good"}};
+            addDetail(banner, id);
+            banners.push_back(std::move(banner));
+        } else if (id != 0 && progressed && questDetailed) {
+            Json banner{{"eyebrow", "Quest updated"}, {"title", Scintilla::Live::CleanName(q.text, false)}};
+            addDetail(banner, id);
+            banners.push_back(std::move(banner));
         }
     }
     questsSeen = std::move(now);

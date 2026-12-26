@@ -772,6 +772,318 @@
       "valueOptions": {
         "sourceType": "ModSettingBool"
       }
+    },
+    {
+      "text": "Quick switches",
+      "type": "section"
+    },
+    {
+      "id": "iAll:Main",
+      "text": "Show everything",
+      "type": "dropdown",
+      "help": "Sets every HUD part at once. Per part leaves your choices above alone.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Per part",
+          "Dynamic",
+          "Always on",
+          "Always off"
+        ]
+      }
+    },
+    {
+      "id": "bUseDefaults:Main",
+      "text": "Use default HUD settings",
+      "type": "switcher",
+      "help": "On: the HUD ignores your changes and uses the defaults. Turn it off and your choices come back. The menu keeps showing your choices.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "iDistanceUnits:Main",
+      "text": "Distance in",
+      "type": "dropdown",
+      "help": "Units for compass distances.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Metres",
+          "Feet"
+        ]
+      }
+    },
+    {
+      "id": "bElementalEffects:Main",
+      "text": "Elemental effects",
+      "type": "switcher",
+      "help": "Colours the weapon name by its damage type (English names), and flashes the health bar when you take radiation.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "text": "Favourites options (AE edition only)",
+      "type": "section"
+    },
+    {
+      "id": "iFavouritesView:Main",
+      "text": "Favourites shown as",
+      "type": "dropdown",
+      "help": "A wheel, or a list grouped by kind. With a controller, the D-pad steps through the list.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Wheel",
+          "List"
+        ]
+      }
+    },
+    {
+      "id": "bFavouritesDetail:Main",
+      "text": "Highlighted item details",
+      "type": "switcher",
+      "help": "Shows the highlighted item in the middle of the wheel, ringed by its damage type.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "text": "Dialogue and subtitles",
+      "type": "section"
+    },
+    {
+      "id": "iDialogueSide:Main",
+      "text": "Choices on",
+      "type": "dropdown",
+      "help": "Which side the replies appear on.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Right",
+          "Left"
+        ]
+      }
+    },
+    {
+      "id": "bDialogueName:Main",
+      "text": "Speaker's name",
+      "type": "switcher",
+      "help": "Show who is speaking.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "iTalkSubtitlePlace:Main",
+      "text": "Conversation subtitle position",
+      "type": "dropdown",
+      "help": "Where the spoken line appears. Needs the dialogue box. Above the speaker follows the person you are talking to (AE edition only; elsewhere it stays put).",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right",
+          "Above the speaker"
+        ]
+      }
+    },
+    {
+      "id": "iSubtitlePlace:Main",
+      "text": "Other subtitle position",
+      "type": "dropdown",
+      "help": "Where lines spoken around you appear.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iFont:Main",
+      "text": "Lettering",
+      "type": "dropdown",
+      "help": "Used for replies and subtitles.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Standard",
+          "Garamond",
+          "IM Fell (old book)",
+          "Caveat (handwritten)"
+        ]
+      }
+    },
+    {
+      "text": "Quest pop-outs",
+      "type": "section"
+    },
+    {
+      "id": "iQuestStyle:Main",
+      "text": "Quest progress",
+      "type": "dropdown",
+      "help": "Detailed: a panel slides in with the journal entry and your steps. Simple: the banner.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Detailed",
+          "Simple"
+        ]
+      }
+    },
+    {
+      "id": "bQuestHideUnstarted:Main",
+      "text": "Hide quests you never started",
+      "type": "switcher",
+      "help": "No 'Quest started' notice for a quest that first appears with nothing left to do.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "text": "Positions",
+      "type": "section"
+    },
+    {
+      "text": "Parts moved to the same place will overlap.",
+      "type": "text"
+    },
+    {
+      "id": "iPosCompass:Main",
+      "text": "Compass position",
+      "type": "dropdown",
+      "help": "Where this part sits. Default leaves it where it was.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iPosTracker:Main",
+      "text": "Quest tracker position",
+      "type": "dropdown",
+      "help": "Where this part sits. Default leaves it where it was.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iPosWeapon:Main",
+      "text": "Weapon and ammo position",
+      "type": "dropdown",
+      "help": "Where this part sits. Default leaves it where it was.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iPosVitals:Main",
+      "text": "Health and AP position",
+      "type": "dropdown",
+      "help": "Where this part sits. Default leaves it where it was.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iPosEffects:Main",
+      "text": "Active effects position",
+      "type": "dropdown",
+      "help": "Where this part sits. Default leaves it where it was.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
+    },
+    {
+      "id": "iPosFeed:Main",
+      "text": "Pop-up notices position",
+      "type": "dropdown",
+      "help": "Where this part sits. Default leaves it where it was.",
+      "valueOptions": {
+        "sourceType": "ModSettingInt",
+        "options": [
+          "Default",
+          "Top left",
+          "Top centre",
+          "Top right",
+          "Left centre",
+          "Right centre",
+          "Bottom left",
+          "Bottom centre",
+          "Bottom right"
+        ]
+      }
     }
   ]
 }

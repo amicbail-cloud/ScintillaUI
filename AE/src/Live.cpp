@@ -1747,6 +1747,32 @@ bool ArrayItem(const V& array, std::uint32_t index, V* out) {
     }
 }
 
+// Screen position (0..1) just above the person being spoken to, or null when they are off screen.
+Json SpeakerOnScreen() {
+#if !defined(SCINTILLA_AE)
+    return nullptr;  // The OG game library's MenuTopicManager address is unverified.
+#else
+    auto* topics = RE::MenuTopicManager::GetSingleton();
+    auto* camera = RE::Main::WorldRootCamera();
+    if (!topics || !camera) return nullptr;
+    const auto speaker = topics->speaker.get();
+    if (!speaker) return nullptr;
+    auto p = speaker->data.location;
+    p.z += 140.0F;
+    const auto& m = camera->worldToCam;
+    const double w = m[3][0] * p.x + m[3][1] * p.y + m[3][2] * p.z + m[3][3];
+    if (w <= 0.00001) return nullptr;
+    double x = (m[0][0] * p.x + m[0][1] * p.y + m[0][2] * p.z + m[0][3]) / w * 0.5 + 0.5;
+    double y = (m[1][0] * p.x + m[1][1] * p.y + m[1][2] * p.z + m[1][3]) / w * 0.5 + 0.5;
+    const auto& port = camera->port;
+    if (std::abs(port.right - port.left) > 0.01) x = x * (port.right - port.left) + port.left;
+    if (std::abs(port.top - port.bottom) > 0.01) y = y * (port.top - port.bottom) + port.bottom;
+    y = 1.0 - y;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return nullptr;
+    return Json::array({std::round(x * 200) / 200, std::round(y * 200) / 200});
+#endif
+}
+
 Json ReadDialogue(bool replace) {
     static std::uintptr_t identity = 0;
     static std::map<std::string, double> hiddenFrom;  // each part's alpha before we touched it
@@ -1825,7 +1851,9 @@ Json ReadDialogue(bool replace) {
         lastSeen = seen;
         ++lines;
     }
-    return Json{{"speaker", speaker}, {"choices", choosing}, {"selected", selected}, {"options", std::move(options)}};
+    Json out{{"speaker", speaker}, {"choices", choosing}, {"selected", selected}, {"options", std::move(options)}};
+    if (auto at = SpeakerOnScreen(); !at.is_null()) out["lineAt"] = std::move(at);
+    return out;
 }
 }
 
@@ -1969,7 +1997,7 @@ struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = fals
     }
     return groups.back().back();
 }
-Json ReadFavourites(bool replace) {
+Json ReadFavourites(bool replace, [[maybe_unused]] bool asList) {
 #if !defined(SCINTILLA_AE)
     replace = false;  // the wheel drives the game's quick keys, which the 1.10 builds' headers do not expose: the game's own menu stays
 #endif
@@ -2144,7 +2172,7 @@ Json ReadFavourites(bool replace) {
             chosenSet = true;
         }
         if (padMode) {
-            if (std::hypot(pad.x, pad.y) > 0.45) chosen = WheelPick(groupOf, std::atan2(-pad.y, pad.x) * 180.0 / std::numbers::pi);
+            if (!asList && std::hypot(pad.x, pad.y) > 0.45) chosen = WheelPick(groupOf, std::atan2(-pad.y, pad.x) * 180.0 / std::numbers::pi);
             std::vector<int> ring;
             for (const auto& g : WheelGroups(groupOf)) ring.insert(ring.end(), g.begin(), g.end());
             const auto at = std::find(ring.begin(), ring.end(), chosen);
@@ -2245,7 +2273,7 @@ NativeHudSnapshot CaptureNativeHud(const NativeHudRequest& request) {
     if (request.hideExtras || appliedHiding.hideExtras || request.hidePaBattery || appliedHiding.hidePaBattery)
         HideReplacedClips(request.hideExtras, request.hidePaBattery);
     if (request.dialogue || appliedHiding.dialogue) snapshot.dialogue = ReadDialogue(request.dialogue);
-    if (request.favourites || appliedHiding.favourites) snapshot.favourites = ReadFavourites(request.favourites);
+    if (request.favourites || appliedHiding.favourites) snapshot.favourites = ReadFavourites(request.favourites, request.favouritesList);
     appliedHiding = request;
     snapshot.visibilityApplied = true;
     return snapshot;

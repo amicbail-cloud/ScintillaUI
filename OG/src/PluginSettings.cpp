@@ -19,6 +19,9 @@ void SendSettings() {
     dialogueBox = settings.value("dialogueBox", true);
     favouritesWheel = settings.value("favouritesWheel", true);
     favouritesSpeed = settings.value("favouritesSpeed", 25);
+    favouritesList = settings.value("favouritesView", std::string("wheel")) == "list";
+    questDetailed = settings.value("questStyle", std::string("detailed")) == "detailed";
+    questHideUnstarted = settings.value("questHideUnstarted", true);
     transferMenu = settings.value("transferMenu", true);
     transferDrop = settings.value("transferModelDrop", 30);
     transferScale = settings.value("transferModelScale", 100);

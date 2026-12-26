@@ -37,6 +37,7 @@ struct Quest {
     std::string text;
     bool active = false;
     std::vector<Objective> objectives;
+    std::string journal;
 };
 
 struct Snapshot {

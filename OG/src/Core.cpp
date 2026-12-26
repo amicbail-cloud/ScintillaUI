@@ -137,7 +137,9 @@ std::optional<NeedStage> ParseSurvivalMessage(std::string_view text) {
     for (const auto& stage : kNeedStages) if (has(stage.name)) return stage;
     return std::nullopt;
 }
-Json MakeSettings(const Ini& defaults, const Ini& overrides) {
+Json MakeSettings(const Ini& defaults, const Ini& changes) {
+    const Ini none;
+    const Ini& overrides = Setting(defaults, changes, "bUseDefaults", 0, 1) ? none : changes;
     const auto get = [&](const char* key, int fallback, int max) { return Setting(defaults, overrides, key, fallback, max); };
     Json settings = Json::object();
     struct Boolean { const char* ini; const char* hud; int fallback; };
@@ -216,6 +218,26 @@ Json MakeSettings(const Ini& defaults, const Ini& overrides) {
     settings["dialogueScale"] = std::max(50, get("iDialogueScale", 80, 120)) / 100.0;
     settings["lootScale"] = std::max(50, get("iLootScale", 100, 150)) / 100.0;
     settings["subtitleScale"] = std::max(50, get("iSubtitleScale", 100, 150)) / 100.0;
+    // Options ported from EmberUI.
+    if (const int all = get("iAll", 0, 3); all > 0)
+        for (const auto& element : elements) settings["elements"][element.hud] = modes[all - 1];
+    settings["distanceUnits"] = get("iDistanceUnits", 0, 1) == 1 ? "ft" : "m";
+    settings["elementalEffects"] = get("bElementalEffects", 1, 1) != 0;
+    settings["favouritesView"] = get("iFavouritesView", 0, 1) == 1 ? "list" : "wheel";
+    settings["favouritesDetail"] = get("bFavouritesDetail", 1, 1) != 0;
+    settings["dialogueSide"] = get("iDialogueSide", 0, 1) == 1 ? "left" : "right";
+    settings["dialogueName"] = get("bDialogueName", 1, 1) != 0;
+    settings["talkSubtitlePlace"] = get("iTalkSubtitlePlace", 0, 9);
+    settings["subtitlePlace"] = get("iSubtitlePlace", 0, 8);
+    const char* fonts[] = {"standard", "garamond", "fell", "caveat"};
+    settings["font"] = fonts[get("iFont", 0, 3)];
+    settings["questStyle"] = get("iQuestStyle", 0, 1) == 0 ? "detailed" : "simple";
+    settings["questHideUnstarted"] = get("bQuestHideUnstarted", 1, 1) != 0;
+    constexpr std::pair<const char*, const char*> positions[] = {
+        {"iPosCompass", "compass"}, {"iPosTracker", "tracker"}, {"iPosWeapon", "weapon"},
+        {"iPosVitals", "vitals"}, {"iPosEffects", "effects"}, {"iPosFeed", "feed"}
+    };
+    for (const auto& [ini, hud] : positions) settings["positions"][hud] = get(ini, 0, 8);
     return settings;
 }
 ReplayFile ReadReplay(std::istream& input, const Json& schemaJson) {

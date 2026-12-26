@@ -201,6 +201,7 @@ void Extract(const Database& db, Snapshot& out) {
             Quest quest;
             quest.formId = static_cast<std::uint32_t>(Database::Num(db.Child(q, "formID")).value_or(0));
             quest.text = Database::Str(db.Child(q, "text"));
+            quest.journal = Database::Str(db.Child(q, "desc"));
             quest.active = Database::Flag(db.Child(q, "active"));
             if (const auto* objectives = db.Lst(db.ChildId(q, "objectives").value_or(UINT32_MAX))) {
                 for (auto oref : *objectives) {

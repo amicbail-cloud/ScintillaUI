@@ -11,6 +11,7 @@ float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
 bool dialogueBox = true;
 bool favouritesWheel = true;
+bool favouritesList = false, questDetailed = true, questHideUnstarted = true;
 bool transferMenu = true;
 int transferDrop = 30, transferScale = 100, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
@@ -373,7 +374,8 @@ void LiveTick() {
                                     hide && options.hideWidgets && liveShown,
                                     options.hideVanilla && options.hideWidgets && liveShown,
                                     dialogueBox && options.hideVanilla && liveShown,
-                                    favouritesWheel && options.hideVanilla && liveShown});
+                                    favouritesWheel && options.hideVanilla && liveShown,
+                                    favouritesList});
     nativeHudActive = true;
     nativeRestorePending = false;
 }
