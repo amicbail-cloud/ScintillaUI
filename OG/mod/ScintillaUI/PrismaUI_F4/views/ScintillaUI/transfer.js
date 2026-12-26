@@ -34,6 +34,19 @@ const barter = () => mode() === 'barter';
 
 const $ = s => document.querySelector(s);
 const svg = k => `<svg viewBox="0 0 24 24">${ICONS[k] || ICONS.misc}</svg>`;
+// The FallUI picture for an item when the icon pack is installed, the drawn one otherwise.
+const PACK_KIND = { rifle: 'AssaultRifle', weapon: 'Pistol', knife: 'MeleeOneHand', grenade: 'Grenade', mine: 'Mine', apparel: 'Shirt', aid: 'MedSyringe',
+  food: 'Food', cooked: 'Meat', raw: 'Meat', drink: 'Water', booze: 'Beer', misc: 'Sack', junk: 'Tools', note: 'Paper', ammo: 'Ammo' };
+function itemIcon(x) {
+  const lib = data.fallUIIcons !== false && window.FALLUI_ICONS;
+  if (!lib || !window.ScintillaIconName) return svg(x.i);
+  const kind = PACK_KIND[x.i] || PACK_KIND[x.g];
+  // Names are only trusted to pick a more exact picture within gear; elsewhere the kind the game reports is right.
+  const named = window.ScintillaIconName({ n: x.n, g: x.g });
+  const byName = named && named !== 'Sack' && named !== 'Shirt';
+  const icon = lib[byName ? named : kind] || lib[named];
+  return icon ? `<svg class="pack" viewBox="0 0 ${icon.w} ${icon.h}">${icon.g}</svg>` : svg(x.i);
+}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const weightText = w => w > 0 && Math.round(w * 10) === 0 ? '<0.1' : Math.round(w * 10) / 10;
 const perWeight = x => x.w ? Math.round(x.v / x.w) : null;
@@ -227,7 +240,7 @@ function render() {
     const tag = x => x.in ? `<span class="tag">${s ? 'SELLING' : 'BUYING'}${x.in > 1 ? ' ' + x.in : ''}</span>` : '';
     panel.innerHTML = `<div class="subs">${(SUBS[CATS[cat][0]] || []).map(k => `<span data-sub="${k}" class="${!sub || sub === k ? 'on' : ''}">${svg(k)}</span>`).join('')}</div>`
       + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">${title}</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
-      + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${svg(x.i)}</span>`
+      + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${itemIcon(x)}</span>`
         + `<span class="nm"><span class="label">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}</span>${x.fav ? MARKS.fav : ''}${x.eq ? MARKS.eq : ''}${s && theft() ? MARKS.steal : ''}${tag(x)}</span>`
         + C.map(k => `<span class="c ${k}">${esc(k === 'WT' && x.w != null ? weightText(x.w) : COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
       + `<div class="boxes">${boxes}</div>`;

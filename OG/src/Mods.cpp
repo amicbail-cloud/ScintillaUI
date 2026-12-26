@@ -394,7 +394,7 @@ std::vector<std::string> Legendary(const RE::ExtraDataList* extra, bool explain)
         auto name = Live::CleanName(Name(mod), true);
         if (name.empty()) continue;
         if (explain) {
-            RE::BSString text;
+            RE::BSStringT<char> text;
             mod->GetDescription(text, mod);
             if (!text.empty()) name += ": " + Live::ToUtf8(text.c_str());
         }

@@ -171,7 +171,7 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
         {"bFavouritesRightOnly", "favouritesRightOnly", 1},
         {"bEnemyLevel", "enemyLevel", 1},
         {"bItemInfo", "itemInfo", 1},
-        {"bFallUIIcons", "fallUIIcons", 0}
+        {"bFallUIIcons", "fallUIIcons", 1}
     };
     for (const auto& setting : booleans) settings[setting.hud] = get(setting.ini, setting.fallback, 1) != 0;
     struct Element { const char* ini; const char* hud; int fallback; };

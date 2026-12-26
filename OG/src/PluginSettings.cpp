@@ -23,6 +23,7 @@ void SendSettings() {
     questHideUnstarted = settings.value("questHideUnstarted", true);
     const auto effects = settings.value("fx", Json::object());
     nameEffects = effects.value("style", 1) == 1 && effects.value("weapons", std::string("dynamic")) != "off";
+    packIcons = settings.value("fallUIIcons", true);
     transferMenu = settings.value("transferMenu", true);
     questPanel = settings.value("questPanel", true);
     favouritesRightOnly = settings.value("favouritesRightOnly", true);
