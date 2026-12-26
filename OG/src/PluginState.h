@@ -69,7 +69,7 @@ extern bool dialogueBox;
 extern bool favouritesWheel;
 extern bool favouritesList, questDetailed, questHideUnstarted;
 extern bool transferMenu;
-extern int transferDrop, transferScale, favouritesSpeed;
+extern int transferAcross, transferDrop, transferScale, favouritesSpeed;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;
 

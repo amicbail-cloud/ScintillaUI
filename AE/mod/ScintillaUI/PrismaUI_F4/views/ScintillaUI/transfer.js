@@ -15,7 +15,7 @@ const ICONS = {
 const CATS = [['all', 'All', 'all'], ['fav', 'Favourites', 'star'], ['weapon', 'Weapons', 'weapon'], ['apparel', 'Apparel', 'apparel'], ['aid', 'Aid', 'aid'],
   ['food', 'Food and drink', 'food'], ['misc', 'Misc', 'misc'], ['junk', 'Junk', 'junk'], ['note', 'Notes', 'note'], ['ammo', 'Ammo', 'ammo']];
 const SUBS = { food: ['cooked', 'raw', 'drink', 'booze'], weapon: ['rifle', 'weapon'] };
-const PAGE = 15;
+const PAGE = 14;
 
 let data = { name: 'Container', mine: [], other: [], carry: null, caps: 0 };
 let side = 0, cat = 0, sub = null, sortKey = null, sortDir = 1, query = '', compare = false, inspect = false, searching = false;
@@ -34,12 +34,22 @@ const barter = () => mode() === 'barter';
 
 const $ = s => document.querySelector(s);
 const svg = k => `<svg viewBox="0 0 24 24">${ICONS[k] || ICONS.misc}</svg>`;
+// The FallUI icon pack is optional and local; the drawn icons stand in without it.
+const PACK_KIND = { rifle: 'rifle', weapon: 'pistol', knife: 'melee', grenade: 'grenade', mine: 'mine', apparel: 'apparel' };
+function itemIcon(x) {
+  const name = window.falluiName && window.falluiName({ n: x.n, g: PACK_KIND[x.i], ic: { aid: 'chem', food: 'food', cooked: 'food', raw: 'food', ammo: 'ammo' }[x.i] });
+  const ic = name && window.FALLUI_ICONS[name];
+  return ic ? `<svg class="fallui" viewBox="0 0 ${ic.w} ${ic.h}">${ic.g}</svg>` : svg(x.i);
+}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const perWeight = x => x.w ? Math.round(x.v / x.w) : null;
 const COLUMN = { AMMO: x => x.ammo, DMG: x => x.dmg, RNG: x => x.rng, DR: x => x.dr, ER: x => x.er, RR: x => x.rr, EXTRAS: x => x.ex,
-  HP: x => x.hp, Rads: x => x.rad, WT: x => x.w, VAL: x => x.v, PRICE: x => x.price, 'V/W': perWeight };
+  HP: x => x.hp, Rads: x => x.rad, WT: x => x.w, VAL: x => x.v, PRICE: x => x.price, 'V/W': perWeight, TYPE: x => TYPES[x.g] || 'Misc', 'DMG/ARM': x => x.dmg ?? x.dr };
+const TYPES = { weapon: 'Weapon', apparel: 'Apparel', aid: 'Aid', food: 'Food', misc: 'Misc', junk: 'Junk', note: 'Note', ammo: 'Ammo' };
 const columns = () => barter() ? ['WT', 'PRICE'] : ({ weapon: ['AMMO', 'DMG', 'RNG', 'WT', 'VAL', 'V/W'], apparel: ['DR', 'ER', 'RR', 'WT', 'VAL', 'V/W'],
-  aid: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'], food: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'] }[CATS[cat][0]] || ['WT', 'VAL', 'V/W']);
+  aid: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'], food: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'] , all: ['TYPE', 'DMG/ARM', 'WT', 'VAL', 'V/W'] }[CATS[cat][0]] || ['WT', 'VAL', 'V/W']);
+// Your own list sits in the narrower middle panel.
+const myColumns = () => ['WT', barter() ? 'PRICE' : 'VAL'];
 const listOf = s => (s ? data.other : data.mine) || [];
 const inCategory = x => {
   const k = CATS[cat][0];
@@ -155,21 +165,45 @@ function cardNote(x) {
   return '';
 }
 
-// What you have on, so an upgrade stands out while looting. Rows of the same kind as the highlighted item are lit.
+// What you have on, laid out by the game's equipment slots, so an upgrade stands out while looting.
+// Slot numbers are the game's biped slots; a.slots has bit (number - 30) set for each one a piece of apparel covers.
+const SLOTS = [
+  ['Head and neck', [['Head', [30, 31, 46]], ['Eyes', [47]], ['Mouth', [49]], ['Neck', [50]]]],
+  ['Outfit and armour', [['Outfit', [33]], ['Chest', [41]], ['Left arm', [42]], ['Right arm', [43]], ['Left leg', [44]], ['Right leg', [45]]]]
+];
+const covers = (y, numbers) => !!y && y.g === 'apparel' && numbers.some(n => ((y.slots || 0) >>> (n - 30)) & 1);
+const thrown = y => y.i === 'grenade' || y.i === 'mine';
+const armour = y => [y.dr, y.er, y.rr].some(v => v) ? `${y.dr || 0} / ${y.er || 0} / ${y.rr || 0}` : '';
+
 function wornBox(x) {
-  const worn = listOf(0).filter(y => y.eq && (y.g === 'weapon' || y.g === 'apparel'))
-    .sort((a, b) => String(a.g).localeCompare(String(b.g)) || a.n.localeCompare(b.n));
-  if (!worn.length) return '';
-  const lit = y => x && y.g === x.g && y.i === x.i;
-  const figure = y => y.g === 'weapon' ? (y.dmg != null ? `DMG ${y.dmg}` : '') : [y.dr, y.er, y.rr].some(v => v) ? `${y.dr || 0} / ${y.er || 0} / ${y.rr || 0}` : '';
-  const rows = [...worn.filter(lit), ...worn.filter(y => !lit(y))].slice(0, 7);
-  return '<small>WORN</small>' + rows.map(y => `<div class="${lit(y) ? 'lit' : ''}"><span>${esc(y.n)}</span><b>${figure(y)}</b></div>`).join('');
+  const worn = listOf(0).filter(y => y.eq);
+  const cell = (label, y, lit, figure) => `<div class="slot ${y ? 'full' : ''} ${lit ? 'lit' : ''}"><small>${label}${figure ? ' · ' + figure : ''}</small><span>${y ? esc(y.n) : 'Empty'}</span></div>`;
+  const group = (title, cells) => `<h4>${title}</h4><div class="grid">${cells.join('')}</div>`;
+  const gun = worn.find(y => y.g === 'weapon' && !thrown(y)), bomb = worn.find(y => y.g === 'weapon' && thrown(y));
+  const ring = worn.find(y => covers(y, [51]));
+  const ammo = gun && gun.ammo && listOf(0).find(y => y.g === 'ammo' && y.n === gun.ammo);
+  const like = y => !!x && !x.eq && x.g === 'weapon' && !!y && thrown(x) === thrown(y);
+  return '<h3>Worn and readied</h3>'
+    + group('In your hands', [cell('Weapon', gun, like(gun), gun && gun.dmg != null ? `DMG ${gun.dmg}` : ''), cell('Grenade or mine', bomb, like(bomb))])
+    + SLOTS.map(([title, slots]) => group(title, slots.map(([label, numbers]) => {
+      const y = worn.find(w => covers(w, numbers));
+      return cell(label, y, x && !x.eq && covers(x, numbers), y && label === 'Outfit' ? armour(y) : '');
+    }))).join('')
+    + group('Extras', [cell('Ring', ring, x && !x.eq && covers(x, [51])), cell('Ammo', ammo && { n: `${ammo.n} (${ammo.q})` })]);
+}
+
+// The item card. The box on its left stays clear: the game draws the 3D item there.
+function cardBox(x) {
+  if (!x) return '';
+  const all = statRows(x), head = `<small>${TYPES[x.g] || 'Item'}</small><h2>${esc(x.n)}</h2>`;
+  if (inspect) return `<div class="info">${head}${all}${cardNote(x)}</div>`;
+  const short = all.split('</div>').filter(Boolean).filter(r => !/>(Mods|Value\/weight|Ammo)</.test(r)).slice(0, 4).map(r => r + '</div>').join('');
+  return `<div class="hole"></div><div class="info">${head}${short}${cardNote(x)}</div>`;
 }
 
 function render() {
   const badge = t => data.pad ? `<em>${t}</em>` : '';
   $('#tabs').innerHTML = badge('LB') + CATS.map((c, i) => `<div class="tab ${i === cat ? 'on' : ''}" data-cat="${i}" title="${c[1]}">${svg(c[2])}</div>`).join('') + badge('RB');
-  const C = columns();
   let chosen = null;
   [0, 1].forEach(s => {
     const list = visible(s);
@@ -181,25 +215,27 @@ function render() {
     if (s === side) chosen = list[sel[s]] || null;
     const start = Math.max(0, Math.min(sel[s] - 9, list.length - PAGE));
     const panel = $('#p' + s);
+    const C = s ? columns() : myColumns();
     panel.className = 'panel ' + (s === side ? 'on' : '') + (s && theft() ? ' theft' : '');
     const by = k => k === sortKey ? 'by' : '';
-    const carried = data.carry ? data.carry.cur : total(listOf(0)), max = data.carry ? data.carry.max : 0;
     const theirs = data.theirCarry;
-    const boxes = s
-      ? (barter() ? '' : `<div class="box ${theirs && theirs.cur > theirs.max ? 'over' : ''}">${svg('wt')}${total(list)} / ${theirs ? `${theirs.cur} / ${theirs.max}` : `${total(listOf(1))} / ∞`}</div>`)
-      : `<div class="box load ${max && carried > max ? 'over' : ''}">${svg('wt')}${total(list)} / ${carried} / ${max}<u><i style="width:${max ? Math.min(100, carried / max * 100) : 0}%"></i></u></div><div class="box">${svg('caps')}${data.caps}</div>`;
-    const title = s ? esc(data.name) + (theirs ? ` · ${theirs.cur} / ${theirs.max}` : '') : 'Inventory';
+    const boxes = s && !barter() ? `<div class="box ${theirs && theirs.cur > theirs.max ? 'over' : ''}">${svg('wt')}${total(list)} / ${theirs ? `${theirs.cur} / ${theirs.max}` : `${total(listOf(1))} / ∞`}</div>` : '';
+    const title = s ? esc(data.name) : 'You';
     const tag = x => x.in ? `<span class="tag">${s ? 'SELLING' : 'BUYING'}${x.in > 1 ? ' ' + x.in : ''}</span>` : '';
-    panel.innerHTML = `<div class="subs">${(SUBS[CATS[cat][0]] || []).map(k => `<span data-sub="${k}" class="${!sub || sub === k ? 'on' : ''}">${svg(k)}</span>`).join('')}</div>`
-      + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">${title}</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
-      + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${svg(x.i)}</span>`
+    panel.innerHTML = `<h3>${title}</h3>`
+      + (s ? `<div class="subs">${(SUBS[CATS[cat][0]] || []).map(k => `<span data-sub="${k}" class="${!sub || sub === k ? 'on' : ''}">${svg(k)}</span>`).join('')}</div>` : '')
+      + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">Name</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
+      + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${itemIcon(x)}</span>`
         + `<span class="nm"><span class="label">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}</span>${x.fav ? MARKS.fav : ''}${x.eq ? MARKS.eq : ''}${s && theft() ? MARKS.steal : ''}${tag(x)}</span>`
         + C.map(k => `<span class="c ${k}">${esc(COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
       + `<div class="boxes">${boxes}</div>`;
   });
-  $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${esc(chosen.n)}</h2>${statRows(chosen)}${cardNote(chosen)}` : '';
+  const carried = data.carry ? data.carry.cur : total(listOf(0)), max = data.carry ? data.carry.max : 0;
+  $('#title').textContent = { barter: 'Barter', steal: 'Stealing', pickpocket: 'Pickpocket', companion: 'Companion' }[mode()] || 'Container';
+  $('#carry').innerHTML = `<div class="load ${max && carried > max ? 'over' : ''}"><div><small>Carry</small><span>${carried} / ${max}</span></div><u><i style="width:${max ? Math.min(100, carried / max * 100) : 0}%"></i></u></div><div class="caps"><small>Caps</small><b>${data.caps}</b></div>`;
+  $('#card').innerHTML = cardBox(chosen);
   $('#pick').innerHTML = mode() === 'pickpocket' ? pickBox(chosen) : '';
-  $('#worn').innerHTML = mode() === 'loot' || mode() === 'steal' ? wornBox(chosen) : '';
+  $('#worn').innerHTML = ['loot', 'steal', 'companion'].includes(mode()) ? wornBox(chosen) : '';
   $('#trade').innerHTML = barter() ? tradeBox() : '';
   $('#many').innerHTML = many ? manyBox() : '';
   const keys = keyBar(chosen);
@@ -256,7 +292,7 @@ const ACTIONS = {
   },
   less() { setMany(many.n - 1); },
   more() { setMany(many.n + 1); },
-  inspect() { inspect = !inspect; },
+  inspect() { inspect = !inspect; send({ do: 'inspect', on: inspect }); },
   compare() { compare = !compare; },
   search() { if (searching) closeSearch(); else { searching = true; setTimeout(() => $('#q').focus()); } },
   sort() {
@@ -270,7 +306,7 @@ const ACTIONS = {
     sel = [0, 0]; selId = [null, null];
   },
   exit() { resetView(); send({ do: 'exit' }); },
-  back() { if (many) endMany(); else if (searching) closeSearch(); else if (inspect) inspect = false; else ACTIONS.exit(); },
+  back() { if (many) endMany(); else if (searching) closeSearch(); else if (inspect) ACTIONS.inspect(); else ACTIONS.exit(); },
   swap() { side = 1 - side; },
   prev() { if (many) setMany(many.n - 10); else setCategory(cat - 1); },
   next() { if (many) setMany(many.n + 10); else setCategory(cat + 1); },
@@ -330,6 +366,7 @@ document.addEventListener('wheel', e => {
   moveSelection(e.deltaY > 0 ? 1 : -1);
   render();
 });
+document.addEventListener('focusin', e => { if (e.target.id === 'q') searching = true; });
 document.addEventListener('input', e => {
   if (e.target.id !== 'q') return;
   query = e.target.value.toLowerCase();
@@ -353,7 +390,11 @@ document.addEventListener('keydown', e => {
   act(action, e.repeat);
 });
 
-const fit = () => { $('#st').style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; };
+// Centred, so screens taller or wider than 16:9 get an even margin.
+const fit = () => {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+  $('#st').style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`;
+};
 addEventListener('resize', fit);
 fit();
 
@@ -365,7 +406,7 @@ if (location.hash.startsWith('#preview')) {
   data = {
     name: 'Workshop', carry: { cur: 214, max: 248 }, caps: 11371,
     mine: [item('1', 'weapon', 'rifle', 'Combat Shotgun', 1, 11, 192, { dmg: 62, rng: 47, ammo: 'Shotgun Shell', eq: true, fav: true, leg: true, mods: 'Hardened receiver, Long barrel' }),
-      item('2', 'weapon', 'weapon', '10mm Pistol', 1, 3.5, 50, { dmg: 18, rng: 83, ammo: '10mm Round' }), item('3', 'apparel', 'apparel', 'Leather Chest Piece', 1, 6, 40, { dr: 20, er: 20, rr: 0, eq: true }),
+      item('2', 'weapon', 'weapon', '10mm Pistol', 1, 3.5, 50, { dmg: 18, rng: 83, ammo: '10mm Round' }), item('3', 'apparel', 'apparel', 'Leather Chest Piece', 1, 6, 40, { dr: 20, er: 20, rr: 0, eq: true, slots: 1 << 11 }), item('8', 'apparel', 'apparel', 'Vault 111 Jumpsuit', 1, 1, 5, { dr: 0, er: 5, rr: 10, eq: true, slots: 1 << 3 }), item('9', 'apparel', 'apparel', 'Wedding Ring', 1, 0, 50, { eq: true, slots: 1 << 21 }),
       item('4', 'food', 'drink', 'Purified Water', 46, 0.5, 20, { hp: 40, fav: true }), item('5', 'food', 'raw', 'Radstag Meat', 2, 1, 50, { hp: 60, rad: 13 }), item('6', 'aid', 'aid', 'Stimpak', 7, 0.1, 48, { fav: true }),
       item('7', 'ammo', 'ammo', 'Shotgun Shell', 216, 0, 3)],
     other: Array.from({ length: 24 }, (_, n) => item('o' + n, n % 3 ? 'food' : 'junk', n % 3 ? 'raw' : 'junk', (n % 3 ? 'Tato ' : 'Desk Fan ') + n, n + 1, 0.5, 7 + n, n % 3 ? { hp: 10, rad: 5 } : {}))

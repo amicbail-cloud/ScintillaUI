@@ -212,7 +212,8 @@ void Stats(Json& out, RE::BGSInventoryItem& item, std::uint32_t stackId, const s
             out["ammo"] = CleanName(Live::Name(data.ammo), true);
             if (data.maxRange > 0) out["rng"] = std::lround(data.maxRange / 70.0F);
         }
-    } else if (object.As<RE::TESObjectARMO>()) {
+    } else if (auto* armour = object.As<RE::TESObjectARMO>()) {
+        out["slots"] = static_cast<std::uint32_t>(armour->bipedModelData.bipedObjectSlots);
         RE::BSScrapArray<RE::BSTTuple<std::uint32_t, float>> resist;
         Engine::FillResistTypeInfo(item, stack, resist, 1.0F);
         float dr = 0, er = 0, rr = 0;
@@ -347,7 +348,10 @@ Json TradeTotals(RE::IMenu* menu) {
     return out;
 }
 
-// The game shows the model where its own item card was; ours wants it at the bottom centre.
+// Inspecting puts the model back where the game had it, large in the middle.
+bool inspecting = false;
+
+// The game shows the model where its own item card was; ours wants it in the card at the bottom right.
 void Place(RE::IMenu* menu, const Placement& place) {
     static std::uintptr_t seen = 0;
     static RE::NiPoint3 home;
@@ -357,6 +361,7 @@ void Place(RE::IMenu* menu, const Placement& place) {
     if (identity != seen) {
         if (manager.loadedModels.empty()) return;
         seen = identity;
+        inspecting = false;
         home = manager.modelPosition;
         homeScale = manager.modelScale;
         spdlog::info("Transfer menu: 3D item starts at x {:.2f} y {:.2f} z {:.2f}, scale {:.2f}, screen coords {}",
@@ -364,11 +369,20 @@ void Place(RE::IMenu* menu, const Placement& place) {
     }
     const bool screen = manager.modelPositionInScreenCoords;
     RE::NiPoint3 target = home;
-    // UNVERIFIED in game: the drop is a share of the screen (screen coords) or of the camera distance (model space).
-    if (screen) target.y += (std::abs(home.y) <= 1.5F ? 1.0F : 1080.0F) * place.drop / 100.0F;
-    else target.z -= std::max(10.0F, std::abs(home.y)) * place.drop / 100.0F;
+    // UNVERIFIED in game: the offsets are shares of the screen (screen coords) or of the camera distance (model space).
+    if (!inspecting) {
+        if (screen) {
+            const bool shares = std::abs(home.y) <= 1.5F;
+            target.x += (shares ? 1.0F : 1920.0F) * place.across / 100.0F;
+            target.y += (shares ? 1.0F : 1080.0F) * place.drop / 100.0F;
+        } else {
+            const float distance = std::max(10.0F, std::abs(home.y));
+            target.x += distance * place.across / 100.0F;
+            target.z -= distance * place.drop / 100.0F;
+        }
+    }
     Engine::SetPosition(manager, target, screen);
-    if (homeScale > 0) Engine::SetScale(manager, homeScale * place.scale / 100.0F);
+    if (homeScale > 0) Engine::SetScale(manager, homeScale * (inspecting ? 100 : place.scale) / 100.0F);
 }
 
 void SetSeeThrough(RE::IMenu* menu) {
@@ -451,6 +465,10 @@ void Act(const Json& action) {
     }
     if (IsBarter && (what == "accept" || what == "reset" || what == "invest")) {
         Call(menu.get(), what == "accept" ? "sendXButton" : what == "reset" ? "sendYButton" : "confirmInvest", nullptr, 0);
+        return;
+    }
+    if (what == "inspect") {
+        inspecting = action.value("on", false);
         return;
     }
     if (what == "count") {

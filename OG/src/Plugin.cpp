@@ -13,7 +13,7 @@ bool dialogueBox = true;
 bool favouritesWheel = true;
 bool favouritesList = false, questDetailed = true, questHideUnstarted = true;
 bool transferMenu = true;
-int transferDrop = 30, transferScale = 100, favouritesSpeed = 25;
+int transferAcross = 26, transferDrop = 36, transferScale = 45, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {
 std::atomic<bool> tickQueued{false};

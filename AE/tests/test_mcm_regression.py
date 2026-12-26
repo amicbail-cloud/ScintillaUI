@@ -31,7 +31,7 @@ BOOLS.update(bElementalEffects="elementalEffects", bFavouritesDetail="favourites
              bQuestHideUnstarted="questHideUnstarted")
 POSITIONS = {"iPos" + part: part.lower() for part in "Compass Tracker Weapon Vitals Effects Feed".split()}
 # whole numbers the menu passes straight through
-NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelDrop": "transferModelDrop",
+NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelAcross": "transferModelAcross", "iTransferModelDrop": "transferModelDrop",
            "iTransferModelScale": "transferModelScale",
            "iTalkSubtitlePlace": "talkSubtitlePlace", "iSubtitlePlace": "subtitlePlace"}
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),
