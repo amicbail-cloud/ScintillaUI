@@ -27,6 +27,13 @@
 #include <string_view>
 #include <vector>
 
+// The library only names this event; its one field is the reference under the crosshair.
+namespace RE {
+struct PickRefUpdateEvent {
+    ObjectRefHandle pickRef;
+};
+}
+
 namespace Scintilla::Live {
 namespace {
 constexpr const char* kKnownMenus[] = {
