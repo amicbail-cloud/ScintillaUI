@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main, qol-from-emberui]
+    branches: [main, qol-from-emberui, transfer-abilities]
     tags: ["v*"]
 
 jobs:
@@ -113,7 +113,7 @@ jobs:
 
   # Installable zips for trying a branch in game, without publishing a release.
   test-package:
-    if: github.ref == 'refs/heads/qol-from-emberui'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities'
     needs: [hud, og-build, ae-build]
     runs-on: windows-2022
     strategy:

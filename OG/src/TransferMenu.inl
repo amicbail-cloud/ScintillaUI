@@ -287,7 +287,7 @@ Json Rows(RE::IMenu* menu, bool inContainer) {
         Stats(row, *item, first, name);
         if (const auto* stack = item->GetStackByID(first); stack && stack->extra) {
             if (stack->extra->GetByType<RE::ExtraFavorite>()) row["fav"] = true;
-            if (!Mods::LegendaryEffects(stack->extra.get()).empty()) row["leg"] = true;
+            if (auto abilities = Mods::LegendaryAbilities(stack->extra.get()); !abilities.empty()) { row["leg"] = true; row["ab"] = abilities; }
             if (auto mods = Live::FavouriteMods(stack->extra.get()); !mods.empty()) {
                 std::string joined;
                 for (const auto& mod : mods) { if (!joined.empty()) joined += ", "; joined += mod[1].get<std::string>(); }

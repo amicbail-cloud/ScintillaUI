@@ -155,5 +155,19 @@ function make(o){
  return {el:cv,step:step,power:function(v){power=v}};
 }
 
-window.ScintillaFx = { make: make, looks: Object.keys(LOOKS) };
+  /* Legendary and damage-type words in the weapon's name. English names only, as in EmberUI. */
+  var NAMES = [
+    [/incendiary|flamer|molotov/i, "fire"], [/freez|cryo/i, "frost"], [/electrif|tesla|shock/i, "shock"],
+    [/poison/i, "poison"], [/wounding|ripper/i, "bleed"], [/lifegiving/i, "absorb"], [/relentless/i, "drainmp"],
+    [/crippling/i, "drainsp"], [/plasma/i, "plasma"], [/irradiat|gamma|radium/i, "radiation"],
+    [/explosive|fat man|launcher/i, "blast"], [/two shot/i, "conjure"], [/v\.?a\.?t\.?s/i, "soul"],
+    [/nocturnal/i, "fear"], [/staggering/i, "paralyse"], [/lucky/i, "heal"], [/slayer|hunter's|exterminator|assassin|troubleshooter|mutant/i, "sun"],
+    [/quickdraw/i, "illusion"], [/penetrating/i, "alter"], [/furious/i, "chaos"], [/laser/i, "laser"],
+    [/kremvh|deliverer|spray n|lorenzo|overseer's guardian/i, "arcane"]
+  ];
+  function lookFor(text) {
+    for (var i = 0; i < NAMES.length; i++) if (NAMES[i][0].test(text)) return NAMES[i][1];
+    return "";
+  }
+window.ScintillaFx = { make: make, looks: Object.keys(LOOKS), lookFor: lookFor };
 })();

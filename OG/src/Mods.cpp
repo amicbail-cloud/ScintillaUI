@@ -373,7 +373,8 @@ void LogFollowerState(RE::Actor& actor, const std::string& name) {
     }
 }
 
-std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra) {
+namespace {
+std::vector<std::string> Legendary(const RE::ExtraDataList* extra, bool explain) {
 #if defined(SCINTILLA_AE)
     AE_GATE("bModData", {});
 #endif
@@ -392,6 +393,11 @@ std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra) {
         if (id.size() > 13 && id[12] == '_' && std::isdigit(static_cast<unsigned char>(id[13]))) slot = id[13] - '0';
         auto name = Live::CleanName(Name(mod), true);
         if (name.empty()) continue;
+        if (explain) {
+            RE::BSString text;
+            mod->GetDescription(text, mod);
+            if (!text.empty()) name += ": " + Live::ToUtf8(text.c_str());
+        }
         found.emplace_back(slot, std::move(name));
     }
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -402,6 +408,9 @@ std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra) {
     }
     return out;
 }
+}
+std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra) { return Legendary(extra, false); }
+std::vector<std::string> LegendaryAbilities(const RE::ExtraDataList* extra) { return Legendary(extra, true); }
 
 Json Mutations(RE::Actor& actor) {
 #if defined(SCINTILLA_AE)

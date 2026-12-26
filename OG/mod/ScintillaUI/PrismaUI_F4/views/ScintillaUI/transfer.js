@@ -157,6 +157,40 @@ function cardNote(x) {
 }
 
 // What you have on, so an upgrade stands out while looting. Rows of the same kind as the highlighted item are lit.
+// What a legendary item does, in smaller writing under its name.
+const abilities = x => (x.ab || []).map(a => `<em class="abil">${esc(a)}</em>`).join('');
+// Weapon names carry the same elemental effect as on the HUD. Painted ones are kept, so moving about doesn't restart them.
+const lookOf = x => x.g === 'weapon' && window.ScintillaFx ? window.ScintillaFx.lookFor([x.n, ...(x.ab || [])].join(' ')) : '';
+const named = (x, text) => `<u class="wn" data-look="${lookOf(x)}">${esc(text)}</u>`;
+let painted = new Map(), ticker = 0;
+function paintNames() {
+  const next = new Map();
+  if (data.fx !== false) document.querySelectorAll('.wn[data-look]:not([data-look=""])').forEach(el => {
+    const w = el.offsetWidth, h = el.offsetHeight, look = el.dataset.look, text = el.textContent;
+    if (!w) return;
+    const key = [el.closest('#card') ? 'card' : 'worn', text, look, w, h].join('|');
+    let fx = painted.get(key) || next.get(key);
+    if (!fx) {
+      const cs = getComputedStyle(el), PAD = 16, ABOVE = 20, BELOW = 14;
+      fx = window.ScintillaFx.make({ fx: look, text, font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, gap: parseFloat(cs.letterSpacing) || 0,
+        w: w + PAD * 2, h: h + ABOVE + BELOW, x: PAD, y: ABOVE + h / 2 + 1, seed: 11 + text.length });
+      fx.el.style.cssText = `position:absolute;z-index:-1;left:${-PAD}px;top:${-ABOVE}px;width:${w + PAD * 2}px;height:${h + ABOVE + BELOW}px;max-width:none;pointer-events:none`;
+    }
+    el.classList.add('lit-fx');
+    el.appendChild(fx.el);
+    next.set(key, fx);
+  });
+  painted = next;
+  if (next.size && !ticker) ticker = setInterval(() => painted.forEach(fx => fx.step()), 55);
+  else if (!next.size && ticker) { clearInterval(ticker); ticker = 0; }
+}
+// Long ability text must not push the Worn box up into the item's details.
+function fitWorn() {
+  const box = $('#worn'), card = $('#card');
+  while (box.children.length > 2 && card.childElementCount && box.getBoundingClientRect().top < card.lastElementChild.getBoundingClientRect().bottom + 8)
+    box.lastElementChild.remove();
+}
+
 function wornBox(x) {
   const worn = listOf(0).filter(y => y.eq && (y.g === 'weapon' || y.g === 'apparel'))
     .sort((a, b) => String(a.g).localeCompare(String(b.g)) || a.n.localeCompare(b.n));
@@ -164,7 +198,7 @@ function wornBox(x) {
   const lit = y => x && y.g === x.g && y.i === x.i;
   const figure = y => y.g === 'weapon' ? (y.dmg != null ? `DMG ${y.dmg}` : '') : [y.dr, y.er, y.rr].some(v => v) ? `${y.dr || 0} / ${y.er || 0} / ${y.rr || 0}` : '';
   const rows = [...worn.filter(lit), ...worn.filter(y => !lit(y))].slice(0, 7);
-  return '<small>WORN</small>' + rows.map(y => `<div class="${lit(y) ? 'lit' : ''}"><span>${esc(y.n)}</span><b>${figure(y)}</b></div>`).join('');
+  return '<small>WORN</small>' + rows.map(y => `<div class="${lit(y) ? 'lit' : ''}"><span>${named(y, y.n)}${abilities(y)}</span><b>${figure(y)}</b></div>`).join('');
 }
 
 function render() {
@@ -198,13 +232,15 @@ function render() {
         + C.map(k => `<span class="c ${k}">${esc(k === 'WT' && x.w != null ? weightText(x.w) : COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
       + `<div class="boxes">${boxes}</div>`;
   });
-  $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${esc(chosen.n)}</h2>${statRows(chosen)}${cardNote(chosen)}` : '';
+  $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${chosen.leg ? '★ ' : ''}${named(chosen, chosen.n)}</h2>${abilities(chosen)}${statRows(chosen)}${cardNote(chosen)}` : '';
   $('#pick').innerHTML = mode() === 'pickpocket' ? pickBox(chosen) : '';
   $('#worn').innerHTML = mode() === 'loot' || mode() === 'steal' ? wornBox(chosen) : '';
   $('#trade').innerHTML = barter() ? tradeBox() : '';
   $('#many').innerHTML = many ? manyBox() : '';
   const keys = keyBar(chosen);
   if (keys !== keysShown) $('#keys').innerHTML = keysShown = keys;
+  fitWorn();
+  paintNames();
   $('#st').classList.toggle('inspect', inspect);
   $('#find').classList.toggle('open', searching);
   // The game draws the 3D item; tell it which one is selected.

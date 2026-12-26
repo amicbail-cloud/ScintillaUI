@@ -11,6 +11,7 @@ float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
 bool dialogueBox = true;
 bool favouritesWheel = true;
+bool nameEffects = true;
 bool favouritesList = false, questHideUnstarted = true;
 bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 bool transferMenu = true;

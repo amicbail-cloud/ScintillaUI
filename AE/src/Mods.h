@@ -22,6 +22,8 @@ void LogFollowerState(RE::Actor& actor, const std::string& name);
 bool IsCompanion(RE::Actor& actor);
 
 std::vector<std::string> LegendaryEffects(const RE::ExtraDataList* extra);
+// "Name: what it does" for each legendary effect, in the game's own words.
+std::vector<std::string> LegendaryAbilities(const RE::ExtraDataList* extra);
 Json Mutations(RE::Actor& actor);
 
 Json ReadKarma();

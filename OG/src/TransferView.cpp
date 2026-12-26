@@ -131,6 +131,7 @@ void TransferTick() {
         fresh = false;
     }
     state->data["pad"] = api->IsUsingGamepad();
+    state->data["fx"] = nameEffects;
     auto text = state->data.dump(-1, ' ', false, Json::error_handler_t::replace);
     if (text != lastSent) {
         api->InteropCall(view, "transferUpdate", text.c_str());

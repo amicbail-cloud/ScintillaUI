@@ -21,6 +21,8 @@ void SendSettings() {
     favouritesSpeed = settings.value("favouritesSpeed", 25);
     favouritesList = settings.value("favouritesView", std::string("wheel")) == "list";
     questHideUnstarted = settings.value("questHideUnstarted", true);
+    const auto effects = settings.value("fx", Json::object());
+    nameEffects = effects.value("style", 1) == 1 && effects.value("weapons", std::string("dynamic")) != "off";
     transferMenu = settings.value("transferMenu", true);
     questPanel = settings.value("questPanel", true);
     favouritesRightOnly = settings.value("favouritesRightOnly", true);
