@@ -92,3 +92,11 @@ svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-l
 .find.open{display:block}
 .find input{width:100%;font:inherit;font-size:28px;padding:5px 12px;background:rgba(14,14,11,.9);color:#e6e2d6;border:2px solid #eb9a22;outline:0}
 #st.inspect .panel,#st.inspect .tabs,#st.inspect .shade,#st.inspect .pick,#st.inspect .trade{visibility:hidden}
+.worn{position:absolute;left:760px;width:400px;bottom:140px;padding:10px 16px;background:rgba(8,8,6,.86);border-top:2px solid rgba(230,226,214,.35);font-size:21px}
+.worn:empty{display:none}
+.worn small{display:block;color:#aaa595;font-size:15px;letter-spacing:.2em;font-weight:600}
+.worn div{display:flex;justify-content:space-between;gap:12px;color:#c9c4b3;padding:1px 0}
+.worn span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.worn b{white-space:nowrap;font-weight:600}
+.worn .lit{color:#eb9a22}
+#st.inspect .worn{visibility:hidden}

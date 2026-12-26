@@ -155,6 +155,17 @@ function cardNote(x) {
   return '';
 }
 
+// What you have on, so an upgrade stands out while looting. Rows of the same kind as the highlighted item are lit.
+function wornBox(x) {
+  const worn = listOf(0).filter(y => y.eq && (y.g === 'weapon' || y.g === 'apparel'))
+    .sort((a, b) => String(a.g).localeCompare(String(b.g)) || a.n.localeCompare(b.n));
+  if (!worn.length) return '';
+  const lit = y => x && y.g === x.g && y.i === x.i;
+  const figure = y => y.g === 'weapon' ? (y.dmg != null ? `DMG ${y.dmg}` : '') : [y.dr, y.er, y.rr].some(v => v) ? `${y.dr || 0} / ${y.er || 0} / ${y.rr || 0}` : '';
+  const rows = [...worn.filter(lit), ...worn.filter(y => !lit(y))].slice(0, 7);
+  return '<small>WORN</small>' + rows.map(y => `<div class="${lit(y) ? 'lit' : ''}"><span>${esc(y.n)}</span><b>${figure(y)}</b></div>`).join('');
+}
+
 function render() {
   const badge = t => data.pad ? `<em>${t}</em>` : '';
   $('#tabs').innerHTML = badge('LB') + CATS.map((c, i) => `<div class="tab ${i === cat ? 'on' : ''}" data-cat="${i}" title="${c[1]}">${svg(c[2])}</div>`).join('') + badge('RB');
@@ -188,6 +199,7 @@ function render() {
   });
   $('#card').innerHTML = chosen ? `<small>SELECTED</small><h2>${esc(chosen.n)}</h2>${statRows(chosen)}${cardNote(chosen)}` : '';
   $('#pick').innerHTML = mode() === 'pickpocket' ? pickBox(chosen) : '';
+  $('#worn').innerHTML = mode() === 'loot' || mode() === 'steal' ? wornBox(chosen) : '';
   $('#trade').innerHTML = barter() ? tradeBox() : '';
   $('#many').innerHTML = many ? manyBox() : '';
   const keys = keyBar(chosen);
