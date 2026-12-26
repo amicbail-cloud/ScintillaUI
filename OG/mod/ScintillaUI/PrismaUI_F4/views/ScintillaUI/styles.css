@@ -745,12 +745,12 @@ html.ingame,html.ingame body{background:transparent!important}
 .xppct{color:var(--muted)}
 
 /* weapon and ammunition */
-.clip{font-size:84px;font-weight:700}
+.clip{font-size:60px;font-weight:700}
 .sep{width:auto;height:auto;background:none;transform:none;align-self:baseline}
-.sep::before{content:"/";font-size:32px;color:var(--muted)}
+.sep::before{content:"/";font-size:26px;color:var(--muted)}
 .sep{margin-right:-8px}
 .res{font-weight:600}
-.mag::after{content:"";align-self:center;width:22px;height:30px;margin-left:2px;background:var(--ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M1 9q0-6 3-8 3 2 3 8zM8 9q0-6 3-8 3 2 3 8zM15 9q0-6 3-8 3 2 3 8zM1 11h6v18H1zM8 11h6v18H8zM15 11h6v18h-6z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M1 9q0-6 3-8 3 2 3 8zM8 9q0-6 3-8 3 2 3 8zM15 9q0-6 3-8 3 2 3 8zM1 11h6v18H1zM8 11h6v18H8zM15 11h6v18h-6z'/%3E%3C/svg%3E") center/contain no-repeat}
+.mag::after{content:"";align-self:center;width:18px;height:25px;margin-left:2px;background:var(--ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M1 9q0-6 3-8 3 2 3 8zM8 9q0-6 3-8 3 2 3 8zM15 9q0-6 3-8 3 2 3 8zM1 11h6v18H1zM8 11h6v18H8zM15 11h6v18h-6z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M1 9q0-6 3-8 3 2 3 8zM8 9q0-6 3-8 3 2 3 8zM15 9q0-6 3-8 3 2 3 8zM1 11h6v18H1zM8 11h6v18H8zM15 11h6v18h-6z'/%3E%3C/svg%3E") center/contain no-repeat}
 .wname{color:var(--ink);font-weight:600}
 
 /* enemy health: a plain slim bar */
