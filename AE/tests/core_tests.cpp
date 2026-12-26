@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
                                 {{"iShowWeight", 99}, {"bMineWarnings", -1}});
     Check(invalid.value("showWeight", "") == "always" && !invalid.value("mineWarnings", true),
           "Out-of-range override preserves valid default");
-    Check(settings.size() == 67 && settings.value("questPanel", false) && settings.value("favouritesRightOnly", false) && settings.value("favouritesSpeed", 0) == 25 && settings.value("transferMenu", false) && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
+    Check(settings.size() == 63 && settings.value("questPanel", false) && settings.value("favouritesRightOnly", false) && settings.value("favouritesSpeed", 0) == 25 && settings.value("transferMenu", false) && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
           settings.value("showWeaponLegendary", false) == true && settings.value("showArmorWheel", false) == true,
           "All HUD settings supplied with safe defaults");
     Check(DialogueText("<font color='#ff0000'>Fine.</font> 2 < 3", 0, 0) == "Fine. 2 < 3" &&
@@ -417,6 +417,27 @@ int main(int argc, char** argv) {
         Check(armored(slot(41) | slot(44), {1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F}, true, {"Bleeding"}) ==
                   Json{{"torso", Json::array({"bleed", "broken", "infection", "armor"})}, {"lleg", Json::array({"broken", "armor"})}},
               "Armor goes last on a zone and a crippled armored limb keeps its broken token");
+    }
+    {
+        using namespace std::chrono_literals;
+        Scintilla::Curtain curtain;
+        const Scintilla::Curtain::Time t{};
+        curtain.Update(t, false, false);
+        Check(!curtain.Up(), "The HUD curtain starts down");
+        curtain.Raise();
+        Check(curtain.Up(), "Raising it covers at once");
+        curtain.Update(t + 20s, true, false);
+        curtain.Update(t + 40s, true, true);
+        Check(curtain.Up(), "It stays up for as long as loading lasts");
+        curtain.Update(t + 41s, false, true);
+        curtain.Update(t + 41s + 700ms, false, true);
+        Check(curtain.Up(), "It waits for our HUD to settle");
+        curtain.Update(t + 41s + 800ms, false, true);
+        Check(!curtain.Up(), "It lifts once our HUD has settled");
+        curtain.Update(t + 50s, true, false);
+        curtain.Update(t + 51s, false, false);
+        curtain.Update(t + 62s, false, false);
+        Check(!curtain.Up(), "It gives up if our HUD never arrives");
     }
     if (failures) { std::cerr << failures << " failures\n"; return 1; }
     std::cout << "All core tests passed\n";

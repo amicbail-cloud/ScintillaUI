@@ -1,5 +1,6 @@
 #pragma once
 #include <nlohmann/json.hpp>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <istream>
@@ -10,6 +11,29 @@
 #include <vector>
 
 namespace Scintilla {
+// Keeps the game's HUD undrawn from the start of a load until ours has stood in for it.
+// Raise and Up are safe from any thread; Update is called from the game thread only.
+class Curtain {
+public:
+    using Time = std::chrono::steady_clock::time_point;
+    static constexpr std::chrono::milliseconds kSettle{750}, kGiveUp{10000};
+    void Raise() { restart = true; up = true; }
+    void Drop() { up = false; }
+    bool Up() const { return up; }
+    void Update(Time now, bool loading, bool replaced) {
+        if (restart.exchange(false) || loading) { calm.reset(); ready.reset(); }
+        if (loading) { up = true; return; }
+        if (!up) return;
+        if (!calm) calm = now;
+        if (!replaced) ready.reset();
+        else if (!ready) ready = now;
+        // Never leave the player without a HUD if ours does not come up.
+        if ((ready && now - *ready >= kSettle) || now - *calm >= kGiveUp) up = false;
+    }
+private:
+    std::atomic<bool> up{false}, restart{false};
+    std::optional<Time> calm, ready;
+};
 using Json = nlohmann::json;
 using Ini = std::map<std::string, int>;
 struct CustomWaypoint { double x = 0, y = 0; };

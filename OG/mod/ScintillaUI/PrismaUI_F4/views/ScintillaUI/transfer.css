@@ -45,7 +45,6 @@ svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-l
 #p0 .row{height:52px}
 .row .c{font-size:24px}
 .row .c.AMMO,.row .c.EXTRAS{font-size:19px}
-.row.eq{background:rgba(235,154,34,.14)}
 .panel:not(.on) .row{opacity:.75}
 .on .row.sel{background:#2b261c;color:#fbf8ee;box-shadow:inset 5px 0 0 #eb9a22}
 .ico{flex:0 0 36px;height:36px;display:flex;align-items:center;justify-content:center}
@@ -55,7 +54,7 @@ svg.fallui{fill:currentColor;stroke:none}
 .row .mark{flex:0 0 14px;width:14px;height:14px;margin-left:8px;fill:#e3c23c;stroke:none}
 .row .hand{flex:0 0 18px;width:18px;height:18px;margin-left:8px;stroke:#ff5a45;stroke-width:2.4}
 .tag{flex:none;margin-left:12px;padding:0 7px;font-size:19px;font-weight:600;color:#9fdc6a;border:1.5px solid #9fdc6a}
-.tag.on-body{color:#eb9a22;border-color:#eb9a22}
+.tag.on-body{border:0;padding:0;margin-left:10px;color:#9c8a63;font-size:17px;font-weight:600;letter-spacing:.1em}
 .panel.theft .hd{border-bottom-color:rgba(255,90,69,.5)}
 .panel.theft.on .hd{border-bottom-color:#ff5a45}
 .crime{margin-top:14px;padding:10px;border:2px solid #ff5a45;background:rgba(8,8,6,.9);color:#ff8a70;font-size:28px;font-weight:600}
@@ -69,8 +68,6 @@ svg.fallui{fill:currentColor;stroke:none}
 .box.over{color:#ee5637}.box.over u i{background:#ee5637}
 .card{position:absolute;right:40px;bottom:64px;width:524px;height:204px;display:flex;overflow:hidden;border-top:2px solid #eb9a22}
 .card:empty{display:none}
-/* The window for the game's 3D item: everything round it is painted by its shadow, the inside is left clear. */
-.card .hole{flex:0 0 214px;margin:14px 0 14px 14px;border:1px solid #6d6a5d;box-shadow:0 0 0 2000px rgba(10,10,8,.94)}
 .card .info{position:relative;flex:1;min-width:0;padding:10px 16px}
 .card small{display:block;color:#eb9a22;font-size:17px;letter-spacing:.2em;font-weight:600;text-transform:uppercase}
 .card h2{font-size:29px;line-height:1.05;font-weight:700;max-height:62px;overflow:hidden;margin-bottom:4px}
@@ -132,3 +129,5 @@ svg.pack *{fill:currentColor;stroke:none}
 #card .abil{font-size:17px;margin:0 0 2px;max-width:none;text-align:left;-webkit-line-clamp:1}
 /* A long name takes a second line on the item card rather than being cut off. */
 .card h2 .wn:not(.lit-fx){white-space:normal;overflow:visible}
+.card{height:auto}.card h2{font-size:31px}.card .info{padding:12px 18px 14px;background:rgba(10,10,8,.94)}
+#st.inspect .card{width:460px}

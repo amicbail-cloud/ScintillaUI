@@ -348,15 +348,14 @@ Json TradeTotals(RE::IMenu* menu) {
     return out;
 }
 
-// Inspecting puts the model back where the game had it, large in the middle.
+// The 3D item is only shown while inspecting, where the game had it, large in the middle.
 bool inspecting = false;
 
-// The game shows the model where its own item card was; ours wants it in the card at the bottom right.
-void Place(RE::IMenu* menu, const Placement& place) {
+// Otherwise it is shrunk to nothing and parked off the screen.
+void Place(RE::IMenu* menu) {
     static std::uintptr_t seen = 0;
     static RE::NiPoint3 home;
     static float homeScale = 0;
-    static bool homeCentred = false, homeBounded = false;
     auto& manager = Member<RE::Inventory3DManager>(menu, kModelManager);
     const auto identity = reinterpret_cast<std::uintptr_t>(menu);
     if (identity != seen) {
@@ -365,33 +364,14 @@ void Place(RE::IMenu* menu, const Placement& place) {
         inspecting = false;
         home = manager.modelPosition;
         homeScale = manager.modelScale;
-        homeCentred = manager.centerOnBoundCenter;
-        homeBounded = manager.useBoundForScale;
-        spdlog::info("Transfer menu: 3D item centred by shape {}, sized by shape {}", homeCentred, homeBounded);
         spdlog::info("Transfer menu: 3D item starts at x {:.2f} y {:.2f} z {:.2f}, scale {:.2f}, screen coords {}",
                      home.x, home.y, home.z, homeScale, static_cast<bool>(manager.modelPositionInScreenCoords));
     }
-    // Items are built round different points; the game can centre and size each by its own bounds.
-    // UNVERIFIED in game.
-    const bool byShape = place.centre && !inspecting;
-    manager.centerOnBoundCenter = byShape || homeCentred;
-    manager.useBoundForScale = byShape || homeBounded;
     const bool screen = manager.modelPositionInScreenCoords;
     RE::NiPoint3 target = home;
-    // UNVERIFIED in game: the offsets are shares of the screen (screen coords) or of the camera distance (model space).
-    if (!inspecting) {
-        if (screen) {
-            const bool shares = std::abs(home.y) <= 1.5F;
-            target.x += (shares ? 1.0F : 1920.0F) * place.across / 100.0F;
-            target.y += (shares ? 1.0F : 1080.0F) * place.drop / 100.0F;
-        } else {
-            const float distance = std::max(10.0F, std::abs(home.y));
-            target.x += distance * place.across / 100.0F;
-            target.z -= distance * place.drop / 100.0F;
-        }
-    }
+    if (!inspecting) target.x += screen ? (std::abs(home.y) <= 1.5F ? 10.0F : 19200.0F) : 10.0F * std::max(10.0F, std::abs(home.y));
     Engine::SetPosition(manager, target, screen);
-    if (homeScale > 0) Engine::SetScale(manager, homeScale * (inspecting ? 100 : place.scale) / 100.0F);
+    if (homeScale > 0) Engine::SetScale(manager, inspecting ? homeScale : homeScale / 1000.0F);
 }
 
 void SetSeeThrough(RE::IMenu* menu) {
@@ -402,7 +382,7 @@ void SetSeeThrough(RE::IMenu* menu) {
 
 void UseWideStackIndices(bool wide) { wideIndices = wide; }
 
-State Read(const Placement& place) {
+State Read() {
     State out;
     auto menu = OpenMenu();
     if (!menu) { selection = {}; return out; }
@@ -421,7 +401,7 @@ State Read(const Placement& place) {
     SetSeeThrough(menu.get());
     auto* ui = RE::UI::GetSingleton();
     out.message = ui && ui->GetMenuOpen(RE::BSFixedString("MessageBoxMenu"));
-    Place(menu.get(), place);
+    Place(menu.get());
 
     RE::TESObjectREFR* named = container.get();
     RE::NiPointer<RE::TESObjectREFR> vendor;

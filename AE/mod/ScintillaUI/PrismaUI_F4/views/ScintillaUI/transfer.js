@@ -120,6 +120,7 @@ function keyBar(x) {
     const cap = pad ? button : keyboard;
     if (cap) out.push(`<div data-act="${act}"><em class="${cap.length === 1 ? 'round' : ''}">${cap}</em><span>${label}</span></div>`);
   };
+  if (inspect) { add('inspect', 'X', 'RS', 'Back to lists'); return out.join(''); }
   add('go', 'E', 'A', verb(x));
   if (barter()) add('all', 'R', 'X', 'Accept trade');
   else if (mode() !== 'pickpocket') add('all', 'R', 'X', mode() === 'steal' ? 'Steal all' : 'Take all');
@@ -227,13 +228,11 @@ function wornBox(x) {
     + group('Extras', [cell('Ring', ring, x && !x.eq && covers(x, [51])), cell('Ammo', ammo && { n: `${ammo.n} (${ammo.q})` })]);
 }
 
-// The item card. The box on its left stays clear: the game draws the 3D item there.
+// The item card.
 function cardBox(x) {
   if (!x) return '';
   const all = statRows(x), head = `<small>${TYPES[x.g] || 'Item'}</small><h2>${x.leg ? '★ ' : ''}${named(x, x.n)}</h2>${abilities(x)}`;
-  if (inspect) return `<div class="info">${head}${all}${cardNote(x)}</div>`;
-  const short = all.split('</div>').filter(Boolean).filter(r => !/>(Mods|Value\/weight|Ammo)</.test(r)).slice(0, 4).map(r => r + '</div>').join('');
-  return `<div class="hole"></div><div class="info">${head}${short}${cardNote(x)}</div>`;
+  return `<div class="info">${head}${all}${cardNote(x)}</div>`;
 }
 
 function render() {

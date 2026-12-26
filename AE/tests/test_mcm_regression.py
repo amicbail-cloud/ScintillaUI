@@ -28,12 +28,11 @@ CONTEXTS = dict(zip(
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
 BOOLS.update(bShowCrosshair="showCrosshair", bShowHitMarkers="showHitMarkers", bShowWeaponLegendary="showWeaponLegendary",
              bShowArmorWheel="showArmorWheel", bShowUndiscovered="showUndiscovered")
-BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu", bTransferModelCentre="transferModelCentre", bQuestPanel="questPanel", bFavouritesRightOnly="favouritesRightOnly", bEnemyLevel="enemyLevel", bItemInfo="itemInfo", bFallUIIcons="fallUIIcons")
+BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="showEnemyMarkers", bShowFeed="showFeed", bShowStealth="showStealth", bDialogueBox="dialogueBox", bFavouritesWheel="favouritesWheel", bTransferMenu="transferMenu", bQuestPanel="questPanel", bFavouritesRightOnly="favouritesRightOnly", bEnemyLevel="enemyLevel", bItemInfo="itemInfo", bFallUIIcons="fallUIIcons")
 BOOLS.update(bFavouritesDetail="favouritesDetail", bDialogueName="dialogueName",
              bQuestHideUnstarted="questHideUnstarted")
 # whole numbers the menu passes straight through
-NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelAcross": "transferModelAcross", "iTransferModelDrop": "transferModelDrop",
-           "iTransferModelScale": "transferModelScale",
+NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", 
            "iTalkSubtitlePlace": "talkSubtitlePlace", "iSubtitlePlace": "subtitlePlace"}
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),
                 "vitals compass kit party tracker effects cross".split()))

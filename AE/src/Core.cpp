@@ -167,7 +167,6 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
         {"bDialogueBox", "dialogueBox", 1},
         {"bFavouritesWheel", "favouritesWheel", 1},
         {"bTransferMenu", "transferMenu", 1},
-        {"bTransferModelCentre", "transferModelCentre", 1},
         {"bQuestPanel", "questPanel", 1},
         {"bFavouritesRightOnly", "favouritesRightOnly", 1},
         {"bEnemyLevel", "enemyLevel", 1},
@@ -234,9 +233,6 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["calmDelay"] = get("iCalmDelay", 5, 15);
     // Game speed while the favourites wheel is up, in percent; 100 leaves time alone.
     settings["favouritesSpeed"] = std::max(5, get("iFavouritesSpeed", 25, 100));
-    settings["transferModelAcross"] = get("iTransferModelAcross", 26, 60);
-    settings["transferModelDrop"] = get("iTransferModelDrop", 36, 60);
-    settings["transferModelScale"] = std::max(25, get("iTransferModelScale", 45, 200));
     const char* weights[] = {"near", "always", "never"};
     const char* mutations[] = {"bar", "feed", "off"};
     const char* readability[] = {"off", "subtle", "strong"};

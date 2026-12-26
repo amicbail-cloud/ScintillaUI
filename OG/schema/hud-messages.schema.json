@@ -556,16 +556,6 @@
         "transferMenu": {
           "type": "boolean"
         },
-        "transferModelDrop": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 60
-        },
-        "transferModelScale": {
-          "type": "integer",
-          "minimum": 25,
-          "maximum": 200
-        },
         "hitMarkerOpacity": {
           "type": "number",
           "minimum": 0.1,

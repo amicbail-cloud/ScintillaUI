@@ -56,6 +56,7 @@ extern std::size_t perfSends, perfBytes;
 extern double perfSendMs, perfSendMaxMs;
 extern std::atomic<unsigned> generation;
 extern Scintilla::Replay replay;
+extern Scintilla::Curtain hudCurtain;
 extern PluginOptions options;
 extern std::atomic<std::uint32_t> lastHitId;
 extern std::atomic<std::int64_t> lastHitAt;
@@ -69,8 +70,8 @@ extern bool dialogueBox;
 extern bool favouritesWheel;
 extern bool favouritesList, questHideUnstarted;
 extern bool questPanel, favouritesRightOnly, itemInfo;
-extern bool transferMenu, transferCentre, nameEffects, packIcons;
-extern int transferAcross, transferDrop, transferScale, favouritesSpeed;
+extern bool transferMenu, nameEffects, packIcons;
+extern int favouritesSpeed;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;
 

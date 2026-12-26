@@ -50,7 +50,7 @@ void Release() {
     }
 }
 
-void Capture(Transfer::Placement place) {
+void Capture() {
     std::vector<Json> pending;
     {
         std::lock_guard guard{lock};
@@ -66,7 +66,7 @@ void Capture(Transfer::Placement place) {
         actions.erase(actions.begin(), end);
     }
     for (const auto& action : pending) Transfer::Act(action);
-    auto state = Transfer::Read(place);
+    auto state = Transfer::Read();
     std::lock_guard guard{lock};
     latest = std::move(state);
 }
@@ -112,9 +112,8 @@ void TransferTick() {
         const auto* tasks = F4SE::GetTaskInterface();
         if (tasks) {
             lastRead = now;
-            const Transfer::Placement place{transferAcross, transferDrop, transferScale, transferCentre};
-            tasks->AddUITask([place] {
-                Guard([place] { Capture(place); });
+            tasks->AddUITask([] {
+                Guard([] { Capture(); });
                 queued.store(false);
             });
         } else queued.store(false);

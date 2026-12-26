@@ -15,8 +15,7 @@ bool nameEffects = true, packIcons = true;
 bool favouritesList = false, questHideUnstarted = true;
 bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 bool transferMenu = true;
-bool transferCentre = true;
-int transferAcross = 26, transferDrop = 36, transferScale = 45, favouritesSpeed = 25;
+int favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {
 std::atomic<bool> tickQueued{false};
@@ -396,6 +395,11 @@ void Tick() {
     Scintilla::Mods::SetEventCapture(capture);
     Scintilla::Mines::SetEventCapture(capture);
     if (!dataReady) return;
+    if (const auto* screens = RE::UI::GetSingleton()) {
+        const bool loading = screens->GetMenuOpen(RE::BSFixedString("LoadingMenu")) || screens->GetMenuOpen(RE::BSFixedString("FaderMenu"));
+        if (screens->GetMenuOpen(RE::BSFixedString("MainMenu")) || !options.live || !options.hideVanilla) hudCurtain.Drop();
+        else hudCurtain.Update(Clock::now(), loading, liveShown && nativeHudActive);
+    }
     TransferTick();
     SlowTimeTick();
     AutoTestTick();

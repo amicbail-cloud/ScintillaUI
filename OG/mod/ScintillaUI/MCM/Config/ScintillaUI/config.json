@@ -1064,51 +1064,6 @@
           }
         },
         {
-          "id": "iTransferModelAcross:Main",
-          "text": "3D item: move right",
-          "type": "slider",
-          "help": "How far right of the middle the 3D item sits. Raise or lower it until it is inside the item card.",
-          "valueOptions": {
-            "sourceType": "ModSettingInt",
-            "min": 0,
-            "max": 60,
-            "step": 2
-          }
-        },
-        {
-          "id": "iTransferModelDrop:Main",
-          "text": "3D item: move down",
-          "type": "slider",
-          "help": "Moves the turning 3D item further down the screen. Raise it if the item covers the details card.",
-          "valueOptions": {
-            "sourceType": "ModSettingInt",
-            "min": 0,
-            "max": 60,
-            "step": 2
-          }
-        },
-        {
-          "id": "iTransferModelScale:Main",
-          "text": "Transfer menu: 3D item size (%)",
-          "type": "slider",
-          "help": "Size of the 3D item compared with the game menu.",
-          "valueOptions": {
-            "sourceType": "ModSettingInt",
-            "min": 25,
-            "max": 200,
-            "step": 5
-          }
-        },
-        {
-          "id": "bTransferModelCentre:Main",
-          "text": "3D item: centre by shape",
-          "type": "switcher",
-          "help": "Centres and sizes each 3D item by its own shape. Turn it off if items look wrong.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
           "id": "iLootScale:Main",
           "text": "Quick loot size (%)",
           "type": "slider",

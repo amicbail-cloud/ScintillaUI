@@ -210,13 +210,31 @@ void ToggleReplay() {
     api->Show(g_view);
 }
 
+Scintilla::Curtain hudCurtain;
+
 namespace {
+bool CurtainWanted() { return options.live && options.hideVanilla; }
+
+// Simply not drawing the game's HUD leaves nothing to put back afterwards.
+struct HudDisplay {
+    static void Thunk(RE::HUDMenu* menu) {
+        if (!hudCurtain.Up()) original(menu);
+    }
+    static inline REL::Relocation<decltype(Thunk)> original;
+    static void Install() {
+        REL::Relocation<std::uintptr_t> table{RE::HUDMenu::VTABLE[0]};
+        original = table.write_vfunc(0x6, Thunk);
+    }
+};
+
 class MenuWatch final : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event,
                                          RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         Guard([&] {
             const std::string name(event.menuName.c_str());
             const bool opening = event.opening;
+            if (opening && (name == "LoadingMenu" || name == "FaderMenu") && CurtainWanted()) hudCurtain.Raise();
+            if (opening && name == "MainMenu") hudCurtain.Drop();
             if (opening && name == "LoadingMenu") {
                 Scintilla::Live::ResetNativeHud();
                 Scintilla::Mods::SetEventCapture(false);
@@ -287,6 +305,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                     if (auto* ui = RE::UI::GetSingleton()) {
                         ui->RegisterSink<RE::MenuOpenCloseEvent>(&menuWatch);
                         RegisterHitWatch();
+                        HudDisplay::Install();
                         hookedMenus = true;
                     }
                 }
@@ -302,6 +321,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             break;
         }
         case Messaging::kPreLoadGame:
+            if (CurtainWanted()) hudCurtain.Raise();
             Scintilla::Live::SetNativeHudLoading(true);
             generation.fetch_add(1);
             Scintilla::Mods::SetEventCapture(false);
@@ -320,6 +340,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             break;
         }
         case Messaging::kNewGame:
+            if (CurtainWanted()) hudCurtain.Raise();
             Queue([] { EndSession(); session = true; Scintilla::Live::SetNativeHudLoading(false); CreateView(); });
             break;
         default: break;
