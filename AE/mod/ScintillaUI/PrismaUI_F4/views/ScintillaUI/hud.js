@@ -1512,8 +1512,11 @@
     $("wLegTxt").textContent = S.weaponLegendary.join(" · ");
   }
 
+  var promptTimer = 0;
   function setPrompt(p) {
     var h = $("hint");
+    clearTimeout(promptTimer);
+    if (p && p.keys && !p.keys.length) promptTimer = setTimeout(function () { h.hidden = true; }, 3000);
     if (!p) {
       h.hidden = true;
       return;
@@ -1562,8 +1565,8 @@
       eff = "";
     if (i.dmg) eff += "<span><i>DMG</i><b>" + i.dmg + "</b></span>";
     if (i.arm) eff += "<span><i>ARM</i><b>" + i.arm + "</b></span>";
-    if (i.hp) eff += '<span class="hp"><i>HP</i><b>' + lootNum(i.hp, false) + "</b></span>";
-    if (i.rad) eff += '<span class="rad"><i>RAD</i><b>' + lootNum(i.rad, true) + "</b></span>";
+    if (i.hp) eff += '<span class="hp ' + (i.hp > 0 ? "good" : "bad") + '"><i>HP</i><b>' + lootNum(i.hp, false) + "</b></span>";
+    if (i.rad) eff += '<span class="rad ' + (i.rad < 0 ? "good" : "bad") + '"><i>RAD</i><b>' + lootNum(i.rad, true) + "</b></span>";
     var vw = i.v !== undefined && i.w > 0 ? Math.round(i.v / i.w) : "\u2013",
       stat = function(label, v) {
         return '<div class="lt-st"><i>' + label + "</i><b>" + (v === undefined ? "\u2013" : v) + "</b></div>";

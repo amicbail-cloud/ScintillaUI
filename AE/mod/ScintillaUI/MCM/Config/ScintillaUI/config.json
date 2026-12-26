@@ -9,1081 +9,1153 @@
       "type": "text"
     },
     {
-      "text": "Show on screen",
-      "type": "section"
-    },
-    {
-      "id": "iHealth:Main",
-      "text": "Health bar",
-      "type": "dropdown",
-      "help": "Dynamic: shows when you are hurt, in combat or when health changes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iStamina:Main",
-      "text": "Stamina (AP) bar",
-      "type": "dropdown",
-      "help": "Dynamic: shows when AP is not full, in combat or when it changes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iStatusIcons:Main",
-      "text": "Status icons (rads, needs, weight, armour)",
-      "type": "dropdown",
-      "help": "Dynamic: shows when one of them changes, and stays while it is urgent. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iLevelBar:Main",
-      "text": "Level and XP bar",
-      "type": "dropdown",
-      "help": "Dynamic: shows when you gain XP, level up or have a new perk point. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iLocation:Main",
-      "text": "Location and clock",
-      "type": "dropdown",
-      "help": "Dynamic: shows when you arrive somewhere new. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iCompass:Main",
-      "text": "Compass",
-      "type": "dropdown",
-      "help": "Dynamic: shows in combat and when a marker appears or goes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iQuestTracker:Main",
-      "text": "Quest tracker",
-      "type": "dropdown",
-      "help": "Dynamic: shows when a quest or objective changes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iCompanions:Main",
-      "text": "Companions",
-      "type": "dropdown",
-      "help": "Dynamic: shows when a companion changes, and stays while one is downed. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iWeapon:Main",
-      "text": "Weapon and ammo",
-      "type": "dropdown",
-      "help": "Dynamic: shows in combat and when you switch, fire, reload or throw. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iLimbs:Main",
-      "text": "Limb figure",
-      "type": "dropdown",
-      "help": "Dynamic: shows only while you are injured. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iEffects:Main",
-      "text": "Active effects",
-      "type": "dropdown",
-      "help": "Dynamic: shows when an effect starts or is about to end. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iCrosshair:Main",
-      "text": "Crosshair",
-      "type": "dropdown",
-      "help": "Dynamic: shows in combat, when aiming at an enemy and at things you can use. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "iCalmDelay:Main",
-      "text": "Seconds before Dynamic parts fade",
-      "type": "slider",
-      "help": "How long a Dynamic part stays on screen after it last changed or was needed.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "min": 1,
-        "max": 15,
-        "step": 1
-      }
-    },
-    {
-      "text": "Enemies and notices",
-      "type": "section"
-    },
-    {
-      "id": "bEnemyBar:Main",
-      "text": "Enemy health bars",
-      "type": "switcher",
-      "help": "Health bar for ordinary enemies.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bBossBar:Main",
-      "text": "Boss health bars",
-      "type": "switcher",
-      "help": "Health bar for legendary (starred) enemies. Fallout 4 gives the HUD no other boss marker.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bEnemyMarkers:Main",
-      "text": "Enemies on compass",
-      "type": "switcher",
-      "help": "The red enemy markers. Off hides them in every mode, including Survival.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bShowFeed:Main",
-      "text": "Pick-up and event notices",
-      "type": "switcher",
-      "help": "The short notices for items, XP and events.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bShowStealth:Main",
-      "text": "Stealth meter",
-      "type": "switcher",
-      "help": "The hidden and detected meter shown while sneaking.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bDialogueBox:Main",
-      "text": "Dialogue box",
-      "type": "switcher",
-      "help": "Draws Extended Dialogue Interface's replies in this HUD's style. XDI still handles the controls. Off shows its own box.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bFavouritesWheel:Main",
-      "text": "Favourites wheel",
-      "type": "switcher",
-      "help": "Draws your favourites as a grouped wheel in this HUD's style. The game's own favourites menu still handles the controls. Off shows the original.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iFavouritesSpeed:Main",
-      "text": "Favourites wheel game speed (%)",
-      "type": "slider",
-      "help": "How fast the game runs while the favourites wheel is open. 25 is slow motion; 100 leaves time alone.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "min": 5,
-        "max": 100,
-        "step": 5
-      }
-    },
-    {
-      "id": "bTransferMenu:Main",
-      "text": "Transfer menu",
-      "type": "switcher",
-      "help": "Replaces the container, companion and vendor menus with this HUD's two-list transfer menu, for keyboard, mouse or controller.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iTransferModelDrop:Main",
-      "text": "Transfer menu: 3D item height",
-      "type": "slider",
-      "help": "Moves the turning 3D item further down the screen. Raise it if the item covers the details card.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "min": 0,
-        "max": 60,
-        "step": 2
-      }
-    },
-    {
-      "id": "iTransferModelScale:Main",
-      "text": "Transfer menu: 3D item size (%)",
-      "type": "slider",
-      "help": "Size of the 3D item compared with the game menu.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "min": 25,
-        "max": 200,
-        "step": 5
-      }
-    },
-    {
-      "text": "Look",
-      "type": "section"
-    },
-    {
-      "id": "iTextReadability:Main",
-      "text": "Text readability",
-      "type": "dropdown",
-      "help": "Add dark text shadows for brighter backgrounds. Off keeps the original appearance. Subtle adds a light outline; Strong adds a heavier outline and shadow. Does not change text size, HUD layout or hide rules.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Off (original appearance)",
-          "Subtle shadow",
-          "Strong shadow"
-        ]
-      }
-    },
-    {
-      "id": "iTextScale:Main",
-      "text": "Text size (%)",
-      "type": "slider",
-      "help": "Makes all HUD text bigger or smaller: labels, names, tracker, subtitles, messages and the loot list. The small captions under the status icons stop growing at 130%. Large numbers (ammo count, quest titles) keep their size.",
-      "valueOptions": {
-        "min": 80,
-        "max": 150,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "iIconScale:Main",
-      "text": "Compass icon size (%)",
-      "type": "slider",
-      "help": "Makes the compass markers bigger or smaller: quests, doors, locations, waypoints, enemies, companions and mines. Icons grow upward so they never cover the compass ticks.",
-      "valueOptions": {
-        "min": 80,
-        "max": 200,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "iRingScale:Main",
-      "text": "Bar and icon size (%)",
-      "type": "slider",
-      "help": "Makes the health and AP bars, the small status rings, the active effect rings and the companion portraits bigger or smaller.",
-      "valueOptions": {
-        "min": 80,
-        "max": 150,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "iDialogueScale:Main",
-      "text": "Dialogue text size (%)",
-      "type": "slider",
-      "help": "Makes the speaker's name and the reply list in the dialogue box bigger or smaller. The spoken line follows Subtitle text size instead.",
-      "valueOptions": {
-        "min": 50,
-        "max": 120,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "iLootScale:Main",
-      "text": "Quick loot size (%)",
-      "type": "slider",
-      "help": "Makes the quick loot list (the container or body list you see when you look at one) bigger or smaller. 100 is the standard size (a comfortable reading size at 1080p); the list stays level with the crosshair as it grows or shrinks.",
-      "valueOptions": {
-        "min": 50,
-        "max": 150,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "iSubtitleScale:Main",
-      "text": "Subtitle text size (%)",
-      "type": "slider",
-      "help": "Makes subtitles bigger or smaller, both the line spoken in a conversation and the usual subtitles. This works on top of Text size.",
-      "valueOptions": {
-        "min": 50,
-        "max": 150,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "bShowHitMarkers:Main",
-      "text": "Show hit markers",
-      "type": "switcher",
-      "help": "Show hit and kill markers independently of the crosshair. Normal menu and power-armour visibility rules still apply.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iHitMarkerOpacity:Main",
-      "text": "Hit marker opacity (%)",
-      "type": "slider",
-      "help": "How solid the hit marker looks. Lower is fainter. To remove it altogether, turn Show hit markers off.",
-      "valueOptions": {
-        "min": 10,
-        "max": 100,
-        "step": 10,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "id": "bHideThirdPersonAimCrosshair:Main",
-      "text": "Hide crosshair while aiming in third person",
-      "type": "switcher",
-      "help": "Off: keep the crosshair visible while aiming in third person. On: hide it while aiming, matching the previous behavior. First-person sights, scopes, menus and power armour keep their existing rules. Iron sights Show/Hide everything overrides this setting.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iClockFormat:Main",
-      "text": "Clock format",
-      "type": "dropdown",
-      "help": "Choose 12-hour time with AM/PM (1:30 PM) or 24-hour military time (13:30).",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "12-hour (AM/PM)",
-          "24-hour (military time)"
-        ]
-      }
-    },
-    {
-      "id": "bShowArmorWheel:Main",
-      "text": "Show armour wheel",
-      "type": "switcher",
-      "help": "On: show the armour wheel (Warzone Armor Plates System). Off: hide it. The armour value keeps tracking either way, and the wheel only appears while that mod is installed.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bShowUndiscovered:Main",
-      "text": "Show undiscovered locations on compass",
-      "type": "switcher",
-      "help": "On: nearby places you haven't discovered yet show on the compass as hollow, grey markers. Off: only discovered places show, like the vanilla Pip-Boy map.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iMaxEffectHours:Main",
-      "text": "Hide effects longer than (hours)",
-      "type": "slider",
-      "help": "Some mods use long-lasting items for permanent statuses. Effects longer than this stay off the effects tray. 0 shows everything.",
-      "valueOptions": {
-        "min": 0,
-        "max": 48,
-        "step": 1,
-        "sourceType": "ModSettingInt"
-      }
-    },
-    {
-      "text": "Hide the HUD",
-      "type": "section"
-    },
-    {
-      "text": "Scintilla shows, dims or hides each part of the HUD depending on what's on screen. Recommended uses Scintilla's rules; the other two override them for that situation.",
+      "text": "Settings are in the pages under ScintillaUI in the list.",
       "type": "text"
+    }
+  ],
+  "pages": [
+    {
+      "pageDisplayName": "HUD parts",
+      "content": [
+        {
+          "text": "Quick switches",
+          "type": "section"
+        },
+        {
+          "id": "iAll:Main",
+          "text": "Show everything",
+          "type": "dropdown",
+          "help": "Sets every HUD part at once. Per part leaves your choices above alone.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Per part",
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "bUseDefaults:Main",
+          "text": "Use default HUD settings",
+          "type": "switcher",
+          "help": "On: the HUD ignores your changes and uses the defaults. Turn it off and your choices come back. The menu keeps showing your choices.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "text": "Show on screen",
+          "type": "section"
+        },
+        {
+          "id": "iHealth:Main",
+          "text": "Health bar",
+          "type": "dropdown",
+          "help": "Dynamic: shows when you are hurt, in combat or when health changes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iStamina:Main",
+          "text": "Stamina (AP) bar",
+          "type": "dropdown",
+          "help": "Dynamic: shows when AP is not full, in combat or when it changes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iStatusIcons:Main",
+          "text": "Status icons (rads, needs, weight, armour)",
+          "type": "dropdown",
+          "help": "Dynamic: shows when one of them changes, and stays while it is urgent. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iLevelBar:Main",
+          "text": "Level and XP bar",
+          "type": "dropdown",
+          "help": "Dynamic: shows when you gain XP, level up or have a new perk point. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iLocation:Main",
+          "text": "Location and clock",
+          "type": "dropdown",
+          "help": "Dynamic: shows when you arrive somewhere new. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iCompass:Main",
+          "text": "Compass",
+          "type": "dropdown",
+          "help": "Dynamic: shows in combat and when a marker appears or goes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iQuestTracker:Main",
+          "text": "Quest tracker",
+          "type": "dropdown",
+          "help": "Dynamic: shows when a quest or objective changes. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iCompanions:Main",
+          "text": "Companions",
+          "type": "dropdown",
+          "help": "Dynamic: shows when a companion changes, and stays while one is downed. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iWeapon:Main",
+          "text": "Weapon and ammo",
+          "type": "dropdown",
+          "help": "Dynamic: shows in combat and when you switch, fire, reload or throw. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iLimbs:Main",
+          "text": "Limb figure",
+          "type": "dropdown",
+          "help": "Dynamic: shows only while you are injured. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iEffects:Main",
+          "text": "Active effects",
+          "type": "dropdown",
+          "help": "Dynamic: shows when an effect starts or is about to end. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iCrosshair:Main",
+          "text": "Crosshair",
+          "type": "dropdown",
+          "help": "Dynamic: shows in combat, when aiming at an enemy and at things you can use. Always on: stays visible. Always off: hidden. Menus and the Pip-Boy can still hide it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Dynamic",
+              "Always on",
+              "Always off"
+            ]
+          }
+        },
+        {
+          "id": "iCalmDelay:Main",
+          "text": "Seconds before Dynamic parts fade",
+          "type": "slider",
+          "help": "How long a Dynamic part stays on screen after it last changed or was needed.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 15,
+            "step": 1
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxAds:Main",
-      "text": "Iron sights",
-      "type": "dropdown",
-      "help": "Default: crosshair hidden, quests, companions and feed dimmed.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Hide the HUD",
+      "content": [
+        {
+          "text": "Hide the HUD",
+          "type": "section"
+        },
+        {
+          "text": "Scintilla shows, dims or hides each part of the HUD depending on what's on screen. Recommended uses Scintilla's rules; the other two override them for that situation.",
+          "type": "text"
+        },
+        {
+          "id": "iCtxAds:Main",
+          "text": "Iron sights",
+          "type": "dropdown",
+          "help": "Default: crosshair hidden, quests, companions and feed dimmed.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxScope:Main",
+          "text": "Scopes",
+          "type": "dropdown",
+          "help": "Default: only ammo, effects, stealth and the enemy bar stay up; compass and vitals dim.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxVats:Main",
+          "text": "VATS",
+          "type": "dropdown",
+          "help": "Default: vitals (including AP), effects and ammo stay up; the rest hides.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxDialogue:Main",
+          "text": "Dialogue",
+          "type": "dropdown",
+          "help": "Default: companions, feed and quest banners stay up so you see reactions; the game's own dialogue subtitles show in place of Scintilla's, positioned by the dialogue menu (for example Extended Dialogue Interface). Show everything uses Scintilla's subtitles instead.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxWheel:Main",
+          "text": "Wheel menus",
+          "type": "dropdown",
+          "help": "Default: crosshair hidden, most of the HUD dimmed.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxWorkshop:Main",
+          "text": "Workshop mode",
+          "type": "dropdown",
+          "help": "Default: feed, quest banners and subtitles stay up; the compass hides under the build bar.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxPowerArmor:Main",
+          "text": "Power armour",
+          "type": "dropdown",
+          "help": "Default: the vanilla power armour HUD takes over; Scintilla keeps only quests, companions and active effects.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "id": "iCtxScene:Main",
+          "text": "Animation scenes",
+          "type": "dropdown",
+          "help": "Default: everything hides during NAF and AAF scenes.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Recommended",
+              "Show everything",
+              "Hide everything"
+            ]
+          }
+        },
+        {
+          "text": "Choose what stays on screen when you're not fighting. Parts come back when something changes, when health is low, or when you fire.",
+          "type": "text"
+        }
+      ]
     },
     {
-      "id": "iCtxScope:Main",
-      "text": "Scopes",
-      "type": "dropdown",
-      "help": "Default: only ammo, effects, stealth and the enemy bar stay up; compass and vitals dim.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Appearance",
+      "content": [
+        {
+          "text": "Look",
+          "type": "section"
+        },
+        {
+          "id": "iTextReadability:Main",
+          "text": "Text readability",
+          "type": "dropdown",
+          "help": "Add dark text shadows for brighter backgrounds. Off keeps the original appearance. Subtle adds a light outline; Strong adds a heavier outline and shadow. Does not change text size, HUD layout or hide rules.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Off (original appearance)",
+              "Subtle shadow",
+              "Strong shadow"
+            ]
+          }
+        },
+        {
+          "id": "iTextScale:Main",
+          "text": "Text size (%)",
+          "type": "slider",
+          "help": "Makes all HUD text bigger or smaller: labels, names, tracker, subtitles, messages and the loot list. The small captions under the status icons stop growing at 130%. Large numbers (ammo count, quest titles) keep their size.",
+          "valueOptions": {
+            "min": 80,
+            "max": 150,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iIconScale:Main",
+          "text": "Compass icon size (%)",
+          "type": "slider",
+          "help": "Makes the compass markers bigger or smaller: quests, doors, locations, waypoints, enemies, companions and mines. Icons grow upward so they never cover the compass ticks.",
+          "valueOptions": {
+            "min": 80,
+            "max": 200,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iRingScale:Main",
+          "text": "Bar and icon size (%)",
+          "type": "slider",
+          "help": "Makes the health and AP bars, the small status rings, the active effect rings and the companion portraits bigger or smaller.",
+          "valueOptions": {
+            "min": 80,
+            "max": 150,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "bShowHitMarkers:Main",
+          "text": "Show hit markers",
+          "type": "switcher",
+          "help": "Show hit and kill markers independently of the crosshair. Normal menu and power-armour visibility rules still apply.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iHitMarkerOpacity:Main",
+          "text": "Hit marker opacity (%)",
+          "type": "slider",
+          "help": "How solid the hit marker looks. Lower is fainter. To remove it altogether, turn Show hit markers off.",
+          "valueOptions": {
+            "min": 10,
+            "max": 100,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "bHideThirdPersonAimCrosshair:Main",
+          "text": "Hide crosshair while aiming in third person",
+          "type": "switcher",
+          "help": "Off: keep the crosshair visible while aiming in third person. On: hide it while aiming, matching the previous behavior. First-person sights, scopes, menus and power armour keep their existing rules. Iron sights Show/Hide everything overrides this setting.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iClockFormat:Main",
+          "text": "Clock format",
+          "type": "dropdown",
+          "help": "Choose 12-hour time with AM/PM (1:30 PM) or 24-hour military time (13:30).",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "12-hour (AM/PM)",
+              "24-hour (military time)"
+            ]
+          }
+        },
+        {
+          "id": "bShowArmorWheel:Main",
+          "text": "Show armour wheel",
+          "type": "switcher",
+          "help": "On: show the armour wheel (Warzone Armor Plates System). Off: hide it. The armour value keeps tracking either way, and the wheel only appears while that mod is installed.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bShowUndiscovered:Main",
+          "text": "Show undiscovered locations on compass",
+          "type": "switcher",
+          "help": "On: nearby places you haven't discovered yet show on the compass as hollow, grey markers. Off: only discovered places show, like the vanilla Pip-Boy map.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iMaxEffectHours:Main",
+          "text": "Hide effects longer than (hours)",
+          "type": "slider",
+          "help": "Some mods use long-lasting items for permanent statuses. Effects longer than this stay off the effects tray. 0 shows everything.",
+          "valueOptions": {
+            "min": 0,
+            "max": 48,
+            "step": 1,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iDistanceUnits:Main",
+          "text": "Distance in",
+          "type": "dropdown",
+          "help": "Units for compass distances.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Metres",
+              "Feet"
+            ]
+          }
+        },
+        {
+          "id": "bElementalEffects:Main",
+          "text": "Elemental effects",
+          "type": "switcher",
+          "help": "Colours the weapon name by its damage type (English names), and flashes the health bar when you take radiation.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxVats:Main",
-      "text": "VATS",
-      "type": "dropdown",
-      "help": "Default: vitals (including AP), effects and ammo stay up; the rest hides.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Positions",
+      "content": [
+        {
+          "text": "Positions",
+          "type": "section"
+        },
+        {
+          "text": "Parts moved to the same place will overlap.",
+          "type": "text"
+        },
+        {
+          "id": "iPosCompass:Main",
+          "text": "Compass position",
+          "type": "dropdown",
+          "help": "Where this part sits. Default leaves it where it was.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        },
+        {
+          "id": "iPosTracker:Main",
+          "text": "Quest tracker position",
+          "type": "dropdown",
+          "help": "Where this part sits. Default leaves it where it was.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        },
+        {
+          "id": "iPosWeapon:Main",
+          "text": "Weapon and ammo position",
+          "type": "dropdown",
+          "help": "Where this part sits. Default leaves it where it was.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        },
+        {
+          "id": "iPosVitals:Main",
+          "text": "Health and AP position",
+          "type": "dropdown",
+          "help": "Where this part sits. Default leaves it where it was.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        },
+        {
+          "id": "iPosEffects:Main",
+          "text": "Active effects position",
+          "type": "dropdown",
+          "help": "Where this part sits. Default leaves it where it was.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        },
+        {
+          "id": "iPosFeed:Main",
+          "text": "Pop-up notices position",
+          "type": "dropdown",
+          "help": "Where this part sits. Default leaves it where it was.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxDialogue:Main",
-      "text": "Dialogue",
-      "type": "dropdown",
-      "help": "Default: companions, feed and quest banners stay up so you see reactions; the game's own dialogue subtitles show in place of Scintilla's, positioned by the dialogue menu (for example Extended Dialogue Interface). Show everything uses Scintilla's subtitles instead.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Enemies and notices",
+      "content": [
+        {
+          "text": "Enemies and notices",
+          "type": "section"
+        },
+        {
+          "id": "bEnemyBar:Main",
+          "text": "Enemy health bars",
+          "type": "switcher",
+          "help": "Health bar for ordinary enemies.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bBossBar:Main",
+          "text": "Boss health bars",
+          "type": "switcher",
+          "help": "Health bar for legendary (starred) enemies. Fallout 4 gives the HUD no other boss marker.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bEnemyMarkers:Main",
+          "text": "Enemies on compass",
+          "type": "switcher",
+          "help": "The red enemy markers. Off hides them in every mode, including Survival.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bShowFeed:Main",
+          "text": "Pick-up and event notices",
+          "type": "switcher",
+          "help": "The short notices for items, XP and events.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bShowStealth:Main",
+          "text": "Stealth meter",
+          "type": "switcher",
+          "help": "The hidden and detected meter shown while sneaking.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bDialogueBox:Main",
+          "text": "Dialogue box",
+          "type": "switcher",
+          "help": "Draws Extended Dialogue Interface's replies in this HUD's style. XDI still handles the controls. Off shows its own box.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bFavouritesWheel:Main",
+          "text": "Favourites wheel",
+          "type": "switcher",
+          "help": "Draws your favourites as a grouped wheel in this HUD's style. The game's own favourites menu still handles the controls. Off shows the original.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iFavouritesSpeed:Main",
+          "text": "Favourites wheel game speed (%)",
+          "type": "slider",
+          "help": "How fast the game runs while the favourites wheel is open. 25 is slow motion; 100 leaves time alone.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 5,
+            "max": 100,
+            "step": 5
+          }
+        },
+        {
+          "id": "bTransferMenu:Main",
+          "text": "Transfer menu",
+          "type": "switcher",
+          "help": "Replaces the container, companion and vendor menus with this HUD's two-list transfer menu, for keyboard, mouse or controller.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iTransferModelDrop:Main",
+          "text": "Transfer menu: 3D item height",
+          "type": "slider",
+          "help": "Moves the turning 3D item further down the screen. Raise it if the item covers the details card.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 60,
+            "step": 2
+          }
+        },
+        {
+          "id": "iTransferModelScale:Main",
+          "text": "Transfer menu: 3D item size (%)",
+          "type": "slider",
+          "help": "Size of the 3D item compared with the game menu.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 25,
+            "max": 200,
+            "step": 5
+          }
+        },
+        {
+          "text": "Leveling",
+          "type": "section"
+        },
+        {
+          "id": "bLevelUpBanner:Main",
+          "text": "Level-up banner",
+          "type": "switcher",
+          "help": "The big level number with your new perk and skill points. With it off, level-ups still post to the feed and the XP bar still rolls over.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkReminder:Main",
+          "text": "Unspent perk reminder",
+          "type": "switcher",
+          "help": "Keeps a small perk (and LevelUpMenuEx skill) point count next to your level until you spend them.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxWheel:Main",
-      "text": "Wheel menus",
-      "type": "dropdown",
-      "help": "Default: crosshair hidden, most of the HUD dimmed.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Favourites",
+      "content": [
+        {
+          "text": "Wheel",
+          "type": "section"
+        },
+        {
+          "text": "Favourites options (AE edition only)",
+          "type": "section"
+        },
+        {
+          "id": "iFavouritesView:Main",
+          "text": "Favourites shown as",
+          "type": "dropdown",
+          "help": "A wheel, or a list grouped by kind. With a controller, the D-pad steps through the list.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Wheel",
+              "List"
+            ]
+          }
+        },
+        {
+          "id": "bFavouritesDetail:Main",
+          "text": "Highlighted item details",
+          "type": "switcher",
+          "help": "Shows the highlighted item in the middle of the wheel, ringed by its damage type.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxWorkshop:Main",
-      "text": "Workshop mode",
-      "type": "dropdown",
-      "help": "Default: feed, quest banners and subtitles stay up; the compass hides under the build bar.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Looting and transfer",
+      "content": [
+        {
+          "text": "Transfer screen",
+          "type": "section"
+        },
+        {
+          "text": "Quick loot size",
+          "type": "section"
+        },
+        {
+          "id": "iLootScale:Main",
+          "text": "Quick loot size (%)",
+          "type": "slider",
+          "help": "Makes the quick loot list (the container or body list you see when you look at one) bigger or smaller. 100 is the standard size (a comfortable reading size at 1080p); the list stays level with the crosshair as it grows or shrinks.",
+          "valueOptions": {
+            "min": 50,
+            "max": 150,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "text": "Quick loot",
+          "type": "section"
+        },
+        {
+          "text": "Perk mods such as Alternative Activation Prompts, Scrap As You Go and You Are Exceptional add choices (scrap, harvest, equip, take all) that replace the quick-loot box with a choice wheel on containers and bodies. Pick a key below: the quick-loot box comes first, and holding the key brings the choices back.",
+          "type": "text"
+        },
+        {
+          "id": "bQuickLootFirst:Main",
+          "text": "Quick loot before perk choices",
+          "type": "switcher",
+          "help": "On: on containers and dead bodies the quick-loot box shows, and perk activation choices wait until you hold the perk-choices key. Nothing changes until you pick a key. Off: the game's usual behavior. Other targets (people, robots that are alive, doors, items) are never affected. OG only for now: the AE edition ignores this section.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "PerkChoicesKey",
+          "text": "Perk choices key (hold)",
+          "type": "hotkey",
+          "help": "Hold this key while looking at a container or body to show perk activation choices instead of the quick-loot box. No key is set by default. If Dynamic Activation Key is installed, holding its key works too.",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxPowerArmor:Main",
-      "text": "Power armour",
-      "type": "dropdown",
-      "help": "Default: the vanilla power armour HUD takes over; Scintilla keeps only quests, companions and active effects.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Dialogue and subtitles",
+      "content": [
+        {
+          "text": "Dialogue box",
+          "type": "section"
+        },
+        {
+          "id": "iDialogueScale:Main",
+          "text": "Dialogue text size (%)",
+          "type": "slider",
+          "help": "Makes the speaker's name and the reply list in the dialogue box bigger or smaller. The spoken line follows Subtitle text size instead.",
+          "valueOptions": {
+            "min": 50,
+            "max": 120,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iSubtitleScale:Main",
+          "text": "Subtitle text size (%)",
+          "type": "slider",
+          "help": "Makes subtitles bigger or smaller, both the line spoken in a conversation and the usual subtitles. This works on top of Text size.",
+          "valueOptions": {
+            "min": 50,
+            "max": 150,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "text": "Dialogue and subtitles",
+          "type": "section"
+        },
+        {
+          "id": "iDialogueSide:Main",
+          "text": "Choices on",
+          "type": "dropdown",
+          "help": "Which side the replies appear on.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Right",
+              "Left"
+            ]
+          }
+        },
+        {
+          "id": "bDialogueName:Main",
+          "text": "Speaker's name",
+          "type": "switcher",
+          "help": "Show who is speaking.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iTalkSubtitlePlace:Main",
+          "text": "Conversation subtitle position",
+          "type": "dropdown",
+          "help": "Where the spoken line appears. Needs the dialogue box. Above the speaker follows the person you are talking to (AE edition only; elsewhere it stays put).",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right",
+              "Above the speaker"
+            ]
+          }
+        },
+        {
+          "id": "iSubtitlePlace:Main",
+          "text": "Other subtitle position",
+          "type": "dropdown",
+          "help": "Where lines spoken around you appear.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Default",
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
+            ]
+          }
+        },
+        {
+          "id": "iFont:Main",
+          "text": "Lettering",
+          "type": "dropdown",
+          "help": "Used for replies and subtitles.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Standard",
+              "Garamond",
+              "IM Fell (old book)",
+              "Caveat (handwritten)"
+            ]
+          }
+        }
+      ]
     },
     {
-      "id": "iCtxScene:Main",
-      "text": "Animation scenes",
-      "type": "dropdown",
-      "help": "Default: everything hides during NAF and AAF scenes.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Recommended",
-          "Show everything",
-          "Hide everything"
-        ]
-      }
+      "pageDisplayName": "Quests and reputation",
+      "content": [
+        {
+          "text": "Quest pop-outs",
+          "type": "section"
+        },
+        {
+          "id": "iQuestStyle:Main",
+          "text": "Quest progress",
+          "type": "dropdown",
+          "help": "Detailed: a panel slides in with the journal entry and your steps. Simple: the banner.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Detailed",
+              "Simple"
+            ]
+          }
+        },
+        {
+          "id": "bQuestHideUnstarted:Main",
+          "text": "Hide quests you never started",
+          "type": "switcher",
+          "help": "No 'Quest started' notice for a quest that first appears with nothing left to do.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "text": "Karma, reputation and challenges",
+          "type": "section"
+        },
+        {
+          "id": "bKarmaReadout:Main",
+          "text": "Karma next to level",
+          "type": "switcher",
+          "help": "Shows your KARMA alignment beside your level, with your karma title when it changes. Turn off KARMA's own notifications and Vault-Boy pop-ups to avoid doubles.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bLocalReputation:Main",
+          "text": "Standing with the local town",
+          "type": "switcher",
+          "help": "Shows your REPUTATION title with the town or faction you're in, next to the location name.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bChallengeTracker:Main",
+          "text": "Tracked challenges",
+          "type": "switcher",
+          "help": "Challenges you track in the CHALLENGES Pip-Boy tab show under the quest tracker with their progress.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
     },
     {
-      "text": "Choose what stays on screen when you're not fighting. Parts come back when something changes, when health is low, or when you fire.",
-      "type": "text"
-    },
-    {
-      "text": "Survival",
-      "type": "section"
-    },
-    {
-      "id": "iShowWeight:Main",
-      "text": "Carry weight",
-      "type": "dropdown",
-      "help": "Near the limit shows the weight circle from 85% of your max; it turns red past 100%.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Near the limit",
-          "Always",
-          "Never"
-        ]
-      }
-    },
-    {
-      "id": "bShowAdrenaline:Main",
-      "text": "Adrenaline counter",
-      "type": "switcher",
-      "help": "Survival only. Ten segments above your weapon, one per rank, with progress toward the next rank.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bNeedStageNames:Main",
-      "text": "Show need stages by name",
-      "type": "switcher",
-      "help": "Shows Peckish, Parched, Tired and so on under the food, water and rest circles instead of percentages.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bHideSatisfiedNeeds:Main",
-      "text": "Hide satisfied survival needs",
-      "type": "switcher",
-      "help": "Off: always show food, water and rest in survival. On: show each circle only from Peckish, Parched or Tired onward, and hide it again once that need is satisfied.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Mines",
-      "type": "section"
-    },
-    {
-      "id": "bMineWarnings:Main",
-      "text": "Mine warnings",
-      "type": "switcher",
-      "help": "Markers over armed mines counting down at you, chevrons around the crosshair for ones you can't see, and the closest mine's distance and fuse. Replaces Mine Detector HUD's markers, so turn that mod off to avoid doubles.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bMineCompass:Main",
-      "text": "Mines on compass",
-      "type": "switcher",
-      "help": "Adds a marker on the compass for each armed mine.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Quick loot",
-      "type": "section"
-    },
-    {
-      "text": "Perk mods such as Alternative Activation Prompts, Scrap As You Go and You Are Exceptional add choices (scrap, harvest, equip, take all) that replace the quick-loot box with a choice wheel on containers and bodies. Pick a key below: the quick-loot box comes first, and holding the key brings the choices back.",
-      "type": "text"
-    },
-    {
-      "id": "bQuickLootFirst:Main",
-      "text": "Quick loot before perk choices",
-      "type": "switcher",
-      "help": "On: on containers and dead bodies the quick-loot box shows, and perk activation choices wait until you hold the perk-choices key. Nothing changes until you pick a key. Off: the game's usual behavior. Other targets (people, robots that are alive, doors, items) are never affected. OG only for now: the AE edition ignores this section.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "PerkChoicesKey",
-      "text": "Perk choices key (hold)",
-      "type": "hotkey",
-      "help": "Hold this key while looking at a container or body to show perk activation choices instead of the quick-loot box. No key is set by default. If Dynamic Activation Key is installed, holding its key works too.",
-      "valueOptions": {
-        "allowModifierKeys": true
-      }
-    },
-    {
-      "text": "Karma, reputation and challenges",
-      "type": "section"
-    },
-    {
-      "id": "bKarmaReadout:Main",
-      "text": "Karma next to level",
-      "type": "switcher",
-      "help": "Shows your KARMA alignment beside your level, with your karma title when it changes. Turn off KARMA's own notifications and Vault-Boy pop-ups to avoid doubles.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bLocalReputation:Main",
-      "text": "Standing with the local town",
-      "type": "switcher",
-      "help": "Shows your REPUTATION title with the town or faction you're in, next to the location name.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bChallengeTracker:Main",
-      "text": "Tracked challenges",
-      "type": "switcher",
-      "help": "Challenges you track in the CHALLENGES Pip-Boy tab show under the quest tracker with their progress.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Legendaries",
-      "type": "section"
-    },
-    {
-      "id": "iMutationNotices:Main",
-      "text": "Mutation notices",
-      "type": "dropdown",
-      "help": "Immersive Legendary Mutations hides the mutation message on purpose. Enemy bar only marks the mutation on the targeted enemy's bar; the feed option also posts a line.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Enemy bar only",
-          "Enemy bar and feed",
-          "Off"
-        ]
-      }
-    },
-    {
-      "id": "bLegendaryDropMarkers:Main",
-      "text": "Legendary drops on compass",
-      "type": "switcher",
-      "help": "A gold star on the compass where a legendary item dropped, until you pick it up.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bShowWeaponLegendary:Main",
-      "text": "Legendary effects on weapon",
-      "type": "switcher",
-      "help": "Show the equipped weapon's legendary effects above the ammo counter. Off hides that line; the weapon name and ammo stay.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Leveling",
-      "type": "section"
-    },
-    {
-      "id": "bLevelUpBanner:Main",
-      "text": "Level-up banner",
-      "type": "switcher",
-      "help": "The big level number with your new perk and skill points. With it off, level-ups still post to the feed and the XP bar still rolls over.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "bPerkReminder:Main",
-      "text": "Unspent perk reminder",
-      "type": "switcher",
-      "help": "Keeps a small perk (and LevelUpMenuEx skill) point count next to your level until you spend them.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Quick switches",
-      "type": "section"
-    },
-    {
-      "id": "iAll:Main",
-      "text": "Show everything",
-      "type": "dropdown",
-      "help": "Sets every HUD part at once. Per part leaves your choices above alone.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Per part",
-          "Dynamic",
-          "Always on",
-          "Always off"
-        ]
-      }
-    },
-    {
-      "id": "bUseDefaults:Main",
-      "text": "Use default HUD settings",
-      "type": "switcher",
-      "help": "On: the HUD ignores your changes and uses the defaults. Turn it off and your choices come back. The menu keeps showing your choices.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iDistanceUnits:Main",
-      "text": "Distance in",
-      "type": "dropdown",
-      "help": "Units for compass distances.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Metres",
-          "Feet"
-        ]
-      }
-    },
-    {
-      "id": "bElementalEffects:Main",
-      "text": "Elemental effects",
-      "type": "switcher",
-      "help": "Colours the weapon name by its damage type (English names), and flashes the health bar when you take radiation.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Favourites options (AE edition only)",
-      "type": "section"
-    },
-    {
-      "id": "iFavouritesView:Main",
-      "text": "Favourites shown as",
-      "type": "dropdown",
-      "help": "A wheel, or a list grouped by kind. With a controller, the D-pad steps through the list.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Wheel",
-          "List"
-        ]
-      }
-    },
-    {
-      "id": "bFavouritesDetail:Main",
-      "text": "Highlighted item details",
-      "type": "switcher",
-      "help": "Shows the highlighted item in the middle of the wheel, ringed by its damage type.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Dialogue and subtitles",
-      "type": "section"
-    },
-    {
-      "id": "iDialogueSide:Main",
-      "text": "Choices on",
-      "type": "dropdown",
-      "help": "Which side the replies appear on.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Right",
-          "Left"
-        ]
-      }
-    },
-    {
-      "id": "bDialogueName:Main",
-      "text": "Speaker's name",
-      "type": "switcher",
-      "help": "Show who is speaking.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "id": "iTalkSubtitlePlace:Main",
-      "text": "Conversation subtitle position",
-      "type": "dropdown",
-      "help": "Where the spoken line appears. Needs the dialogue box. Above the speaker follows the person you are talking to (AE edition only; elsewhere it stays put).",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right",
-          "Above the speaker"
-        ]
-      }
-    },
-    {
-      "id": "iSubtitlePlace:Main",
-      "text": "Other subtitle position",
-      "type": "dropdown",
-      "help": "Where lines spoken around you appear.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iFont:Main",
-      "text": "Lettering",
-      "type": "dropdown",
-      "help": "Used for replies and subtitles.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Standard",
-          "Garamond",
-          "IM Fell (old book)",
-          "Caveat (handwritten)"
-        ]
-      }
-    },
-    {
-      "text": "Quest pop-outs",
-      "type": "section"
-    },
-    {
-      "id": "iQuestStyle:Main",
-      "text": "Quest progress",
-      "type": "dropdown",
-      "help": "Detailed: a panel slides in with the journal entry and your steps. Simple: the banner.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Detailed",
-          "Simple"
-        ]
-      }
-    },
-    {
-      "id": "bQuestHideUnstarted:Main",
-      "text": "Hide quests you never started",
-      "type": "switcher",
-      "help": "No 'Quest started' notice for a quest that first appears with nothing left to do.",
-      "valueOptions": {
-        "sourceType": "ModSettingBool"
-      }
-    },
-    {
-      "text": "Positions",
-      "type": "section"
-    },
-    {
-      "text": "Parts moved to the same place will overlap.",
-      "type": "text"
-    },
-    {
-      "id": "iPosCompass:Main",
-      "text": "Compass position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosTracker:Main",
-      "text": "Quest tracker position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosWeapon:Main",
-      "text": "Weapon and ammo position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosVitals:Main",
-      "text": "Health and AP position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosEffects:Main",
-      "text": "Active effects position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
-    },
-    {
-      "id": "iPosFeed:Main",
-      "text": "Pop-up notices position",
-      "type": "dropdown",
-      "help": "Where this part sits. Default leaves it where it was.",
-      "valueOptions": {
-        "sourceType": "ModSettingInt",
-        "options": [
-          "Default",
-          "Top left",
-          "Top centre",
-          "Top right",
-          "Left centre",
-          "Right centre",
-          "Bottom left",
-          "Bottom centre",
-          "Bottom right"
-        ]
-      }
+      "pageDisplayName": "Survival, mines and legendaries",
+      "content": [
+        {
+          "text": "Survival",
+          "type": "section"
+        },
+        {
+          "id": "iShowWeight:Main",
+          "text": "Carry weight",
+          "type": "dropdown",
+          "help": "Near the limit shows the weight circle from 85% of your max; it turns red past 100%.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Near the limit",
+              "Always",
+              "Never"
+            ]
+          }
+        },
+        {
+          "id": "bShowAdrenaline:Main",
+          "text": "Adrenaline counter",
+          "type": "switcher",
+          "help": "Survival only. Ten segments above your weapon, one per rank, with progress toward the next rank.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bNeedStageNames:Main",
+          "text": "Show need stages by name",
+          "type": "switcher",
+          "help": "Shows Peckish, Parched, Tired and so on under the food, water and rest circles instead of percentages.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bHideSatisfiedNeeds:Main",
+          "text": "Hide satisfied survival needs",
+          "type": "switcher",
+          "help": "Off: always show food, water and rest in survival. On: show each circle only from Peckish, Parched or Tired onward, and hide it again once that need is satisfied.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "text": "Mines",
+          "type": "section"
+        },
+        {
+          "id": "bMineWarnings:Main",
+          "text": "Mine warnings",
+          "type": "switcher",
+          "help": "Markers over armed mines counting down at you, chevrons around the crosshair for ones you can't see, and the closest mine's distance and fuse. Replaces Mine Detector HUD's markers, so turn that mod off to avoid doubles.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bMineCompass:Main",
+          "text": "Mines on compass",
+          "type": "switcher",
+          "help": "Adds a marker on the compass for each armed mine.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "text": "Legendaries",
+          "type": "section"
+        },
+        {
+          "id": "iMutationNotices:Main",
+          "text": "Mutation notices",
+          "type": "dropdown",
+          "help": "Immersive Legendary Mutations hides the mutation message on purpose. Enemy bar only marks the mutation on the targeted enemy's bar; the feed option also posts a line.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Enemy bar only",
+              "Enemy bar and feed",
+              "Off"
+            ]
+          }
+        },
+        {
+          "id": "bLegendaryDropMarkers:Main",
+          "text": "Legendary drops on compass",
+          "type": "switcher",
+          "help": "A gold star on the compass where a legendary item dropped, until you pick it up.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bShowWeaponLegendary:Main",
+          "text": "Legendary effects on weapon",
+          "type": "switcher",
+          "help": "Show the equipped weapon's legendary effects above the ammo counter. Off hides that line; the weapon name and ammo stay.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
     }
   ]
 }

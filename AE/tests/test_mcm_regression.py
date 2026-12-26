@@ -13,7 +13,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 MOD = pathlib.Path(os.environ.get("SCINTILLA_TEST_MOD", ROOT / "mod/ScintillaUI"))
 HUD = MOD / "PrismaUI_F4/views/ScintillaUI/index.html"
 MCM = MOD / "MCM/Config/ScintillaUI"
-ALL_CONTROLS = [c for c in json.loads((MCM / "config.json").read_text(encoding="utf-8"))["content"] if "id" in c]
+_CONFIG = json.loads((MCM / "config.json").read_text(encoding="utf-8"))
+ALL_CONTROLS = [c for page in [_CONFIG] + _CONFIG.get("pages", []) for c in page["content"] if "id" in c]
 ELEMENTS = dict(zip(['iHealth', 'iStamina', 'iStatusIcons', 'iLevelBar', 'iLocation', 'iCompass', 'iQuestTracker', 'iCompanions', 'iWeapon', 'iLimbs', 'iEffects', 'iCrosshair'], ['health', 'stamina', 'status', 'level', 'location', 'compass', 'tracker', 'companions', 'weapon', 'limbs', 'effects', 'crosshair']))
 PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS}
 CONTROLS = [c for c in ALL_CONTROLS if c["id"].split(":")[0] not in PLUGIN_ONLY]

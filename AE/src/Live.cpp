@@ -711,7 +711,7 @@ void LootDetail(Json& out, RE::TESBoundObject* object, const std::string& name) 
             const auto id = LowerCase(edid);
             const bool harmful = effect->effectSetting->data.flags.any(RE::EffectSetting::EffectSettingData::Flag::kDetrimental);
             if (id == "health" && !out.contains("hp")) out["hp"] = std::lround(harmful ? -magnitude : magnitude);
-            else if (id.find("rad") != std::string::npos && id.find("resist") == std::string::npos && !out.contains("rad"))
+            else if (id == "rads" && !out.contains("rad"))
                 out["rad"] = std::lround(harmful ? magnitude : -magnitude);
         }
     } else if (auto* ammo = object->As<RE::TESAmmo>()) {
@@ -1382,7 +1382,7 @@ HudText ReadHudText(bool gamepad) {
         }
     }
     if (Var(movie, kRollover, v) && Shown(v)) {
-        if (v.GetMember("RolloverName_tf", &f)) {
+        if (v.GetMember("RolloverName_tf", &f) && Shown(f)) {
             out.rolloverName = Trim(Member(f, "text"));
             const auto color = static_cast<std::uint32_t>(Number(f, "textColor", 0xFFFFFF));
             out.crime = ((color >> 16) & 0xFF) > 0xB0 && ((color >> 8) & 0xFF) < 0x60 && (color & 0xFF) < 0x60;
