@@ -95,8 +95,11 @@ function statRows(x) {
   if (barter()) rows.push(['Price', x.price != null ? `${x.price} each` : null]);
   else rows.push(['Value', x.v, 'v'], ['Value/weight', perWeight(x) ?? '–']);
   return rows.filter(r => r[1] != null && r[1] !== '')
-    .map(r => `<div class="st"><span>${r[0]}</span><b>${esc(r[1])}${r[2] ? delta(r[2]) : ''}</b></div>`).join('');
+    .map(r => `<div class="st ${wide(r)}"><span>${r[0]}</span><b>${esc(r[1])}${r[2] ? delta(r[2]) : ''}</b></div>`).join('');
 }
+
+// Which figures need a whole row of the card to themselves.
+const wide = r => String(r[1]).length > 40 ? 'wide long' : String(r[1]).length > 9 || r[0] === 'Ammo' ? 'wide' : '';
 
 const selected = () => visible(side)[sel[side]] || null;
 const tradeStaged = () => barter() && (((data.trade || {}).amount || 0) > 0 || [...listOf(0), ...listOf(1)].some(x => x.in));
@@ -232,7 +235,7 @@ function wornBox(x) {
 function cardBox(x) {
   if (!x) return '';
   const all = statRows(x), head = `<small>${TYPES[x.g] || 'Item'}</small><h2>${x.leg ? '★ ' : ''}${named(x, x.n)}</h2>${abilities(x)}`;
-  return `<div class="info">${head}${all}${cardNote(x)}</div>`;
+  return `<div class="info">${head}<div class="stats">${all}</div>${cardNote(x)}</div>`;
 }
 
 function render() {
@@ -277,10 +280,20 @@ function render() {
   paintNames();
   $('#st').classList.toggle('inspect', inspect);
   $('#find').classList.toggle('open', searching);
+  fitCard();
   // The game draws the 3D item; tell it which one is selected.
   const model = chosen ? `${side}:${chosen.id}` : '';
   if (model && model !== shownModel) send({ do: 'show', side, id: chosen.id });
   shownModel = model;
+}
+
+// The card sits under the worn panel; if a long one would reach into it, it is drawn smaller.
+function fitCard() {
+  const card = $('#card'), worn = $('#worn');
+  card.style.transform = '';
+  if (inspect || !worn.offsetHeight || !card.offsetHeight) return;
+  const room = card.offsetTop + card.offsetHeight - (worn.offsetTop + worn.offsetHeight) - 6;
+  if (card.offsetHeight > room) card.style.transform = `scale(${room / card.offsetHeight})`;
 }
 
 const moveSelection = n => { sel[side] += n; selId[side] = null; };

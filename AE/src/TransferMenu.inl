@@ -348,30 +348,35 @@ Json TradeTotals(RE::IMenu* menu) {
     return out;
 }
 
-// The 3D item is only shown while inspecting, where the game had it, large in the middle.
+// The 3D item is only shown while inspecting. We never move or resize it: it is only asked for while
+// inspecting, so the game places it as it always does, and it is cleared the rest of the time.
 bool inspecting = false;
 
-// Otherwise it is shrunk to nothing and parked off the screen.
+#if defined(SCINTILLA_AE)
+void ClearModel(RE::Inventory3DManager& manager) { manager.ClearModel(); }
+#else
+void ClearModel(RE::Inventory3DManager& manager) {
+    static REL::Relocation<void (*)(RE::Inventory3DManager*)> clear{ REL::RelocationID(63218, 2249113) };
+    clear(&manager);
+}
+#endif
+
 void Place(RE::IMenu* menu) {
     static std::uintptr_t seen = 0;
-    static RE::NiPoint3 home;
-    static float homeScale = 0;
+    static std::uint32_t reported = 0;
     auto& manager = Member<RE::Inventory3DManager>(menu, kModelManager);
-    const auto identity = reinterpret_cast<std::uintptr_t>(menu);
-    if (identity != seen) {
-        if (manager.loadedModels.empty()) return;
+    if (const auto identity = reinterpret_cast<std::uintptr_t>(menu); identity != seen) {
         seen = identity;
         inspecting = false;
-        home = manager.modelPosition;
-        homeScale = manager.modelScale;
-        spdlog::info("Transfer menu: 3D item starts at x {:.2f} y {:.2f} z {:.2f}, scale {:.2f}, screen coords {}",
-                     home.x, home.y, home.z, homeScale, static_cast<bool>(manager.modelPositionInScreenCoords));
     }
-    const bool screen = manager.modelPositionInScreenCoords;
-    RE::NiPoint3 target = home;
-    if (!inspecting) target.x += screen ? (std::abs(home.y) <= 1.5F ? 10.0F : 19200.0F) : 10.0F * std::max(10.0F, std::abs(home.y));
-    Engine::SetPosition(manager, target, screen);
-    if (homeScale > 0) Engine::SetScale(manager, inspecting ? homeScale : homeScale / 1000.0F);
+    if (!inspecting) {
+        if (!manager.loadedModels.empty()) ClearModel(manager);
+        reported = 0;
+    } else if (const std::uint32_t loaded = manager.loadedModels.size(); loaded != reported) {
+        reported = loaded;
+        spdlog::info("Transfer menu: inspecting, {} 3D model(s) at x {:.2f} y {:.2f} z {:.2f}, scale {:.2f}", loaded,
+                     manager.modelPosition.x, manager.modelPosition.y, manager.modelPosition.z, manager.modelScale);
+    }
 }
 
 void SetSeeThrough(RE::IMenu* menu) {
@@ -458,6 +463,11 @@ void Act(const Json& action) {
     }
     if (what == "inspect") {
         inspecting = action.value("on", false);
+        const int chosen = inspecting && !selection.id.empty() ? IndexOf(menu.get(), selection.container, selection.id) : -1;
+        if (chosen >= 0) {
+            const GValue args[2] = {GValue(chosen), GValue(selection.container)};
+            Call(menu.get(), "show3D", args, 2);
+        }
         return;
     }
     if (what == "count") {
@@ -470,8 +480,10 @@ void Act(const Json& action) {
     if (index < 0) return;
     if (what == "show") {
         selection = {inContainer, id, -1};
-        const GValue args[2] = {GValue(index), GValue(inContainer)};
-        Call(menu.get(), "show3D", args, 2);
+        if (inspecting) {
+            const GValue args[2] = {GValue(index), GValue(inContainer)};
+            Call(menu.get(), "show3D", args, 2);
+        }
     } else if (what == "move") {
         const int count = std::max(1, action.value("count", 1));
         const GValue args[3] = {GValue(index), GValue(count), GValue(inContainer)};

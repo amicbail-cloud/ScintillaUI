@@ -6,18 +6,18 @@
 html,body{width:100%;height:100%;overflow:hidden;background:transparent;user-select:none}
 #st{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;color:#e6e2d6;font-family:"Barlow Condensed",sans-serif;font-weight:500}
 svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.title{position:absolute;left:40px;top:28px;font-size:46px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 2px 6px #000}
-.carry{position:absolute;left:760px;top:22px;display:flex;gap:30px;align-items:flex-start;padding:6px 16px 10px;background:rgba(10,10,8,.85)}
-.carry small{color:#eb9a22;font-size:22px;letter-spacing:.14em;text-transform:uppercase}
-.load{width:300px}.load div{display:flex;justify-content:space-between;align-items:baseline;font-size:24px}
-.load u{display:block;height:8px;margin-top:6px;background:#2c2b25}.load u i{display:block;height:100%;background:#eb9a22}
+.title{position:absolute;left:40px;top:8px;font-size:46px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 2px 6px #000}
+.carry{position:absolute;left:40px;right:40px;bottom:6px;display:flex;justify-content:center;align-items:center;gap:44px;font-size:26px;text-shadow:0 1px 4px #000}
+.carry small{color:#eb9a22;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin-right:12px}
+.load{display:flex;align-items:center;gap:14px}.load div{display:flex;align-items:center}
+.load u{display:block;width:180px;height:8px;background:rgba(10,10,8,.7)}.load u i{display:block;height:100%;background:#eb9a22}
 .load.over{color:#ee5637}.load.over u i{background:#ee5637}
-.caps{min-width:80px;text-align:right}.caps b{display:block;font-size:30px;line-height:1}
-.tabs{position:absolute;left:52px;width:666px;top:156px;z-index:2;display:flex;justify-content:space-between;align-items:center}
+.caps{display:flex;align-items:center}.caps b{font-size:28px}
+.tabs{position:absolute;left:52px;width:666px;top:126px;z-index:2;display:flex;justify-content:space-between;align-items:center}
 .tab{width:52px;height:46px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#aaa595}
 .tab svg{width:27px;height:27px}
 .tab.on{color:#e6e2d6;background:rgba(235,154,34,.18);box-shadow:inset 0 -3px 0 #eb9a22}
-.panel{position:absolute;top:96px;height:920px;padding:14px 12px;background:rgba(10,10,8,.92);border-top:2px solid rgba(235,154,34,.55)}
+.panel{position:absolute;top:66px;height:922px;padding:14px 12px;background:rgba(10,10,8,.92);border-top:2px solid rgba(235,154,34,.55)}
 #p1{left:40px;width:690px}#p0{left:744px;width:600px}
 .panel.on{border-top-color:#eb9a22}
 .panel h3{height:44px;font-size:32px;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -66,7 +66,7 @@ svg.fallui{fill:currentColor;stroke:none}
 .box svg{width:26px;height:26px}
 .box.over{color:#ee5637}
 .box.over{color:#ee5637}.box.over u i{background:#ee5637}
-.card{position:absolute;right:40px;bottom:64px;width:524px;height:204px;display:flex;overflow:hidden;border-top:2px solid #eb9a22}
+.card{position:absolute;right:40px;bottom:92px;width:524px;height:204px;display:flex;overflow:hidden;border-top:2px solid #eb9a22}
 .card:empty{display:none}
 .card .info{position:relative;flex:1;min-width:0;padding:10px 16px}
 .card small{display:block;color:#eb9a22;font-size:17px;letter-spacing:.2em;font-weight:600;text-transform:uppercase}
@@ -76,18 +76,18 @@ svg.fallui{fill:currentColor;stroke:none}
 .st b{font-weight:600;text-align:right}
 .st i{font-style:normal;font-size:19px;margin-left:8px}
 .up{color:#9fdc6a}.down{color:#ee5637}
-.keys{position:absolute;left:40px;right:40px;bottom:12px;display:flex;justify-content:center;gap:26px;font-size:26px;text-shadow:0 1px 4px #000}
+.keys{position:absolute;left:40px;right:40px;bottom:46px;display:flex;justify-content:center;gap:26px;font-size:26px;text-shadow:0 1px 4px #000}
 .keys div{display:flex;align-items:center;gap:12px;cursor:pointer}
 .keys em{min-width:36px;height:36px;padding:0 8px;font-style:normal;border:2.5px solid rgba(230,226,214,.85);border-radius:8px;background:rgba(10,10,8,.5);display:inline-flex;align-items:center;justify-content:center;font-size:21px;font-weight:600}
 .keys em.round{border-radius:19px}
 .tabs em{padding:0 7px;font-style:normal;font-size:22px;font-weight:600;border:2px solid #e6e2d6;border-radius:8px}
 .pick,.trade{position:absolute;left:1356px;width:524px;background:rgba(8,8,6,.92);border:2px solid #eb9a22}
 .pick:empty,.trade:empty{display:none}
-.pick{top:96px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px;text-align:center}
+.pick{top:66px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px;text-align:center}
 .pick small{font-size:20px;letter-spacing:.2em;font-weight:600;color:#eb9a22}
 .pick b{font-size:72px;font-weight:600;line-height:1}
 .pick span{font-size:24px}.pick em{font-style:normal;font-size:22px;color:#ff8a70}
-.trade{top:96px;display:flex;flex-direction:column;gap:6px;padding:18px;font-size:27px}
+.trade{top:66px;display:flex;flex-direction:column;gap:6px;padding:18px;font-size:27px}
 .trade div{display:flex;justify-content:space-between;gap:12px}
 .trade .due{font-size:36px;font-weight:600;color:#eb9a22}
 .trade .short{color:#ee5637}
@@ -101,15 +101,15 @@ svg.fallui{fill:currentColor;stroke:none}
 .mkeys{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 30px;font-size:28px}
 .mkeys div{display:flex;align-items:center;gap:10px;cursor:pointer}
 .mkeys em{min-width:38px;height:38px;padding:0 8px;font-style:normal;font-size:21px;font-weight:600;border:2.5px solid rgba(230,226,214,.85);border-radius:8px;display:inline-flex;align-items:center;justify-content:center}
-.find{position:absolute;left:52px;width:420px;top:212px;z-index:2}
+.find{position:absolute;left:52px;width:420px;top:182px;z-index:2}
 .find input{width:100%;font:inherit;font-size:23px;padding:5px 12px;background:rgba(14,14,11,.9);color:#e6e2d6;border:1px solid #45433b;outline:0}
 .find.open input{border:2px solid #eb9a22}
 #st.inspect .panel,#st.inspect .tabs,#st.inspect .find,#st.inspect .title,#st.inspect .carry,#st.inspect .worn,#st.inspect .pick,#st.inspect .trade{visibility:hidden}
 #st.inspect .card{top:96px;bottom:auto;width:460px;height:auto;background:rgba(10,10,8,.94)}
-.worn{position:absolute;left:1356px;top:96px;width:524px;padding:12px 14px 14px;background:rgba(10,10,8,.92);border-top:2px solid rgba(235,154,34,.55)}
+.worn{position:absolute;left:1356px;top:66px;width:524px;padding:8px 14px 10px;background:rgba(10,10,8,.92);border-top:2px solid rgba(235,154,34,.55)}
 .worn:empty{display:none}
 .worn h3{font-size:30px;font-weight:700;text-transform:uppercase}
-.worn h4{margin:8px 0 5px;color:#aaa595;font-size:19px;font-weight:600;letter-spacing:.13em;text-transform:uppercase}
+.worn h4{margin:5px 0 3px;color:#aaa595;font-size:19px;font-weight:600;letter-spacing:.13em;text-transform:uppercase}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .slot{height:58px;padding:4px 12px;border:1px solid #33322c;display:flex;flex-direction:column;justify-content:center;color:#8f8b7e}
 .slot small{color:#c98a2e;font-size:15px;letter-spacing:.08em;text-transform:uppercase}
@@ -124,10 +124,17 @@ svg.fallui{fill:currentColor;stroke:none}
 /* FallUI pictures are solid shapes, unlike the drawn line icons */
 svg.pack{fill:currentColor;stroke:none}
 svg.pack *{fill:currentColor;stroke:none}
-.slot{height:auto;min-height:58px}
+.slot{height:auto;min-height:50px}
 .worn .abil{font-size:15px;-webkit-line-clamp:1}
 #card .abil{font-size:17px;margin:0 0 2px;max-width:none;text-align:left;-webkit-line-clamp:1}
 /* A long name takes a second line on the item card rather than being cut off. */
 .card h2 .wn:not(.lit-fx){white-space:normal;overflow:visible}
 .card{height:auto}.card h2{font-size:31px}.card .info{padding:12px 18px 14px;background:rgba(10,10,8,.94)}
 #st.inspect .card{width:460px}
+/* A compact item card that stays in the bottom corner: short figures pair up, long ones take a row. */
+.card{transform-origin:100% 100%}
+.card .info{padding:8px 14px 10px}.card h2{font-size:27px;margin-bottom:2px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}
+.stats .st{font-size:20px}.stats .st span{font-size:15px}
+.stats .st.wide{grid-column:1/-1}
+.stats .st.long b{font-size:17px;font-weight:500;line-height:1.15}

@@ -1410,6 +1410,32 @@ void LogFloatingNodes(RE::Scaleform::GFx::Movie* movie) {
 }
 
 namespace {
+// The game can leave its prompt's text in place after you look away, so ask what the crosshair is on.
+std::atomic_bool pickSeen{ false }, pickEmpty{ false };
+class PickWatch final : public RE::BSTEventSink<RE::PickRefUpdateEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::PickRefUpdateEvent& a_event, RE::BSTEventSource<RE::PickRefUpdateEvent>*) override {
+        const bool empty = !a_event.pickRef;
+        if (!empty) pickSeen = true;
+        if (pickEmpty.exchange(empty) != empty) {
+            static int logged = 0;
+            if (logged < 12) { ++logged; spdlog::info("Crosshair pick {}", empty ? "cleared" : "set"); }
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+bool LookedAway() {
+    static PickWatch watch;
+    static bool registered = false;
+    if (!registered) {
+        if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+            static_cast<RE::BSTEventSource<RE::PickRefUpdateEvent>*>(player)->RegisterSink(&watch);
+            registered = true;
+        }
+    }
+    // Until a pick has been seen, leave the game's prompt as it is.
+    return pickSeen && pickEmpty;
+}
+
 HudText ReadHudText(bool gamepad) {
 #if defined(SCINTILLA_AE)
     AE_GATE("bNativeHudText", {});
@@ -1444,7 +1470,8 @@ HudText ReadHudText(bool gamepad) {
             if (!text.empty()) out.messages.push_back(text);
         }
     }
-    if (Var(movie, kRollover, v) && Shown(v)) {
+    const bool lookedAway = LookedAway();
+    if (Var(movie, kRollover, v) && Shown(v) && !lookedAway) {
         if (v.GetMember("RolloverName_tf", &f) && Shown(f)) {
             out.rolloverName = Trim(Member(f, "text"));
             const auto color = static_cast<std::uint32_t>(Number(f, "textColor", 0xFFFFFF));
