@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include <algorithm>
 
 namespace Scintilla::Plugin {
 PrismaView g_view = 0;
@@ -168,14 +169,15 @@ void CreateView() {
     spdlog::info("HUD view created: {}", g_view);
 }
 
+constexpr const char* kBlockingMenus[] = {"MainMenu", "LoadingMenu", "FaderMenu", "PauseMenu", "Console", "PipboyMenu",
+    "ContainerMenu", "BarterMenu", "TerminalMenu", "ExamineMenu", "LockpickingMenu", "LevelUpMenu",
+    "SleepWaitMenu", "LooksMenu", "BookMenu", "SPECIALMenu", "CreditsMenu", "CookingMenu",
+    "PowerArmorModMenu"};
+
 bool BlockingMenu() {
     const auto* ui = RE::UI::GetSingleton();
     if (!ui) return true;
-    constexpr const char* names[] = {"MainMenu", "LoadingMenu", "FaderMenu", "PauseMenu", "Console", "PipboyMenu",
-        "ContainerMenu", "BarterMenu", "TerminalMenu", "ExamineMenu", "LockpickingMenu", "LevelUpMenu",
-        "SleepWaitMenu", "LooksMenu", "BookMenu", "SPECIALMenu", "CreditsMenu", "CookingMenu",
-        "PowerArmorModMenu"};
-    for (const auto* name : names) if (ui->GetMenuOpen(RE::BSFixedString(name))) return true;
+    for (const auto* name : kBlockingMenus) if (ui->GetMenuOpen(RE::BSFixedString(name))) return true;
     return api->IsAnyPanelVisible(g_view);
 }
 
@@ -235,6 +237,10 @@ class MenuWatch final : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
             const bool opening = event.opening;
             if (opening && (name == "LoadingMenu" || name == "FaderMenu") && CurtainWanted()) hudCurtain.Raise();
             if (opening && name == "MainMenu") hudCurtain.Drop();
+            // Closing a menu brings back bits of the game's HUD for a moment, so cover until ours has hidden them again.
+            if (!opening && name != "MainMenu" && CurtainWanted() &&
+                std::any_of(std::begin(kBlockingMenus), std::end(kBlockingMenus), [&](const char* menu) { return name == menu; }))
+                hudCurtain.Raise();
             if (opening && name == "LoadingMenu") {
                 Scintilla::Live::ResetNativeHud();
                 Scintilla::Mods::SetEventCapture(false);
