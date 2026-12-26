@@ -10,7 +10,7 @@ struct State {
     bool message = false;   // a game message box is up over it: hand the controls back until it is answered
     Json data;              // what the view draws
 };
-struct Placement { int across = 26; int drop = 36; int scale = 45; };
+struct Placement { int across = 26; int drop = 36; int scale = 45; bool centre = true; };
 
 // Both run on the game's UI thread only.
 State Read(const Placement& place);

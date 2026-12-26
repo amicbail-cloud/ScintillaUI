@@ -31,6 +31,7 @@ void SendSettings() {
     transferAcross = settings.value("transferModelAcross", 26);
     transferDrop = settings.value("transferModelDrop", 36);
     transferScale = settings.value("transferModelScale", 45);
+    transferCentre = settings.value("transferModelCentre", true);
     Scintilla::Mines::SetEnabled(settings.value("mineWarnings", true));
     if (settings.contains("contextRules") && settings["contextRules"].is_object())
         dialogueRule = settings["contextRules"].value("dialogue", std::string("recommended"));

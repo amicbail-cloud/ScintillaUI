@@ -356,6 +356,7 @@ void Place(RE::IMenu* menu, const Placement& place) {
     static std::uintptr_t seen = 0;
     static RE::NiPoint3 home;
     static float homeScale = 0;
+    static bool homeCentred = false, homeBounded = false;
     auto& manager = Member<RE::Inventory3DManager>(menu, kModelManager);
     const auto identity = reinterpret_cast<std::uintptr_t>(menu);
     if (identity != seen) {
@@ -364,9 +365,17 @@ void Place(RE::IMenu* menu, const Placement& place) {
         inspecting = false;
         home = manager.modelPosition;
         homeScale = manager.modelScale;
+        homeCentred = manager.centerOnBoundCenter;
+        homeBounded = manager.useBoundForScale;
+        spdlog::info("Transfer menu: 3D item centred by shape {}, sized by shape {}", homeCentred, homeBounded);
         spdlog::info("Transfer menu: 3D item starts at x {:.2f} y {:.2f} z {:.2f}, scale {:.2f}, screen coords {}",
                      home.x, home.y, home.z, homeScale, static_cast<bool>(manager.modelPositionInScreenCoords));
     }
+    // Items are built round different points; the game can centre and size each by its own bounds.
+    // UNVERIFIED in game.
+    const bool byShape = place.centre && !inspecting;
+    manager.centerOnBoundCenter = byShape || homeCentred;
+    manager.useBoundForScale = byShape || homeBounded;
     const bool screen = manager.modelPositionInScreenCoords;
     RE::NiPoint3 target = home;
     // UNVERIFIED in game: the offsets are shares of the screen (screen coords) or of the camera distance (model space).

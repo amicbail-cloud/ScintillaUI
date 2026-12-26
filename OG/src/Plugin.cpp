@@ -15,6 +15,7 @@ bool nameEffects = true, packIcons = true;
 bool favouritesList = false, questHideUnstarted = true;
 bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 bool transferMenu = true;
+bool transferCentre = true;
 int transferAcross = 26, transferDrop = 36, transferScale = 45, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {

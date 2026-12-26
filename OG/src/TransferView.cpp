@@ -7,6 +7,7 @@ namespace Scintilla::Plugin {
 namespace {
 PrismaView view = 0;
 bool viewReady = false, shown = false, menuSeen = false, fresh = false;
+std::optional<bool> pointerHidden;
 std::atomic<bool> queued{false};
 std::mutex lock;
 std::vector<Json> actions;               // from the view, waiting for the UI thread
@@ -111,7 +112,7 @@ void TransferTick() {
         const auto* tasks = F4SE::GetTaskInterface();
         if (tasks) {
             lastRead = now;
-            const Transfer::Placement place{transferAcross, transferDrop, transferScale};
+            const Transfer::Placement place{transferAcross, transferDrop, transferScale, transferCentre};
             tasks->AddUITask([place] {
                 Guard([place] { Capture(place); });
                 queued.store(false);
@@ -124,13 +125,20 @@ void TransferTick() {
         api->Show(view);
         if (!api->Focus(view, false, false)) { api->Hide(view); return; }
         api->SetViewOwnsEscape(view, true);
+        pointerHidden.reset();
         shown = true;
         lastSent.clear();
         // A new menu starts from the top; coming back from a message box keeps your place.
         if (fresh) api->InteropCall(view, "transferUpdate", R"({"reset":true})");
         fresh = false;
     }
-    state->data["pad"] = api->IsUsingGamepad();
+    const bool pad = api->IsUsingGamepad();
+    // With a controller the mouse pointer is only in the way; touching the mouse brings it back.
+    if (pointerHidden != pad) {
+        using PRISMA_UI_API::CursorPolicy;
+        if (PRISMA_UI_API::SetViewCursorPolicy(view, pad ? CursorPolicy::Hidden : CursorPolicy::Default)) pointerHidden = pad;
+    }
+    state->data["pad"] = pad;
     state->data["fx"] = nameEffects;
     state->data["fallUIIcons"] = packIcons;
     auto text = state->data.dump(-1, ' ', false, Json::error_handler_t::replace);

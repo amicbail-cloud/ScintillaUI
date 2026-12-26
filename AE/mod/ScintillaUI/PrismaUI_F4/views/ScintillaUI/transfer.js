@@ -25,7 +25,6 @@ let many = null, keysShown = '';   // many: the "how many?" box, { side, id, n, 
 const ASK_ABOVE = 5;
 const MARKS = {
   fav: '<svg class="mark" viewBox="0 0 24 24" aria-label="Favourite"><path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z"/></svg>',
-  eq: '<svg class="mark" viewBox="0 0 24 24" aria-label="Equipped"><path d="M12 2l10 10-10 10L2 12z"/></svg>',
   steal: '<svg class="hand" viewBox="0 0 24 24" aria-label="Stealing"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7-2.5 0-3.8-1-5-3l-2.5-4.3a1.5 1.5 0 0 1 2.5-1.6L8 14"/></svg>'
 };
 const mode = () => data.mode || 'loot';
@@ -54,9 +53,11 @@ const COLUMN = { AMMO: x => x.ammo, DMG: x => x.dmg, RNG: x => x.rng, DR: x => x
   HP: x => x.hp, Rads: x => x.rad, WT: x => x.w, VAL: x => x.v, PRICE: x => x.price, 'V/W': perWeight, TYPE: x => TYPES[x.g] || 'Misc', 'DMG/ARM': x => x.dmg ?? x.dr };
 const TYPES = { weapon: 'Weapon', apparel: 'Apparel', aid: 'Aid', food: 'Food', misc: 'Misc', junk: 'Junk', note: 'Note', ammo: 'Ammo' };
 const columns = () => barter() ? ['WT', 'PRICE'] : ({ weapon: ['AMMO', 'DMG', 'RNG', 'WT', 'VAL', 'V/W'], apparel: ['DR', 'ER', 'RR', 'WT', 'VAL', 'V/W'],
-  aid: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'], food: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'] , all: ['TYPE', 'DMG/ARM', 'WT', 'VAL', 'V/W'] }[CATS[cat][0]] || ['WT', 'VAL', 'V/W']);
+  aid: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'], food: ['EXTRAS', 'HP', 'Rads', 'WT', 'VAL', 'V/W'] , all: ['DMG/ARM', 'WT', 'VAL', 'V/W'] }[CATS[cat][0]] || ['WT', 'VAL', 'V/W']);
 // Your own list sits in the narrower middle panel.
 const myColumns = () => ['WT', barter() ? 'PRICE' : 'VAL'];
+// What is on someone is marked in words, so it can be found at a glance.
+const wornTag = x => x.eq ? `<span class="tag on-body">${x.g === 'weapon' || x.g === 'ammo' ? 'HELD' : 'WORN'}</span>` : '';
 const listOf = s => (s ? data.other : data.mine) || [];
 const inCategory = x => {
   const k = CATS[cat][0];
@@ -259,8 +260,8 @@ function render() {
     panel.innerHTML = `<h3>${title}</h3>`
       + (s ? `<div class="subs">${(SUBS[CATS[cat][0]] || []).map(k => `<span data-sub="${k}" class="${!sub || sub === k ? 'on' : ''}">${svg(k)}</span>`).join('')}</div>` : '')
       + `<div class="hd"><div class="nm ${by('NAME')}" data-sort="NAME">Name</div>${C.map(k => `<span class="c ${k} ${by(k)}" data-sort="${k}">${k}</span>`).join('')}</div>`
-      + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${itemIcon(x)}</span>`
-        + `<span class="nm"><span class="label">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}</span>${x.fav ? MARKS.fav : ''}${x.eq ? MARKS.eq : ''}${s && theft() ? MARKS.steal : ''}${tag(x)}</span>`
+      + (list.length ? list.slice(start, start + PAGE).map((x, k) => `<div class="row ${k + start === sel[s] ? 'sel' : ''} ${x.eq ? 'eq' : ''}" data-s="${s}" data-i="${k + start}"><span class="ico">${itemIcon(x)}</span>`
+        + `<span class="nm"><span class="label">${x.leg ? '★ ' : ''}${esc(x.n)}${x.q > 1 ? ` (${x.q})` : ''}</span>${x.fav ? MARKS.fav : ''}${wornTag(x)}${s && theft() ? MARKS.steal : ''}${tag(x)}</span>`
         + C.map(k => `<span class="c ${k}">${esc(k === 'WT' && x.w != null ? weightText(x.w) : COLUMN[k](x) ?? '')}</span>`).join('') + '</div>').join('') : '<div class="empty">Nothing here</div>')
       + `<div class="boxes">${boxes}</div>`;
   });

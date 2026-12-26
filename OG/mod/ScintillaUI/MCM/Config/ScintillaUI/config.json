@@ -1100,6 +1100,15 @@
           }
         },
         {
+          "id": "bTransferModelCentre:Main",
+          "text": "3D item: centre by shape",
+          "type": "switcher",
+          "help": "Centres and sizes each 3D item by its own shape. Turn it off if items look wrong.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iLootScale:Main",
           "text": "Quick loot size (%)",
           "type": "slider",

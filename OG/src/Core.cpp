@@ -167,6 +167,7 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
         {"bDialogueBox", "dialogueBox", 1},
         {"bFavouritesWheel", "favouritesWheel", 1},
         {"bTransferMenu", "transferMenu", 1},
+        {"bTransferModelCentre", "transferModelCentre", 1},
         {"bQuestPanel", "questPanel", 1},
         {"bFavouritesRightOnly", "favouritesRightOnly", 1},
         {"bEnemyLevel", "enemyLevel", 1},

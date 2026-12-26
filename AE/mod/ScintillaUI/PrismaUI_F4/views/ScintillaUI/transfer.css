@@ -45,6 +45,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-l
 #p0 .row{height:52px}
 .row .c{font-size:24px}
 .row .c.AMMO,.row .c.EXTRAS{font-size:19px}
+.row.eq{background:rgba(235,154,34,.14)}
 .panel:not(.on) .row{opacity:.75}
 .on .row.sel{background:#2b261c;color:#fbf8ee;box-shadow:inset 5px 0 0 #eb9a22}
 .ico{flex:0 0 36px;height:36px;display:flex;align-items:center;justify-content:center}
@@ -54,6 +55,7 @@ svg.fallui{fill:currentColor;stroke:none}
 .row .mark{flex:0 0 14px;width:14px;height:14px;margin-left:8px;fill:#e3c23c;stroke:none}
 .row .hand{flex:0 0 18px;width:18px;height:18px;margin-left:8px;stroke:#ff5a45;stroke-width:2.4}
 .tag{flex:none;margin-left:12px;padding:0 7px;font-size:19px;font-weight:600;color:#9fdc6a;border:1.5px solid #9fdc6a}
+.tag.on-body{color:#eb9a22;border-color:#eb9a22}
 .panel.theft .hd{border-bottom-color:rgba(255,90,69,.5)}
 .panel.theft.on .hd{border-bottom-color:#ff5a45}
 .crime{margin-top:14px;padding:10px;border:2px solid #ff5a45;background:rgba(8,8,6,.9);color:#ff8a70;font-size:28px;font-weight:600}
@@ -128,3 +130,5 @@ svg.pack *{fill:currentColor;stroke:none}
 .slot{height:auto;min-height:58px}
 .worn .abil{font-size:15px;-webkit-line-clamp:1}
 #card .abil{font-size:17px;margin:0 0 2px;max-width:none;text-align:left;-webkit-line-clamp:1}
+/* A long name takes a second line on the item card rather than being cut off. */
+.card h2 .wn:not(.lit-fx){white-space:normal;overflow:visible}
