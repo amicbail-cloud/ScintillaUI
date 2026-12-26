@@ -28,8 +28,9 @@ void SendSettings() {
     questPanel = settings.value("questPanel", true);
     favouritesRightOnly = settings.value("favouritesRightOnly", true);
     itemInfo = settings.value("itemInfo", true);
-    transferDrop = settings.value("transferModelDrop", 30);
-    transferScale = settings.value("transferModelScale", 100);
+    transferAcross = settings.value("transferModelAcross", 26);
+    transferDrop = settings.value("transferModelDrop", 36);
+    transferScale = settings.value("transferModelScale", 45);
     Scintilla::Mines::SetEnabled(settings.value("mineWarnings", true));
     if (settings.contains("contextRules") && settings["contextRules"].is_object())
         dialogueRule = settings["contextRules"].value("dialogue", std::string("recommended"));

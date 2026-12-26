@@ -32,7 +32,7 @@ BOOLS.update(bEnemyBar="showEnemyBar", bBossBar="showBossBar", bEnemyMarkers="sh
 BOOLS.update(bFavouritesDetail="favouritesDetail", bDialogueName="dialogueName",
              bQuestHideUnstarted="questHideUnstarted")
 # whole numbers the menu passes straight through
-NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelDrop": "transferModelDrop",
+NUMBERS = {"iFavouritesSpeed": "favouritesSpeed", "iTransferModelAcross": "transferModelAcross", "iTransferModelDrop": "transferModelDrop",
            "iTransferModelScale": "transferModelScale",
            "iTalkSubtitlePlace": "talkSubtitlePlace", "iSubtitlePlace": "subtitlePlace"}
 CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuests iCalmEffects iCalmCrosshair".split(),

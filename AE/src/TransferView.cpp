@@ -111,7 +111,7 @@ void TransferTick() {
         const auto* tasks = F4SE::GetTaskInterface();
         if (tasks) {
             lastRead = now;
-            const Transfer::Placement place{transferDrop, transferScale};
+            const Transfer::Placement place{transferAcross, transferDrop, transferScale};
             tasks->AddUITask([place] {
                 Guard([place] { Capture(place); });
                 queued.store(false);

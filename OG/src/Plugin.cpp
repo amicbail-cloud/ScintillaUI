@@ -15,7 +15,7 @@ bool nameEffects = true, packIcons = true;
 bool favouritesList = false, questHideUnstarted = true;
 bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 bool transferMenu = true;
-int transferDrop = 30, transferScale = 100, favouritesSpeed = 25;
+int transferAcross = 26, transferDrop = 36, transferScale = 45, favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {
 std::atomic<bool> tickQueued{false};
