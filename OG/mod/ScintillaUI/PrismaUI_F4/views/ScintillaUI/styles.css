@@ -263,7 +263,7 @@ body{font-family:var(--f-label)}
 .lt-st i,.lt-eff i{font-style:normal;font-size:.7em;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
 .lt-st b,.lt-eff b{font-weight:500}
 .lt-row.sel .lt-st b,.lt-row.sel .lt-eff b{font-weight:600}
-.lt-eff .hp b{color:var(--hp)}.lt-eff .rad b{color:var(--rad)}
+.lt-eff .good b{color:#7fd08a}.lt-eff .bad b{color:var(--hp)}
 .lt-empty{position:absolute;left:1200px;top:520px;font-size:34px;color:var(--muted)}
 .lt-keys{position:absolute;left:1200px;top:806px;display:flex;gap:42px;align-items:center;font-size:31px;font-weight:500;color:var(--ink)}
 .lt-key{display:flex;align-items:center;gap:12px;white-space:nowrap}
