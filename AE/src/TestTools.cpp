@@ -26,16 +26,22 @@ constexpr Gift kGifts[]{
 
 bool wantInvisible = false, wantWeapons = false, weaponsWereOn = false, seen = false, giveWeapons = false;
 
-// The console's own additem, so each gun arrives with the game's usual parts fitted.
-bool AddItem(RE::PlayerCharacter& player, std::uint32_t id, int count) {
+bool detectionOff = false;  // the game's detection switch is not saved, and is back on whenever the game starts
+
+bool Console(RE::PlayerCharacter& player, std::string_view command) {
     auto* factory = RE::IFormFactory::GetFormFactories()[std::to_underlying(RE::ENUM_FORM_ID::kSCPT)];
     auto* script = factory ? static_cast<RE::Script*>(factory->DoCreate()) : nullptr;
     if (!script) return false;
-    script->SetText(std::format("player.additem {:08X} {}", id, count));
+    script->SetText(command);
     RE::ScriptCompiler compiler;
     script->CompileAndRun(&compiler, RE::COMPILER_NAME::kSystemWindow, &player);
     // The script object is left to the game: it is a few bytes, and only made when the switch is flipped.
     return true;
+}
+
+// The console's own additem, so each gun arrives with the game's usual parts fitted.
+bool AddItem(RE::PlayerCharacter& player, std::uint32_t id, int count) {
+    return Console(player, std::format("player.additem {:08X} {}", id, count));
 }
 
 void GiveWeapons(RE::PlayerCharacter& player) {
@@ -54,19 +60,19 @@ void GiveWeapons(RE::PlayerCharacter& player) {
     spdlog::info("Testing: {} weapons given", given);
 }
 
-// The player's base invisibility is 0 in a normal game (Stealth Boys add to it, not to the base), so 1 can only be ours.
-// It is saved with the game, which is why it is also put back when the switch is off.
+// "Invisible" means enemies cannot detect you: the console's tdetect. Real invisibility was tried first; it turns the
+// Pip-Boy screen see-through and enemies could still find the player. It was saved with the game, so clear it.
 void ApplyInvisible(RE::PlayerCharacter& player) {
-    auto* values = RE::ActorValue::GetSingleton();
-    if (!values || !values->invisibility) return;
-    const auto& info = *values->invisibility;
-    const float base = player.GetBaseActorValue(info);
-    if (wantInvisible && base != 1.0F) {
-        player.SetBaseActorValue(info, 1.0F);
-        spdlog::info("Testing: invisible on");
-    } else if (!wantInvisible && base == 1.0F) {
-        player.SetBaseActorValue(info, 0.0F);
-        spdlog::info("Testing: invisible off");
+    if (auto* values = RE::ActorValue::GetSingleton(); values && values->invisibility) {
+        const auto& info = *values->invisibility;
+        if (player.GetBaseActorValue(info) == 1.0F) {  // 0 in a normal game; Stealth Boys add to it, not to the base
+            player.SetBaseActorValue(info, 0.0F);
+            spdlog::info("Testing: cleared the old invisibility");
+        }
+    }
+    if (wantInvisible != detectionOff && Console(player, "tdetect")) {
+        detectionOff = wantInvisible;
+        spdlog::info("Testing: enemy detection {}", detectionOff ? "off" : "on");
     }
 }
 }

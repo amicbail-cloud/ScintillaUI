@@ -1418,9 +1418,9 @@
         },
         {
           "id": "bTestInvisible:Main",
-          "text": "Make me invisible",
+          "text": "Hide me from enemies",
           "type": "switcher",
-          "help": "On: enemies can't see you, though they may still hear gunfire. Turn it off again before you carry on playing. Takes effect when you close the menu.",
+          "help": "On: enemies can't detect you. Best turned on before a fight starts. Turn it off again before you carry on playing. Takes effect when you close the menu.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
