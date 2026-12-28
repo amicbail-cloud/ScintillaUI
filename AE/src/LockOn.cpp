@@ -41,7 +41,9 @@ struct Held {
 } held;
 bool modifier = false;                     // the bumper, or the VATS key on a keyboard
 bool waitRelease = false;                  // a held target was lost: nothing new until the bumper comes up
-bool vatsBlocked = false;
+bool vatsBlocked = false, sprintBlocked = false;
+bool shoulderButton = false;               // the left stick is being clicked
+bool clickWas = false, aimingThirdPerson = false;
 
 // The player's own spread is kept while it is overridden, and put back when the lock lets go.
 struct {
@@ -225,23 +227,50 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     return odds;
 }
 
-// VATS shares the bumper, so it is switched off while a target is locked. This is the game's own input layer,
-// the one scripts use to disable controls.
-void BlockVats(bool block) {
-    if (block == vatsBlocked) return;
+// VATS shares the bumper and sprint shares the left stick click, so each is switched off while the lock has a use
+// for its button. This is the game's own input layer, the one scripts use to disable controls.
+void BlockControls(bool vats, bool sprint) {
+    if (vats == vatsBlocked && sprint == sprintBlocked) return;
     static RE::BSTSmartPointer<RE::BSInputEnableLayer>* layer = nullptr;  // kept for good; never freed at exit
     auto* manager = RE::BSInputEnableManager::GetSingleton();
     if (!manager) return;
     if (!layer) {
-        if (!block) return;
         auto* made = new RE::BSTSmartPointer<RE::BSInputEnableLayer>();
         if (!manager->AllocateNewLayer(*made, "ScintillaUI lock-on") || !*made) { delete made; return; }
         layer = made;
-        spdlog::info("Lock-on: input layer {} for VATS", (*layer)->layerID);
+        spdlog::info("Lock-on: input layer {} for VATS and sprint", (*layer)->layerID);
     }
-    manager->EnableUserEvent((*layer)->layerID, RE::UserEvents::USER_EVENT_FLAG::kVATS, !block,
-        RE::UserEvents::SENDER_ID::kScript);
-    vatsBlocked = block;
+    const auto id = (*layer)->layerID;
+    if (vats != vatsBlocked)
+        manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kVATS, !vats, RE::UserEvents::SENDER_ID::kScript);
+    if (sprint != sprintBlocked)
+        manager->EnableOtherEvent(id, RE::OtherInputEvents::OTHER_EVENT_FLAG::kSprinting, !sprint,
+            RE::UserEvents::SENDER_ID::kScript);
+    vatsBlocked = vats;
+    sprintBlocked = sprint;
+}
+
+// Moves the third-person camera to the other shoulder by mirroring the game's own sideways camera settings. They
+// are only changed in memory, so the game starts on its usual side again.
+void SwapShoulder(RE::PlayerCharacter& player, RE::ThirdPersonState& state) {
+    const float before = state.targetShoulderOffset.x;
+    int mirrored = 0;
+    const auto mirror = [&](auto* collection) {
+        if (!collection) return;
+        for (auto* setting : collection->settings) {
+            if (!setting) continue;
+            const std::string_view key = setting->GetKey();
+            if (!key.starts_with("fOverShoulder") || key.find("PosX") == std::string_view::npos) continue;
+            setting->SetFloat(-setting->GetFloat());
+            ++mirrored;
+        }
+    };
+    mirror(RE::INISettingCollection::GetSingleton());
+    mirror(RE::INIPrefSettingCollection::GetSingleton());
+    state.ProcessWeaponDrawnChange(player.GetWeaponMagicDrawn());  // makes the camera read them again
+    if (before != 0.0F && state.targetShoulderOffset.x * before > 0.0F) state.targetShoulderOffset.x = -before;
+    spdlog::info("Lock-on: shoulder swapped ({} settings, offset {:.1f} to {:.1f})", mirrored, before,
+        state.targetShoulderOffset.x);
 }
 
 void Release(const char* why) {
@@ -509,11 +538,17 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const auto pad = Scintilla::Live::ReadPadAim();
     modifier = pad.leftBumper || (GetAsyncKeyState('Q') & 0x8000) != 0;
     if (!modifier) waitRelease = false;
+    clickWas = shoulderButton;
+    shoulderButton = pad.leftClick;
 
     auto* state = ThirdPerson();
     auto* camera = RE::Main::WorldRootCamera();
     if (!state || !camera) { Release("not in third person"); return; }
     if (BlockingMenu()) return;
+
+    // While aiming, a click of the left stick swaps the camera to the other shoulder.
+    aimingThirdPerson = aiming;
+    if (aiming && pad.leftClick && !clickWas) SwapShoulder(player, *state);
 
     const auto& at = camera->world.translate;
     const Point eye{at.x, at.y, at.z};
@@ -649,9 +684,10 @@ REL::Relocation<UpdateFn> original;
 void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     original(player, delta);
     if (player) Guard([&] {
+        aimingThirdPerson = false;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
-        // Kept off while the bumper is still down, so letting go of a lost target does not open VATS.
-        BlockVats(held.id != 0 || (vatsBlocked && modifier));
+        // Each stays off while its button is still down, so letting go of aim does not open VATS or start a sprint.
+        BlockControls(held.id != 0 || (vatsBlocked && modifier), aimingThirdPerson || (sprintBlocked && shoulderButton));
     });
 }
 }
@@ -682,7 +718,7 @@ void InstallLockOn() {
 
 void ResetLockOn() {
     Release("load");
-    BlockVats(false);
+    BlockControls(false, false);
     waitRelease = false;
     wasAiming = false;
     notice.Clear();
