@@ -298,6 +298,25 @@ RE::ThirdPersonState* ThirdPerson() {
     return static_cast<RE::ThirdPersonState*>(camera->currentState.get());
 }
 
+// Where a part's bone is, as the creature's body part data names it.
+std::optional<Point> Bone(RE::Actor& actor, int type) {
+    auto* model = actor.Get3D();
+    auto* race = actor.race;
+    if (!model || type < 0 || !race || !race->bodyPartData) return std::nullopt;
+    const auto* part = race->bodyPartData->partArray[type];
+    if (!part || part->nodeName.empty()) return std::nullopt;
+    const auto* node = model->GetObjectByName(part->nodeName);
+    if (!node) return std::nullopt;
+    const auto& at = node->world.translate;
+    return Point{at.x, at.y, at.z};
+}
+
+std::optional<Point> HeadBone(RE::Actor& actor) {
+    using Part = RE::BGSBodyPartData::PartType;
+    if (auto head = Bone(actor, Part::Head1)) return head;
+    return Bone(actor, Part::Head2);
+}
+
 // The torso bone named in the creature's body part data, so the point follows the animation (a hovering bloatfly
 // included). The middle of the model is the fallback.
 std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
@@ -311,7 +330,9 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
             if (const auto* node = model->GetObjectByName(part->nodeName)) {
                 if (used) *used = part->nodeName.c_str();
                 const auto& at = node->world.translate;
-                return Point{at.x, at.y, at.z};
+                const Point torso{at.x, at.y, at.z};
+                const auto head = HeadBone(actor);
+                return head ? Chest(torso, *head, actor.data.location.z) : torso;
             }
         }
     }
@@ -320,16 +341,14 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     return Point{centre.x, centre.y, centre.z};
 }
 
+// Where to aim for a part: its bone, except that the head's is lifted into the head.
 std::optional<Point> PartPoint(RE::Actor& actor, int type) {
-    auto* model = actor.Get3D();
-    auto* race = actor.race;
-    if (!model || type < 0 || !race || !race->bodyPartData) return std::nullopt;
-    const auto* part = race->bodyPartData->partArray[type];
-    if (!part || part->nodeName.empty()) return std::nullopt;
-    const auto* node = model->GetObjectByName(part->nodeName);
-    if (!node) return std::nullopt;
-    const auto& at = node->world.translate;
-    return Point{at.x, at.y, at.z};
+    auto point = Bone(actor, type);
+    using Part = RE::BGSBodyPartData::PartType;
+    if (!point || (type != static_cast<int>(Part::Head1) && type != static_cast<int>(Part::Head2))) return point;
+    const auto torso = Bone(actor, Part::Torso) ? Bone(actor, Part::Torso) : Bone(actor, Part::COM);
+    if (torso && Upright(*torso, *point)) point->z += kHeadLift;
+    return point;
 }
 
 // Which of the creature's parts a zone means, or nothing if it has none. `right` is the camera's right, so the

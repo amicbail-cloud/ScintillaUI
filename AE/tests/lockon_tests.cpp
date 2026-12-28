@@ -115,6 +115,13 @@ int main() {
                     CHECK(b.lock != b.hold && b.lock != b.swap && b.hold != b.swap);
                 }
     }
+    {
+        const Point hips{0, 0, 68}, head{0, 2, 113};
+        const Point chest = Chest(hips, head, 0);
+        CHECK(std::abs(chest.z - 90.4) < 0.01 && chest.y > 0 && chest.y < 2);
+        CHECK(Chest({0, 0, 40}, {60, 0, 55}, 0).z == 40);     // a dog's head is out in front: left alone
+        CHECK(Chest({0, 0, 100}, {0, 0, 116}, 0).z == 100);   // already high enough
+    }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -167,6 +167,21 @@ inline Binds ResolveBinds(int lock, int hold, int swap) {
 // Share of the remaining angle to close this frame; the same feel at any frame rate.
 inline double Ease(double speed, double dt) { return 1.0 - std::exp(-speed * std::max(0.0, dt)); }
 
+// The game's own points sit low for aiming: a person's "torso" is at the hips and the "head" bone is where the skull
+// meets the neck. Both are only moved for something standing upright, not a dog or a bloatfly.
+inline bool Upright(const Point& torso, const Point& head) {
+    return head.z - torso.z > 15.0 && head.z - torso.z > 0.5 * std::hypot(head.x - torso.x, head.y - torso.y);
+}
+
+// The chest: four fifths of the way from the feet to the head bone, never lower than the game's torso point.
+inline Point Chest(const Point& torso, const Point& head, double feet) {
+    if (!Upright(torso, head)) return torso;
+    const double up = std::clamp((feet + 0.8 * (head.z - feet) - torso.z) / (head.z - torso.z), 0.0, 0.75);
+    return {torso.x + (head.x - torso.x) * up, torso.y + (head.y - torso.y) * up, torso.z + (head.z - torso.z) * up};
+}
+
+inline constexpr double kHeadLift = 8.0;  // from the head bone up to the middle of the head
+
 // Which shoulder the camera looks over. The other shoulder is the same view from the mirrored spot: the camera moves
 // straight across by twice the distance it sits to one side, and keeps facing the same way.
 class Shoulder {
