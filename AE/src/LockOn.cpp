@@ -10,7 +10,7 @@ using namespace Scintilla::LockOn;
 
 constexpr double kUnitsPerMeter = 70.0;
 constexpr double kCone = 0.45;             // radians either side of the middle of the screen
-constexpr double kLostSightSeconds = 1.0;
+constexpr double kLostSightSeconds = 0.5;
 constexpr double kSearchSeconds = 0.2;     // how often to look again while aiming at nothing
 constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
 constexpr double kStepPast = 50.0;         // how far to move on after passing through a body
@@ -26,6 +26,7 @@ struct Held {
 } held;
 
 int hidden = 0;
+std::string blocker;                       // what hides the hidden hostile nearest the middle of the screen, for the log
 double searchWait = 0;
 bool markerShown = false, wasAiming = false, settingsRead = false;
 bool enabled = true, noAutoAim = true, lineOfSight = true;
@@ -107,10 +108,9 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     return Point{centre.x, centre.y, centre.z};
 }
 
-// Rays from the camera on the line-of-sight layer. Only scenery hides a target: the player's own body and other actors
-// are stepped past, never taken as proof of a clear view. bLockOnLineOfSight=0 turns the check off.
-bool Visible(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, const Point& to) {
-    if (!lineOfSight) return true;
+// One ray on the line-of-sight layer. Only scenery blocks it: the player's own body and other actors are stepped past,
+// never taken as proof of a clear view.
+bool Clear(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, const Point& to, std::string* why) {
     auto* cell = player.GetParentCell();
     if (!cell) return true;
     const double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
@@ -130,22 +130,50 @@ bool Visible(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, 
         const double at = start + (1.0 - start) * pick.GetHitFraction();
         auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
         if (ref == &target || (1.0 - at) * length <= kNearTarget) return true;
-        if (!ref || (ref != &player && !ref->As<RE::Actor>())) return false;
+        if (!ref || (ref != &player && !ref->As<RE::Actor>())) {
+            if (why) {
+                const auto* base = ref ? ref->GetObjectReference() : nullptr;
+                *why = std::format("'{}' ref {:08X} {} at {:.1f} of {:.1f} m", hit ? hit->name.c_str() : "",
+                    ref ? ref->GetFormID() : 0, base ? base->GetFormTypeString() : "none",
+                    at * length / kUnitsPerMeter, length / kUnitsPerMeter);
+            }
+            return false;
+        }
         start = at + kStepPast / length;
         if (start >= 1.0) return true;
     }
     return false;
 }
 
+// A door frame can cover one line and not another, so a target counts as seen if either the camera or the character's
+// head has a clear line to the aim point or the upper body. bLockOnLineOfSight=0 turns the check off.
+bool Visible(RE::PlayerCharacter& player, RE::Actor& target, const Point& eye, const Point& point, std::string* why = nullptr) {
+    if (!lineOfSight) return true;
+    Point upper = point;
+    if (auto* model = target.Get3D()) {
+        const auto& bound = model->worldBound;
+        upper = {bound.center.x, bound.center.y, bound.center.z + bound.fRadius * 0.5};
+    }
+    if (Clear(player, target, eye, point, why) || Clear(player, target, eye, upper, nullptr)) return true;
+    auto* model = player.Get3D();
+    const auto* node = model ? model->GetObjectByName("HEAD") : nullptr;
+    if (!node) return false;
+    const auto& at = node->world.translate;
+    const Point head{at.x, at.y, at.z};
+    return Clear(player, target, head, point, nullptr) || Clear(player, target, head, upper, nullptr);
+}
+
 bool Valid(RE::PlayerCharacter& player, RE::Actor& actor) {
     return &actor != &player && !actor.IsDisabled() && !actor.IsDead(false) && actor.GetHostileToActor(&player);
 }
 
-std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye) {
+std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye, const Angles& view) {
     std::vector<Candidate> out;
     auto* lists = RE::ProcessLists::GetSingleton();
     if (!lists) return out;
     hidden = 0;
+    blocker.clear();
+    double nearestHidden = 10.0;
     for (const auto& handle : lists->highActorHandles) {
         const auto actor = handle.get();
         if (!actor || !Valid(player, *actor)) continue;
@@ -153,7 +181,15 @@ std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye)
         if (!point) continue;
         const double distance = std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z);
         if (distance > range) continue;
-        if (!Visible(player, *actor, eye, *point)) { ++hidden; continue; }
+        std::string why;
+        if (!Visible(player, *actor, eye, *point, &why)) {
+            ++hidden;
+            if (const double off = AngleBetween(AnglesTo(eye, *point), view); off < nearestHidden) {
+                nearestHidden = off;
+                blocker = std::format("{:08X}, {:.0f} degrees off centre, behind {}", actor->GetFormID(), off * 57.3, why);
+            }
+            continue;
+        }
         out.push_back({actor->GetFormID(), AnglesTo(eye, *point), distance});
     }
     return out;
@@ -212,9 +248,10 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
-        const auto picked = PickInitial(Candidates(player, eye), view, kCone, range);
+        const auto picked = PickInitial(Candidates(player, eye, view), view, kCone, range);
         if (!picked) {
-            if (pressed) spdlog::info("Lock-on: nothing to lock ({} hostiles out of sight)", hidden);
+            if (pressed) spdlog::info("Lock-on: nothing to lock ({} hostiles out of sight{}{})", hidden,
+                blocker.empty() ? "" : "; nearest ", blocker);
             return;
         }
         Take(player, *picked);
@@ -223,7 +260,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     auto* target = RE::TESForm::GetFormByID<RE::Actor>(held.id);
     if (!target || !Valid(player, *target) || !AimPoint(*target)) {
         // Killed or gone: move to whoever is now nearest the middle of the screen.
-        const auto next = PickInitial(Candidates(player, eye), view, kCone, range);
+        const auto next = PickInitial(Candidates(player, eye, view), view, kCone, range);
         if (!next) { Release("target gone"); return; }
         Take(player, *next);
         target = RE::TESForm::GetFormByID<RE::Actor>(held.id);
@@ -247,7 +284,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     if (std::abs(stickX) >= StickFlick::kRelease) held.flick.Reset();
     else if (const int mouse = held.flick.Feed(pushed, dt)) direction = mouse;
     if (direction) {
-        const auto candidates = Candidates(player, eye);
+        const auto candidates = Candidates(player, eye, view);
         if (const auto next = PickSwitch(candidates, held.id, direction)) {
             const Flick flick = held.flick;  // keep the cooldowns across the switch
             const StickFlick stick = held.stick;
