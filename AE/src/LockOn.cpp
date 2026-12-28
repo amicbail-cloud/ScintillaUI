@@ -40,7 +40,7 @@ struct Held {
     Flick pitchFlick;
 } held;
 bool modifier = false;                     // the bumper, or the VATS key on a keyboard
-bool waitRelease = false;                  // a held target was lost: nothing new until the bumper comes up
+bool holdWasDown = false;
 Binds binds;
 unsigned blocked = 0;                      // XInput bits of the buttons whose own game action is switched off
 unsigned padButtons = 0;
@@ -261,7 +261,7 @@ void BlockControls(unsigned wanted) {
 }
 
 void Release(const char* why) {
-    if (held.committed && modifier) waitRelease = true;
+    modifier = false;
     RestoreSpread();
     if (held.id) spdlog::info("Lock-on: released ({})", why);
     held = Held{};
@@ -527,8 +527,10 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool pressed = locking && !wasLocking;
     wasLocking = locking;
     if (!locking) Release("aim released");
-    modifier = (pad.buttons & Mask(binds.hold)) != 0 || (GetAsyncKeyState('Q') & 0x8000) != 0;
-    if (!modifier) waitRelease = false;
+    // One press holds the target under the lock, the next lets it go.
+    const bool holdDown = (pad.buttons & Mask(binds.hold)) != 0 || (GetAsyncKeyState('Q') & 0x8000) != 0;
+    if (holdDown && !holdWasDown && held.id) modifier = !modifier;
+    holdWasDown = holdDown;
     swapWas = swapButton;
     swapButton = (pad.buttons & Mask(binds.swap)) != 0;
 
@@ -576,7 +578,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
-        if (!looking || waitRelease) return;
+        if (!looking) return;
         const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponType()));
         std::vector<Candidate> noticed;
         for (const auto& c : inView)
@@ -679,26 +681,41 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     ShowMarker(*camera, *point, Judge(player, *target, *point, dt));
 }
 
-// The chosen shoulder is applied where the game asks the third-person camera for its position: after its own framing
-// and wall checks, and without touching where it looks.
-using PositionFn = void (*)(const RE::ThirdPersonState*, RE::NiPoint3&);
-REL::Relocation<PositionFn> cameraOriginal;
+// The chosen shoulder is applied once the game has placed its third-person camera: the camera's node is moved straight
+// across, after the game's own framing and wall checks, without touching where it looks.
+using CameraFn = void (*)(RE::ThirdPersonState*, RE::BSTSmartPointer<RE::TESCameraState>&);
+REL::Relocation<CameraFn> cameraOriginal;
+RE::NiPoint3 gamePlace, ourPlace;  // where the game had the camera, and where it was last moved to
+bool placed = false;
 
-void CameraPosition(const RE::ThirdPersonState* state, RE::NiPoint3& position) {
-    cameraOriginal(state, position);
-    Guard([&] {
-        const auto* player = RE::PlayerCharacter::GetSingleton();
-        const auto* camera = RE::Main::WorldRootCamera();
-        if (!player || !camera) return;
-        const double x = camera->worldToCam[0][0], y = camera->worldToCam[0][1];
-        const double length = std::hypot(x, y);
-        if (length <= 0) return;
-        const double side =
-            ((position.x - player->data.location.x) * x + (position.y - player->data.location.y) * y) / length;
-        const double shift = shoulder.Shift(side);
-        position.x += static_cast<float>(x / length * shift);
-        position.y += static_cast<float>(y / length * shift);
-    });
+void ShiftCamera() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* third = RE::PlayerCamera::GetSingleton();
+    const auto* view = RE::Main::WorldRootCamera();
+    auto* root = third ? third->cameraRoot.get() : nullptr;
+    if (!player || !view || !root) return;
+    // Still where it was put means the game has not placed it again; moving it twice would walk it away.
+    if (!placed || root->local.translate != ourPlace) gamePlace = root->local.translate;
+    else if (shoulder.Shift(kUnitsPerMeter) == 0.0) root->local.translate = gamePlace;
+    const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
+    const double length = std::hypot(x, y);
+    if (length <= 0) return;
+    const double side =
+        ((gamePlace.x - player->data.location.x) * x + (gamePlace.y - player->data.location.y) * y) / length;
+    const double shift = shoulder.Shift(side);
+    if (shift == 0.0 && !placed) return;
+    ourPlace = gamePlace;
+    ourPlace.x += static_cast<float>(x / length * shift);
+    ourPlace.y += static_cast<float>(y / length * shift);
+    root->local.translate = ourPlace;
+    placed = shift != 0.0;
+    RE::NiUpdateData update;
+    root->Update(update);  // carries the move down to the camera that draws
+}
+
+void CameraUpdate(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCameraState>& next) {
+    cameraOriginal(state, next);
+    Guard([] { ShiftCamera(); });
 }
 
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);
@@ -750,7 +767,7 @@ void InstallLockOn() {
     REL::Relocation<std::uintptr_t> vtable{ RE::VTABLE::PlayerCharacter[0] };
     original = vtable.write_vfunc(kUpdateSlot, PlayerUpdate);
     REL::Relocation<std::uintptr_t> camera{ RE::VTABLE::ThirdPersonState[0] };
-    cameraOriginal = camera.write_vfunc(0xD, CameraPosition);  // TESCameraState::GetTranslation
+    cameraOriginal = camera.write_vfunc(0xB, CameraUpdate);  // TESCameraState::Update
     ReadSettings();
     if (enabled && noAutoAim) DisableAutoAim();
     spdlog::info("Lock-on: ready");
@@ -759,7 +776,7 @@ void InstallLockOn() {
 void ResetLockOn() {
     Release("load");
     BlockControls(0);
-    waitRelease = false;
+    modifier = false;
     wasAiming = false;
     wasLocking = false;
     notice.Clear();

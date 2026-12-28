@@ -71,14 +71,14 @@ inline double Handling(const Conditions& c) {
 }
 
 inline double ConeDegrees(const Conditions& c) {
-    return std::clamp(BaseDegrees(c.type) * RangeWiden(c.type, c.meters) / (Training(c) * Handling(c)), 0.2, 18.0);
+    return std::clamp(BaseDegrees(c.type) * RangeWiden(c.type, c.meters) / (Training(c) * Handling(c)), 0.2, 25.0);  // wide enough that a shotgun is no use far off
 }
 
 // No shot is certain.
 inline constexpr double kBestChance = 0.95;
 
 // The smallest circle allowed, so that even the best shot can miss.
-inline double LeastRadius(double target) { return target / std::sqrt(kBestChance); }
+inline double LeastRadius(double target) { return target / kBestChance; }
 
 // The radius of the circle where the shots land, at this distance.
 inline double SpreadRadius(double degrees, double distance) {
@@ -87,7 +87,9 @@ inline double SpreadRadius(double degrees, double distance) {
 
 // Chance that at least one of the shot's pellets lands on a target of radius `target` inside that circle.
 inline double HitChance(double circle, double target, int pellets = 1) {
-    const double share = circle > 0 ? std::min(1.0, (target * target) / (circle * circle)) : 1.0;
+    // The game picks each shot's angle off the line evenly, from none to the cone's edge, then spins it round. Shots
+    // therefore bunch towards the middle, and the share that land goes by the radius, not by the area.
+    const double share = circle > 0 ? std::min(1.0, target / circle) : 1.0;
     return std::clamp(1.0 - std::pow(1.0 - share, std::max(pellets, 1)), 0.01, kBestChance);
 }
 

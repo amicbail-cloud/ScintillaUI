@@ -25,16 +25,16 @@ int main() {
     CHECK(ConeDegrees(gun("marksman", 3)) > ConeDegrees(gun("marksman", 30)));
     // More pellets, more likely that one lands.
     CHECK(HitChance(100, 28, 8) > HitChance(100, 28, 1));
-    CHECK(std::abs(HitChance(56, 28) - 0.25) < 1e-9);
+    CHECK(std::abs(HitChance(56, 28) - 0.5) < 1e-9);
     CHECK(HitChance(10, 28) == kBestChance && HitChance(1e9, 28) == 0.01);
     CHECK(std::abs(HitChance(LeastRadius(28), 28) - kBestChance) < 1e-9);
     // A new character misses a lot unless everything is in their favour; a veteran does far better.
     auto rookie = gun("pistol", 8);
-    CHECK(chance(rookie) < 0.4);
+    CHECK(chance(rookie) < 0.65);
     auto steady = rookie; steady.crouched = true; steady.aimSeconds = 3;
     CHECK(chance(steady) > 0.9);
     auto far = gun("pistol", 18); far.crouched = true; far.aimSeconds = 3;
-    CHECK(chance(far) < 0.25);
+    CHECK(chance(far) < 0.5);
     auto veteran = far; veteran.perkRank = 5; veteran.level = 50; veteran.perception = 9;
     CHECK(chance(veteran) > 0.9);
 
@@ -50,7 +50,7 @@ int main() {
     CHECK(with([](auto& d) { d.level = 20; }) < base);
     CHECK(with([](auto& d) { d.sightedCone = 3; }) > base);
     CHECK(SettleSeconds(5) < SettleSeconds(0));
-    CHECK(chance(c) < 0.1);
+    CHECK(chance(c) < 0.3);
     CHECK(std::string_view(RangeName(3)) == "very close" && std::string_view(RangeName(40)) == "long");
     std::puts("accuracy tests passed");
 }
