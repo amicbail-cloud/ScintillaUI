@@ -105,6 +105,22 @@ int main() {
         s.Toggle(70.0, false);                         // still moving: keeps what it had
         CHECK(s.Side() == Shoulder::kAssumed);
     }
+    {
+        using enum PadButton;
+        const Binds usual = ResolveBinds(0, 0, 1);
+        CHECK(usual.lock == Aim && usual.hold == LeftBumper && usual.swap == LeftStick);
+        const Binds taken = ResolveBinds(1, 0, 1);      // lock on the bumper: holding moves off it
+        CHECK(taken.lock == LeftBumper && taken.hold != LeftBumper && taken.swap != taken.hold && taken.swap != LeftBumper);
+        const Binds same = ResolveBinds(0, 1, 1);       // hold on the left stick click: swap moves
+        CHECK(same.hold == LeftStick && same.swap != LeftStick);
+        CHECK(Mask(Aim) == 0 && Mask(LeftBumper) == 0x0100 && Mask(Up) == 1);
+        for (int l = 0; l < 8; ++l)
+            for (int h = 0; h < 7; ++h)
+                for (int s = 0; s < 7; ++s) {
+                    const Binds b = ResolveBinds(l, h, s);
+                    CHECK(b.lock != b.hold && b.lock != b.swap && b.hold != b.swap);
+                }
+    }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;
 }

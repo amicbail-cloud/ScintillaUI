@@ -41,9 +41,11 @@ struct Held {
 } held;
 bool modifier = false;                     // the bumper, or the VATS key on a keyboard
 bool waitRelease = false;                  // a held target was lost: nothing new until the bumper comes up
-bool vatsBlocked = false, sprintBlocked = false;
-bool shoulderButton = false;               // the left stick is being clicked
-bool clickWas = false, aimingThirdPerson = false;
+Binds binds;
+unsigned blocked = 0;                      // XInput bits of the buttons whose own game action is switched off
+unsigned padButtons = 0;
+bool swapButton = false;                   // the swap shoulder button is down
+bool swapWas = false, lockingThirdPerson = false, wasLocking = false;
 Shoulder shoulder;
 double shoulderReport = 0;  // seconds until the log says where a swapped camera ended up
 
@@ -182,7 +184,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
         held.aimed = held.targetSpeed = 0;
         held.targetWas = {target.data.location.x, target.data.location.y, target.data.location.z};
     }
-    if (held.unseen == 0) held.aimed += dt;
+    if (held.unseen == 0 && wasAiming) held.aimed += dt;  // no steadying without the sights up
     held.targetSpeed = Speed(held.targetSpeed, target.data.location, held.targetWas, dt);
 
     Scintilla::Accuracy::Conditions c;
@@ -229,10 +231,10 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     return odds;
 }
 
-// VATS shares the bumper and sprint shares the left stick click, so each is switched off while the lock has a use
-// for its button. This is the game's own input layer, the one scripts use to disable controls.
-void BlockControls(bool vats, bool sprint) {
-    if (vats == vatsBlocked && sprint == sprintBlocked) return;
+// A button the lock has a use for has its own game action switched off meanwhile: VATS on the bumper, sprint and
+// sneak on the stick clicks, favourites on the D-pad. This is the game's own input layer, the one scripts use.
+void BlockControls(unsigned wanted) {
+    if (wanted == blocked) return;
     static RE::BSTSmartPointer<RE::BSInputEnableLayer>* layer = nullptr;  // kept for good; never freed at exit
     auto* manager = RE::BSInputEnableManager::GetSingleton();
     if (!manager) return;
@@ -240,16 +242,22 @@ void BlockControls(bool vats, bool sprint) {
         auto* made = new RE::BSTSmartPointer<RE::BSInputEnableLayer>();
         if (!manager->AllocateNewLayer(*made, "ScintillaUI lock-on") || !*made) { delete made; return; }
         layer = made;
-        spdlog::info("Lock-on: input layer {} for VATS and sprint", (*layer)->layerID);
+        spdlog::info("Lock-on: input layer {}", (*layer)->layerID);
     }
     const auto id = (*layer)->layerID;
-    if (vats != vatsBlocked)
-        manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kVATS, !vats, RE::UserEvents::SENDER_ID::kScript);
-    if (sprint != sprintBlocked)
-        manager->EnableOtherEvent(id, RE::OtherInputEvents::OTHER_EVENT_FLAG::kSprinting, !sprint,
-            RE::UserEvents::SENDER_ID::kScript);
-    vatsBlocked = vats;
-    sprintBlocked = sprint;
+    constexpr auto from = RE::UserEvents::SENDER_ID::kScript;
+    const auto changed = [&](PadButton b) { return ((wanted ^ blocked) & Mask(b)) != 0; };
+    const auto open = [&](PadButton b) { return (wanted & Mask(b)) == 0; };
+    if (changed(PadButton::LeftBumper))
+        manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kVATS, open(PadButton::LeftBumper), from);
+    if (changed(PadButton::RightStick))
+        manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kSneaking, open(PadButton::RightStick), from);
+    if (changed(PadButton::LeftStick))
+        manager->EnableOtherEvent(id, RE::OtherInputEvents::OTHER_EVENT_FLAG::kSprinting, open(PadButton::LeftStick), from);
+    const unsigned dpad = Mask(PadButton::Up) | Mask(PadButton::Down) | Mask(PadButton::Left) | Mask(PadButton::Right);
+    if (((wanted & dpad) != 0) != ((blocked & dpad) != 0))
+        manager->EnableOtherEvent(id, RE::OtherInputEvents::OTHER_EVENT_FLAG::kFavorites, (wanted & dpad) == 0, from);
+    blocked = wanted;
 }
 
 void Release(const char* why) {
@@ -511,27 +519,30 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     playerSpeed = Speed(playerSpeed, player.data.location, playerWas, dt);
     const bool aiming = Aiming(player);
-    const bool pressed = aiming && !wasAiming;
     wasAiming = aiming;
-    if (!aiming) Release("aim released");
     const auto pad = Scintilla::Live::ReadPadAim();
-    modifier = pad.leftBumper || (GetAsyncKeyState('Q') & 0x8000) != 0;
+    padButtons = pad.buttons;
+    const bool locking = binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0;
+    const bool pressed = locking && !wasLocking;
+    wasLocking = locking;
+    if (!locking) Release("aim released");
+    modifier = (pad.buttons & Mask(binds.hold)) != 0 || (GetAsyncKeyState('Q') & 0x8000) != 0;
     if (!modifier) waitRelease = false;
-    clickWas = shoulderButton;
-    shoulderButton = pad.leftClick;
+    swapWas = swapButton;
+    swapButton = (pad.buttons & Mask(binds.swap)) != 0;
 
     auto* state = ThirdPerson();
     auto* camera = RE::Main::WorldRootCamera();
     if (!state || !camera) { Release("not in third person"); return; }
     if (BlockingMenu()) return;
 
-    // While aiming, a click of the left stick swaps the camera to the other shoulder.
-    aimingThirdPerson = aiming;
+    // While aiming or locking, the swap button moves the camera to the other shoulder.
+    lockingThirdPerson = aiming || locking;
     const Point ahead{camera->worldToCam[0][0], camera->worldToCam[0][1], 0};
     const double across = std::hypot(ahead.x, ahead.y);
     const double side = across > 0 ? ((camera->world.translate.x - player.data.location.x) * ahead.x +
                                       (camera->world.translate.y - player.data.location.y) * ahead.y) / across : 0;
-    if (aiming && pad.leftClick && !clickWas) {
+    if (lockingThirdPerson && swapButton && !swapWas) {
         shoulder.Toggle(side, std::abs(state->currentShoulderOffset.x - state->targetShoulderOffset.x) < 1.0F);
         shoulderReport = 1.0;
         spdlog::info("Lock-on: shoulder {} (camera was {:.1f} to the right, offset {:.1f})",
@@ -560,7 +571,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         searchWait = kSearchSeconds;
     }
 
-    if (!aiming) return;
+    if (!locking) return;
     if (!player.GetWeaponMagicDrawn()) { Release("weapon holstered"); return; }
 
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
@@ -684,10 +695,16 @@ REL::Relocation<UpdateFn> original;
 void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     original(player, delta);
     if (player) Guard([&] {
-        aimingThirdPerson = false;
+        lockingThirdPerson = false;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
-        // Each stays off while its button is still down, so letting go of aim does not open VATS or start a sprint.
-        BlockControls(held.id != 0 || (vatsBlocked && modifier), aimingThirdPerson || (sprintBlocked && shoulderButton));
+        unsigned wanted = 0;
+        // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
+        if (enabled && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
+            wanted |= Mask(binds.lock);
+        if (held.id) wanted |= Mask(binds.hold);
+        if (lockingThirdPerson) wanted |= Mask(binds.swap);
+        // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
+        BlockControls(wanted | (blocked & padButtons));
     });
 }
 }
@@ -703,6 +720,15 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     orbOpacity = solid("iLockOnOrbSeeThrough", 0);
     ringOpacity = solid("iLockOnRingSeeThrough", 30);
     textOpacity = solid("iLockOnTextSeeThrough", 0);
+
+    const auto choice = [&](const char* key, int fallback) {
+        for (const auto* ini : {&defaults, &changes})
+            if (const auto it = ini->find(key); it != ini->end()) fallback = it->second;
+        return fallback;
+    };
+    binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 0), choice("iLockOnSwapButton", 1));
+    spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}", static_cast<int>(binds.lock), static_cast<int>(binds.hold),
+        static_cast<int>(binds.swap));
 }
 
 void InstallLockOn() {
@@ -721,9 +747,10 @@ void InstallLockOn() {
 void ResetLockOn() {
     shoulder.Forget();
     Release("load");
-    BlockControls(false, false);
+    BlockControls(0);
     waitRelease = false;
     wasAiming = false;
+    wasLocking = false;
     notice.Clear();
     settingsRead = false;
 }

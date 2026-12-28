@@ -90,8 +90,8 @@ struct NativeHudRequest {
     bool favouritesList = false;
 };
 NativeHudSnapshot LatestNativeHud();
-struct PadAim { double x = 0, y = 0; bool leftBumper = false, leftClick = false; };
-PadAim ReadPadAim();  // the right stick, left bumper and left stick click, straight from the controller
+struct PadAim { double x = 0, y = 0; unsigned buttons = 0; };
+PadAim ReadPadAim();  // the right stick and the buttons held, straight from the controller
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
 void SetNativeHudLoading(bool loading);

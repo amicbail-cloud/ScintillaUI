@@ -392,6 +392,61 @@
           "type": "section"
         },
         {
+          "id": "iLockOnButton:Main",
+          "text": "Lock-on button",
+          "type": "dropdown",
+          "help": "Controller button you hold to lock on. Aim is the usual. Any other leaves aiming free, and its normal action is off while your weapon is out in third person.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Aim (LT)",
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        },
+        {
+          "id": "iLockOnHoldButton:Main",
+          "text": "Hold target button",
+          "type": "dropdown",
+          "help": "Hold to stay on one target and pick body parts with the right stick. If it matches the lock-on button, another is used.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        },
+        {
+          "id": "iLockOnSwapButton:Main",
+          "text": "Swap shoulder button",
+          "type": "dropdown",
+          "help": "Press while aiming or locked on to move the camera to the other shoulder. If another lock-on job has this button, a free one is used.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        },
+        {
           "id": "iLockOnConeSeeThrough:Main",
           "text": "Spread circle see-through (%)",
           "type": "slider",

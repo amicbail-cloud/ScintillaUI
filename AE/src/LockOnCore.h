@@ -126,6 +126,44 @@ private:
     bool ready_ = true;
 };
 
+// The controller buttons the player can give the lock. Aim is whatever the game aims with.
+enum class PadButton { Aim, LeftBumper, LeftStick, RightStick, Up, Down, Left, Right };
+
+// The button's bit in XInput's button mask; none for Aim.
+inline unsigned Mask(PadButton button) {
+    switch (button) {
+        case PadButton::LeftBumper: return 0x0100;
+        case PadButton::LeftStick: return 0x0040;
+        case PadButton::RightStick: return 0x0080;
+        case PadButton::Up: return 0x0001;
+        case PadButton::Down: return 0x0002;
+        case PadButton::Left: return 0x0004;
+        case PadButton::Right: return 0x0008;
+        default: return 0;
+    }
+}
+
+struct Binds { PadButton lock = PadButton::Aim, hold = PadButton::LeftBumper, swap = PadButton::LeftStick; };
+
+// From the three menu choices (the last two lists have no Aim). One button cannot do two jobs: the later job
+// takes its usual button instead, or the next one free.
+inline Binds ResolveBinds(int lock, int hold, int swap) {
+    Binds b;
+    b.lock = static_cast<PadButton>(std::clamp(lock, 0, 7));
+    const auto pick = [](int choice, PadButton usual, PadButton taken, PadButton also) {
+        const auto free = [&](PadButton p) { return p != taken && p != also; };
+        const auto wanted = static_cast<PadButton>(std::clamp(choice, 0, 6) + 1);
+        if (free(wanted)) return wanted;
+        if (free(usual)) return usual;
+        for (int i = 1; i <= 7; ++i)
+            if (free(static_cast<PadButton>(i))) return static_cast<PadButton>(i);
+        return usual;
+    };
+    b.hold = pick(hold, PadButton::LeftBumper, b.lock, b.lock);
+    b.swap = pick(swap, PadButton::LeftStick, b.lock, b.hold);
+    return b;
+}
+
 // Which shoulder the camera looks over. The game keeps its own sideways offset (often nothing: its off-centre view
 // comes from elsewhere), so the other shoulder is that offset moved across by twice the distance the camera was seen
 // to sit to one side.
