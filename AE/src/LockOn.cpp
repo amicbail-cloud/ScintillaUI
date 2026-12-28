@@ -1,6 +1,8 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "LockOnCore.h"
+#include "AccuracyCore.h"
+#include "Live.h"
 
 // Third-person target lock, held on the normal aim button. A hook on the player's per-frame update turns the character until the
 // camera faces the target; because the error is measured from the camera, the shoulder offset is covered.
@@ -25,7 +27,20 @@ struct Held {
     bool first = true;
     Flick flick;
     StickFlick stick;
+    std::uint32_t timed = 0;               // the target that aimed and targetSpeed belong to
+    double aimed = 0, targetSpeed = 0;
+    Point targetWas;
 } held;
+
+// The player's own spread is kept while it is overridden, and put back when the lock lets go.
+struct {
+    RE::AimModel* model = nullptr;
+    RE::BGSAimModel::Data data;
+} saved;
+Point playerWas;
+double playerSpeed = 0;
+bool spread = true, showOdds = true, badModelLogged = false;
+double spreadScale = 1.0;
 
 int hidden = 0;
 std::string blocker;                       // what hides the hidden hostile nearest the middle of the screen, for the log
@@ -44,6 +59,9 @@ void ReadSettings() {
     if (const auto it = ini.find("bNoAutoAim"); it != ini.end()) noAutoAim = it->second != 0;
     if (const auto it = ini.find("iLockOnRangeMeters"); it != ini.end()) range = std::clamp(it->second, 5, 200) * kUnitsPerMeter;
     if (const auto it = ini.find("iLockOnTurnSpeed"); it != ini.end()) turnSpeed = std::clamp(it->second, 3, 30);
+    if (const auto it = ini.find("bLockOnSpread"); it != ini.end()) spread = it->second != 0;
+    if (const auto it = ini.find("bLockOnShowOdds"); it != ini.end()) showOdds = it->second != 0;
+    if (const auto it = ini.find("iLockOnSpreadPercent"); it != ini.end()) spreadScale = std::clamp(it->second, 10, 500) / 100.0;
     spdlog::info("Lock-on: {} (range {:.0f} m)", enabled ? "on" : "off", range / kUnitsPerMeter);
 }
 
@@ -52,7 +70,134 @@ void Marker(const std::string& text) {
     api->InteropCall(g_view, "hudLock", text.c_str());
 }
 
+// The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
+struct Gun {
+    RE::TESObjectWEAP* weapon = nullptr;
+    RE::TESObjectWEAP::InstanceData* instance = nullptr;
+    RE::AimModel* aim = nullptr;
+};
+
+Gun ReadGun(RE::PlayerCharacter& player) {
+    Gun out;
+    auto* process = player.currentProcess;
+    auto* middleHigh = process ? process->middleHigh : nullptr;
+    if (!middleHigh) return out;
+    RE::BSAutoLock lock{middleHigh->equippedItemsLock};
+    for (auto& equipped : middleHigh->equippedItems) {
+        auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (!weapon || equipped.equipIndex.index != 0 || weapon->weaponData.type.get() != RE::WEAPON_TYPE::kGun) continue;
+        out.weapon = weapon;
+        out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
+        auto* state = equipped.data ? RE::fallout_cast<RE::EquippedWeaponData*>(equipped.data.get()) : nullptr;
+        out.aim = state ? state->aimModel : nullptr;
+        if (out.aim && out.aim->actor != &player) {
+            if (!badModelLogged) spdlog::warn("Lock-on: the aim model did not check out, spread left alone");
+            badModelLogged = true;
+            out.aim = nullptr;
+        }
+        break;
+    }
+    return out;
+}
+
+void RestoreSpread() {
+    if (!saved.model) return;
+    if (auto* player = RE::PlayerCharacter::GetSingleton(); player && ReadGun(*player).aim == saved.model)
+        saved.model->aimModelData = saved.data;
+    saved.model = nullptr;
+}
+
+// Writes the cone the game will scatter shots in. Its own crouch, sights and sustained-fire changes are flattened,
+// so the number shown is the whole story.
+void SetSpread(RE::AimModel& aim, double degrees) {
+    const auto cone = static_cast<float>(degrees);
+    auto& data = aim.aimModelData;
+    data.aimModelMinConeDegrees = cone;
+    data.aimModelMaxConeDegrees = cone;
+    data.aimModelConeIncreasePerShot = 0.0F;
+    data.aimModelConeSneakMultiplier = 1.0F;
+    data.aimModelConeIronSightsMultiplier = 1.0F;
+    aim.fireConeSize = cone;
+}
+
+// Highest rank held of the base-game perk that covers this kind of gun.
+int PerkRank(RE::PlayerCharacter& player, std::string_view type) {
+    using Ranks = std::array<std::uint32_t, 5>;
+    constexpr Ranks gunslinger{0x4A09F, 0x4A0A9, 0x4A0AA, 0x6FA1E, 0x65E24};
+    constexpr Ranks rifleman{0x4A0B6, 0x4A0B7, 0x4A0B8, 0x6FA20, 0x65E52};
+    constexpr Ranks commando{0x4A0C5, 0x4A0C6, 0x4A0C7, 0x6FA24, 0x65E0D};
+    constexpr Ranks heavy{0x4A0D6, 0x4A0D7, 0x4A0D8, 0x65E2A, 0x65E2B};
+    const Ranks* ranks = type == "pistol" ? &gunslinger : type == "automatic" ? &commando : type == "heavy" ? &heavy
+        : type == "launcher" ? nullptr : &rifleman;
+    if (!ranks) return 0;
+    for (int i = 4; i >= 0; --i)
+        if (auto* perk = RE::TESForm::GetFormByID<RE::BGSPerk>((*ranks)[i]); perk && player.GetPerkRank(perk) > 0) return i + 1;
+    return 0;
+}
+
+double Speed(double smoothed, const RE::NiPoint3& now, Point& was, double dt) {
+    const double moved = std::hypot(now.x - was.x, now.y - was.y) / kUnitsPerMeter;
+    was = {now.x, now.y, now.z};
+    if (dt <= 0 || moved > 3.0) return smoothed;  // a teleport or a load, not a step
+    return smoothed + (moved / dt - smoothed) * Ease(6.0, dt);
+}
+
+struct Odds { double chance = 0, radius = 0; const char* band = ""; };
+
+std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
+    const Gun gun = ReadGun(player);
+    if (saved.model && saved.model != gun.aim) saved.model = nullptr;  // that gun is gone, its copy with it
+    if (!gun.weapon) return std::nullopt;
+
+    if (held.timed != held.id) {
+        held.timed = held.id;
+        held.aimed = held.targetSpeed = 0;
+        held.targetWas = {target.data.location.x, target.data.location.y, target.data.location.z};
+    }
+    if (held.unseen == 0) held.aimed += dt;
+    held.targetSpeed = Speed(held.targetSpeed, target.data.location, held.targetWas, dt);
+
+    Scintilla::Accuracy::Conditions c;
+    c.type = Scintilla::Live::WeaponType();
+    const auto& at = player.data.location;
+    const double distance = std::hypot(point.x - at.x, point.y - at.y, point.z - (at.z + 100.0));
+    c.meters = distance / kUnitsPerMeter;
+    c.targetSpeed = held.targetSpeed;
+    c.playerSpeed = playerSpeed;
+    c.aimSeconds = held.aimed;
+    c.crouched = player.IsSneaking();
+    const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
+    c.scoped = c.type == "marksman" || data.flags.all(RE::WEAPON_FLAGS::kHasScope);
+    c.perkRank = PerkRank(player, c.type);
+    if (auto* values = RE::ActorValue::GetSingleton(); values && values->perception)
+        c.perception = player.GetActorValue(*values->perception);
+    if (gun.aim) {
+        const auto& own = saved.model == gun.aim ? saved.data : gun.aim->aimModelData;
+        c.sightedCone = own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier;
+    }
+
+    auto* model = target.Get3D();
+    const double size = model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0;
+    Odds odds;
+    odds.chance = Scintilla::Accuracy::HitChance(c);
+    odds.radius = Scintilla::Accuracy::SpreadRadius(odds.chance, size) * spreadScale;
+    odds.band = Scintilla::Accuracy::RangeBand(c.type, c.meters).name;
+
+    if (spread && gun.aim) {
+        if (!saved.model) {
+            saved.model = gun.aim;
+            saved.data = gun.aim->aimModelData;
+            spdlog::info("Lock-on: gun spread {:.2f} to {:.2f} degrees, sights x{:.2f}, type {}, perk rank {}",
+                saved.data.aimModelMinConeDegrees, saved.data.aimModelMaxConeDegrees,
+                saved.data.aimModelConeIronSightsMultiplier, c.type, c.perkRank);
+        }
+        SetSpread(*gun.aim, Scintilla::Accuracy::ConeDegrees(odds.radius, distance));
+    }
+    return odds;
+}
+
 void Release(const char* why) {
+    RestoreSpread();
     if (held.id) spdlog::info("Lock-on: released ({})", why);
     held = Held{};
     if (markerShown) Marker("null");
@@ -216,7 +361,7 @@ void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     spdlog::info("Lock-on: target {:08X} (aim point {})", id, used);
 }
 
-void ShowMarker(const RE::NiCamera& camera, const Point& p) {
+void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<Odds>& odds) {
     const auto& m = camera.worldToCam;
     const auto row = [&](int i) { return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3]; };
     const double depth = row(3);
@@ -227,7 +372,20 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p) {
         return;
     }
     const double x = (row(0) / depth + 1.0) / 2.0, y = (1.0 - row(1) / depth) / 2.0;
-    Marker(std::format("{{\"x\":{:.4f},\"y\":{:.4f}}}", x, y));
+    std::string extra;
+    if (odds) {
+        // How wide the spread circle looks: a point one radius to the camera's right, projected the same way.
+        const double length = std::hypot(m[0][0], m[0][1], m[0][2]);
+        if (length > 0) {
+            const Point side{p.x + m[0][0] / length * odds->radius, p.y + m[0][1] / length * odds->radius,
+                             p.z + m[0][2] / length * odds->radius};
+            const auto at = [&](int i) { return m[i][0] * side.x + m[i][1] * side.y + m[i][2] * side.z + m[i][3]; };
+            if (at(3) > 1e-4) extra = std::format(",\"r\":{:.4f}", std::abs((at(0) / at(3) + 1.0) / 2.0 - x));
+        }
+        if (showOdds)
+            extra += std::format(",\"hit\":{},\"band\":\"{}\"", static_cast<int>(std::lround(odds->chance * 100)), odds->band);
+    }
+    Marker(std::format("{{\"x\":{:.4f},\"y\":{:.4f}{}}}", x, y, extra));
     markerShown = true;
 }
 
@@ -235,6 +393,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     ReadSettings();
     if (!enabled || !session || !options.live) { Release("off"); return; }
 
+    playerSpeed = Speed(playerSpeed, player.data.location, playerWas, dt);
     const bool aiming = Aiming(player);
     const bool pressed = aiming && !wasAiming;
     wasAiming = aiming;
@@ -316,7 +475,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share, -1.5, 1.5);
     player.data.angle.z = static_cast<float>(held.yaw);
     player.data.angle.x = static_cast<float>(held.pitch);
-    ShowMarker(*camera, *point);
+    ShowMarker(*camera, *point, Judge(player, *target, *point, dt));
 }
 
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);

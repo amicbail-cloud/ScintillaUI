@@ -32,6 +32,7 @@ Json ReadSlow(Raw& raw);
 Json ReadContext(Raw& raw);
 bool IsAds();
 bool IsSneaking();
+std::string_view WeaponType();  // the HUD's name for what the player holds
 Json ReadEffects(std::string& key, float maxSeconds);
 // Harmful effects that have just landed on the player, for the bar effects.
 Json ReadStruck();

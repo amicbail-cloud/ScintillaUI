@@ -3702,12 +3702,25 @@
     if (!lockMark) {
       lockMark = document.createElement("div");
       lockMark.id = "lockMark";
+      lockMark.innerHTML = '<i class="spread"></i><b class="odds"></b>';
       document.getElementById("stage").appendChild(lockMark);
     }
     lockMark.style.display = at ? "block" : "none";
     if (!at) return;
     lockMark.style.left = at.x * 100 + "%";
     lockMark.style.top = at.y * 100 + "%";
+    // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
+    var radius = at.r ? Math.min(600, Math.max(6, at.r * 1920)) : 0;
+    var ring = lockMark.firstChild, odds = lockMark.lastChild;
+    ring.style.display = radius ? "block" : "none";
+    ring.style.width = ring.style.height = radius * 2 + "px";
+    ring.style.left = ring.style.top = -radius + "px";
+    odds.style.display = at.hit === undefined ? "none" : "block";
+    if (at.hit === undefined) return;
+    odds.textContent = at.hit + "% " + at.band;
+    var corner = Math.max(20, radius * 0.71) + 6;
+    odds.style.left = corner + "px";
+    odds.style.top = -corner - 20 + "px";
   };
 
   // Plays a short scripted scene. For a browser or the F12 console; live game data takes over again afterwards

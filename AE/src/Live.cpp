@@ -270,6 +270,11 @@ bool IsAds() {
     return gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
 }
 
+std::string_view WeaponType() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    return player ? ReticleType(ReadEquipped(*player)) : "melee";
+}
+
 bool IsSneaking() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     return player && player->IsSneaking();
