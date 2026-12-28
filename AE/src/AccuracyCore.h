@@ -26,18 +26,18 @@ inline const char* RangeName(double meters) {
     return meters < 5 ? "very close" : meters < 12 ? "close" : meters < 28 ? "medium" : meters < 55 ? "long" : "very long";
 }
 
-// The cone, as degrees either side of the aim, for a new character on their feet with a plain gun of each kind.
+// The cone, as degrees either side of the aim, for a new character with a plain gun of each kind.
 inline double BaseDegrees(std::string_view type) {
-    if (type == "shotgun") return 4.5;
-    if (type == "pistol") return 2.6;
-    if (type == "automatic" || type == "heavy") return 3.0;
-    if (type == "marksman") return 1.2;  // anything scoped
-    return 2.0;                          // rifles and launchers
+    if (type == "shotgun") return 9.0;
+    if (type == "pistol") return 6.0;
+    if (type == "automatic" || type == "heavy") return 7.5;
+    if (type == "marksman") return 3.5;  // anything scoped
+    return 5.0;                          // rifles and launchers
 }
 
 // How the gun's kind opens the cone at this distance: most spread past their reach, a scope wobbles up close.
 inline double RangeWiden(std::string_view type, double meters) {
-    if (type == "marksman") return 1.0 + 4.0 * std::clamp((18.0 - meters) / 15.0, 0.0, 1.0);
+    if (type == "marksman") return 1.0 + 1.5 * std::clamp((18.0 - meters) / 15.0, 0.0, 1.0);
     double reach = 35, rate = 0.15;
     if (type == "shotgun") { reach = 8; rate = 0.5; }
     else if (type == "pistol") { reach = 15; rate = 0.25; }
@@ -50,26 +50,35 @@ inline double RangeWiden(std::string_view type, double meters) {
 // Each rank of the right perk settles the aim sooner.
 inline double SettleSeconds(int perkRank) { return 3.0 - 0.3 * std::clamp(perkRank, 0, 5); }
 
-// 1.15 when still, falling to 0.7 at a run.
-inline double Movement(double speed) { return 1.15 - 0.45 * std::clamp((speed - 0.3) / 3.2, 0.0, 1.0); }
-inline double AimTime(double seconds, int perkRank) { return 1.0 + 0.6 * std::clamp(seconds / SettleSeconds(perkRank), 0.0, 1.0); }
+// 0 when still, 1 at a run.
+inline double Moving(double speed) { return std::clamp((speed - 0.3) / 3.2, 0.0, 1.0); }
+inline double AimTime(double seconds, int perkRank) { return 1.0 + 0.5 * std::clamp(seconds / SettleSeconds(perkRank), 0.0, 1.0); }
 inline double Quality(double sightedCone) {
     return sightedCone > 0 ? std::clamp(std::sqrt(0.6 / sightedCone), 0.75, 1.3) : 1.0;
 }
 
-// Everything about the shooter and the moment, as one number: twice as good means half the circle's area.
-inline double Skill(const Conditions& c) {
-    double s = Movement(c.targetSpeed) * Movement(c.playerSpeed) * AimTime(c.aimSeconds, c.perkRank);
-    if (c.crouched) s *= 1.25;
-    s *= 1.0 + 0.15 * std::clamp(c.perkRank, 0, 5);
-    s *= 1.0 + 0.01 * std::clamp(c.level - 1, 0, 50);
-    s *= 1.0 + 0.03 * (std::clamp(c.perception, 1.0, 15.0) - 5.0);
-    return s * Quality(c.sightedCone);
+// Progression: what the character has become. About 3.6 from a new one to a veteran with the weapon's perk.
+inline double Training(const Conditions& c) {
+    return (1.0 + 0.25 * std::clamp(c.perkRank, 0, 5)) * (1.0 + 0.008 * std::clamp(c.level - 1, 0, 49))
+        * (1.0 + 0.04 * (std::clamp(c.perception, 1.0, 15.0) - 5.0));
+}
+
+// The moment: how the shot is being taken.
+inline double Handling(const Conditions& c) {
+    double h = (1.1 - 0.35 * Moving(c.targetSpeed)) * (1.1 - 0.45 * Moving(c.playerSpeed)) * AimTime(c.aimSeconds, c.perkRank);
+    if (c.crouched) h *= 1.2;
+    return h * Quality(c.sightedCone);
 }
 
 inline double ConeDegrees(const Conditions& c) {
-    return std::clamp(BaseDegrees(c.type) * RangeWiden(c.type, c.meters) / std::sqrt(Skill(c)), 0.2, 15.0);
+    return std::clamp(BaseDegrees(c.type) * RangeWiden(c.type, c.meters) / (Training(c) * Handling(c)), 0.2, 18.0);
 }
+
+// No shot is certain.
+inline constexpr double kBestChance = 0.95;
+
+// The smallest circle allowed, so that even the best shot can miss.
+inline double LeastRadius(double target) { return target / std::sqrt(kBestChance); }
 
 // The radius of the circle where the shots land, at this distance.
 inline double SpreadRadius(double degrees, double distance) {
@@ -79,7 +88,7 @@ inline double SpreadRadius(double degrees, double distance) {
 // Chance that at least one of the shot's pellets lands on a target of radius `target` inside that circle.
 inline double HitChance(double circle, double target, int pellets = 1) {
     const double share = circle > 0 ? std::min(1.0, (target * target) / (circle * circle)) : 1.0;
-    return std::clamp(1.0 - std::pow(1.0 - share, std::max(pellets, 1)), 0.01, 1.0);
+    return std::clamp(1.0 - std::pow(1.0 - share, std::max(pellets, 1)), 0.01, kBestChance);
 }
 
 }

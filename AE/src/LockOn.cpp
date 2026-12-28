@@ -20,6 +20,7 @@ constexpr double kStepPast = 50.0;         // how far to move on after passing t
 constexpr double kStepVolume = 5.0;        // and after an invisible volume, kept short so a wall on its edge still counts
 constexpr int kMaxSteps = 12;
 constexpr std::size_t kUpdateSlot = 0xCF;  // Actor::Update
+constexpr double kPartGlide = 12.0;        // how quickly the aim flows from one body part to another
 
 struct Held {
     std::uint32_t id = 0;
@@ -31,7 +32,16 @@ struct Held {
     std::uint32_t timed = 0;               // the target that aimed and targetSpeed belong to
     double aimed = 0, targetSpeed = 0;
     Point targetWas;
+    bool committed = false;                // the bumper is holding this target, and the stick picks its parts
+    Zone zone = Zone::Torso;
+    int part = -1;                         // the body part type aimed at; -1 is the torso
+    Point offset;                          // from the torso to where the aim is, gliding
+    PartFlick parts;
+    Flick pitchFlick;
 } held;
+bool modifier = false;                     // the bumper, or the VATS key on a keyboard
+bool waitRelease = false;                  // a held target was lost: nothing new until the bumper comes up
+bool vatsBlocked = false;
 
 // The player's own spread is kept while it is overridden, and put back when the lock lets go.
 struct {
@@ -186,12 +196,16 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     }
 
     auto* model = target.Get3D();
-    const double size = model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0;
+    const double size = (model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0) * ZoneSize(held.zone);
     Odds odds;
-    const double degrees = Scintilla::Accuracy::ConeDegrees(c) * spreadScale;
+    double degrees = Scintilla::Accuracy::ConeDegrees(c) * spreadScale;
     const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
     const int pellets = data.rangedData ? std::clamp<int>(data.rangedData->numProjectiles, 1, 30) : 1;
     odds.radius = Scintilla::Accuracy::SpreadRadius(degrees, distance);
+    if (const double least = Scintilla::Accuracy::LeastRadius(size); odds.radius < least) {
+        odds.radius = least;
+        degrees = std::atan2(least, std::max(distance, 1.0)) * 180.0 / std::numbers::pi;
+    }
     odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
     odds.band = Scintilla::Accuracy::RangeName(c.meters);
 
@@ -208,7 +222,27 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     return odds;
 }
 
+// VATS shares the bumper, so it is switched off while a target is locked. This is the game's own input layer,
+// the one scripts use to disable controls.
+void BlockVats(bool block) {
+    if (block == vatsBlocked) return;
+    static RE::BSTSmartPointer<RE::BSInputEnableLayer>* layer = nullptr;  // kept for good; never freed at exit
+    auto* manager = RE::BSInputEnableManager::GetSingleton();
+    if (!manager) return;
+    if (!layer) {
+        if (!block) return;
+        auto* made = new RE::BSTSmartPointer<RE::BSInputEnableLayer>();
+        if (!manager->AllocateNewLayer(*made, "ScintillaUI lock-on") || !*made) { delete made; return; }
+        layer = made;
+        spdlog::info("Lock-on: input layer {} for VATS", (*layer)->layerID);
+    }
+    manager->EnableUserEvent((*layer)->layerID, RE::UserEvents::USER_EVENT_FLAG::kVATS, !block,
+        RE::UserEvents::SENDER_ID::kScript);
+    vatsBlocked = block;
+}
+
 void Release(const char* why) {
+    if (held.committed && modifier) waitRelease = true;
     RestoreSpread();
     if (held.id) spdlog::info("Lock-on: released ({})", why);
     held = Held{};
@@ -266,6 +300,62 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     const auto& centre = model->worldBound.center;
     return Point{centre.x, centre.y, centre.z};
 }
+
+std::optional<Point> PartPoint(RE::Actor& actor, int type) {
+    auto* model = actor.Get3D();
+    auto* race = actor.race;
+    if (!model || type < 0 || !race || !race->bodyPartData) return std::nullopt;
+    const auto* part = race->bodyPartData->partArray[type];
+    if (!part || part->nodeName.empty()) return std::nullopt;
+    const auto* node = model->GetObjectByName(part->nodeName);
+    if (!node) return std::nullopt;
+    const auto& at = node->world.translate;
+    return Point{at.x, at.y, at.z};
+}
+
+// Which of the creature's parts a zone means, or nothing if it has none. `right` is the camera's right, so the
+// arm picked is the one seen on that side; the leg is the nearer one.
+std::optional<int> PartFor(RE::Actor& actor, Zone zone, const Point& right, const Point& eye) {
+    using Part = RE::BGSBodyPartData::PartType;
+    const auto first = [&](std::initializer_list<int> types) {
+        for (const int type : types)
+            if (PartPoint(actor, type)) return type;
+        return -1;
+    };
+    const auto pick = [&](int a, int b, auto better) -> std::optional<int> {
+        if (a < 0) return b < 0 ? std::nullopt : std::optional<int>(b);
+        if (b < 0) return a;
+        return better(*PartPoint(actor, b), *PartPoint(actor, a)) ? b : a;
+    };
+    const auto across = [&](const Point& p) { return (p.x - eye.x) * right.x + (p.y - eye.y) * right.y; };
+    const auto away = [&](const Point& p) { return std::hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z); };
+    if (zone == Zone::Torso) return -1;
+    if (zone == Zone::Head) {
+        const int head = first({Part::Head1, Part::Head2});
+        return head < 0 ? std::nullopt : std::optional<int>(head);
+    }
+    if (zone == Zone::Legs)
+        return pick(first({Part::LeftLeg1, Part::LeftLeg2, Part::LeftLeg3}),
+            first({Part::RightLeg1, Part::RightLeg2, Part::RightLeg3}),
+            [&](const Point& p, const Point& q) { return away(p) < away(q); });
+    const int leftArm = first({Part::LeftArm1, Part::LeftArm2}), rightArm = first({Part::RightArm1, Part::RightArm2});
+    const bool screenRight = zone == Zone::RightArm;
+    return pick(leftArm, rightArm,
+        [&](const Point& p, const Point& q) { return screenRight ? across(p) > across(q) : across(p) < across(q); });
+}
+
+const char* ZoneName(Zone zone) {
+    switch (zone) {
+        case Zone::Head: return "head";
+        case Zone::Legs: return "leg";
+        case Zone::LeftArm:
+        case Zone::RightArm: return "arm";
+        default: return "torso";
+    }
+}
+
+// A head or a limb is a smaller thing to hit than the body.
+double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
 
 // Trigger boxes and acoustic spaces are invisible, but the ray hits them, and they fill doorways and windows.
 bool Invisible(const RE::TESObjectREFR& ref) {
@@ -366,6 +456,9 @@ std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye,
 void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     held.id = id;
     held.unseen = 0;
+    held.zone = Zone::Torso;
+    held.part = -1;
+    held.offset = {};
     held.yaw = player.data.angle.z;
     held.pitch = player.data.angle.x;
     held.first = true;
@@ -399,6 +492,7 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
         if (showOdds)
             extra += std::format(",\"hit\":{},\"band\":\"{}\"", static_cast<int>(std::lround(odds->chance * 100)), odds->band);
     }
+    if (held.committed) extra += std::format(",\"held\":true,\"part\":\"{}\"", ZoneName(held.zone));
     Marker(std::format("{{\"x\":{:.4f},\"y\":{:.4f}{}}}", x, y, extra));
     markerShown = true;
 }
@@ -412,6 +506,9 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool pressed = aiming && !wasAiming;
     wasAiming = aiming;
     if (!aiming) Release("aim released");
+    const auto pad = Scintilla::Live::ReadPadAim();
+    modifier = pad.leftBumper || (GetAsyncKeyState('Q') & 0x8000) != 0;
+    if (!modifier) waitRelease = false;
 
     auto* state = ThirdPerson();
     auto* camera = RE::Main::WorldRootCamera();
@@ -443,7 +540,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
-        if (!looking) return;
+        if (!looking || waitRelease) return;
         const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponType()));
         std::vector<Candidate> noticed;
         for (const auto& c : inView)
@@ -470,33 +567,72 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // Anything that moved the view since last frame was the player pushing the mouse or stick.
     const double pushed = held.first ? 0.0 : Wrap(player.data.angle.z - held.yaw) + state->freeRotation.x;
+    const double pitched = held.first ? 0.0 : player.data.angle.x - held.pitch + state->freeRotation.y;
     held.first = false;
     state->freeRotation.x = 0;
     state->freeRotation.y = 0;
+    if (modifier != held.committed) {
+        held.committed = modifier;
+        held.flick.Reset();
+        held.pitchFlick.Reset();
+        if (!modifier) { held.zone = Zone::Torso; held.part = -1; }
+        spdlog::info("Lock-on: target {}", modifier ? "held" : "let go for switching");
+    }
     // A controller is read from the stick itself: the game slows look input while aiming, too much to tell a flick from it.
-    const double stickX = Scintilla::Live::RightStickX();
-    int direction = held.stick.Feed(stickX, dt);
-    if (std::abs(stickX) >= StickFlick::kRelease) held.flick.Reset();
-    else if (const int mouse = held.flick.Feed(pushed, dt)) direction = mouse;
-    if (direction) {
-        const auto candidates = Candidates(player, eye, view);
-        if (const auto next = PickSwitch(candidates, held.id, direction)) {
-            const Flick flick = held.flick;  // keep the cooldowns across the switch
-            const StickFlick stick = held.stick;
-            Take(player, *next);
-            held.flick = flick;
-            held.stick = stick;
-            held.first = false;
-            if (auto* other = RE::TESForm::GetFormByID<RE::Actor>(held.id))
-                if (const auto p = AimPoint(*other)) point = p;
+    const bool stickMoved = std::hypot(pad.x, pad.y) >= StickFlick::kRelease;
+    if (held.committed) {
+        Push push = held.parts.Feed(pad.x, pad.y);
+        if (!stickMoved) {
+            if (const int across = held.flick.Feed(pushed, dt)) push = across > 0 ? Push::Right : Push::Left;
+            else if (const int down = held.pitchFlick.Feed(pitched, dt)) push = down > 0 ? Push::Down : Push::Up;
+        }
+        if (push != Push::None) {
+            const Zone next = Step(held.zone, push);
+            const Point right{m[0][0], m[0][1], 0};
+            if (const auto part = PartFor(*target, next, right, eye)) {
+                held.zone = next;
+                held.part = *part;
+                spdlog::info("Lock-on: aiming at the {} (part {})", ZoneName(next), *part);
+            } else
+                spdlog::info("Lock-on: this creature has no {} to aim at", ZoneName(next));
+        }
+        held.stick.Feed(pad.x, dt);  // so letting go of the bumper with the stick over does not switch
+    } else {
+        held.parts.Feed(pad.x, pad.y);
+        int direction = held.stick.Feed(pad.x, dt);
+        if (std::abs(pad.x) >= StickFlick::kRelease) held.flick.Reset();
+        else if (const int mouse = held.flick.Feed(pushed, dt)) direction = mouse;
+        if (direction) {
+            const auto candidates = Candidates(player, eye, view);
+            if (const auto next = PickSwitch(candidates, held.id, direction)) {
+                const Flick flick = held.flick;  // keep the cooldowns across the switch
+                const StickFlick stick = held.stick;
+                Take(player, *next);
+                held.flick = flick;
+                held.stick = stick;
+                held.first = false;
+                if (auto* other = RE::TESForm::GetFormByID<RE::Actor>(held.id)) {
+                    target = other;
+                    if (const auto p = AimPoint(*other)) point = p;
+                }
+            }
         }
     }
+
+    // The aim flows from the torso out to the chosen part and back.
+    const auto part = PartPoint(*target, held.part);
+    const Point wanted = part ? Point{part->x - point->x, part->y - point->y, part->z - point->z} : Point{};
+    const double glide = Ease(kPartGlide, dt);
+    held.offset.x += (wanted.x - held.offset.x) * glide;
+    held.offset.y += (wanted.y - held.offset.y) * glide;
+    held.offset.z += (wanted.z - held.offset.z) * glide;
+    point = Point{point->x + held.offset.x, point->y + held.offset.y, point->z + held.offset.z};
 
     // Undo the push, then close part of the gap between where the camera looks and the target.
     const double share = Ease(turnSpeed, dt);
     const Angles want = AnglesTo(eye, *point);
     const double baseYaw = pushed == 0.0 ? player.data.angle.z : held.yaw;
-    const double basePitch = pushed == 0.0 ? player.data.angle.x : held.pitch;
+    const double basePitch = pitched == 0.0 ? player.data.angle.x : held.pitch;
     held.yaw = baseYaw + Wrap(want.yaw - view.yaw) * share;
     held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share, -1.5, 1.5);
     player.data.angle.z = static_cast<float>(held.yaw);
@@ -509,7 +645,11 @@ REL::Relocation<UpdateFn> original;
 
 void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     original(player, delta);
-    if (player) Guard([&] { Frame(*player, std::clamp<double>(delta, 0.0, 0.1)); });
+    if (player) Guard([&] {
+        Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
+        // Kept off while the bumper is still down, so letting go of a lost target does not open VATS.
+        BlockVats(held.id != 0 || (vatsBlocked && modifier));
+    });
 }
 }
 
@@ -533,6 +673,8 @@ void InstallLockOn() {
 
 void ResetLockOn() {
     Release("load");
+    BlockVats(false);
+    waitRelease = false;
     wasAiming = false;
     notice.Clear();
     settingsRead = false;

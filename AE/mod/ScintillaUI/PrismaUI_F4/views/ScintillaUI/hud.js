@@ -3702,16 +3702,17 @@
     if (!lockMark) {
       lockMark = document.createElement("div");
       lockMark.id = "lockMark";
-      lockMark.innerHTML = '<i class="spread"></i><u class="outer"></u><b class="odds"></b>';
+      lockMark.innerHTML = '<i class="spread"></i><u class="outer"></u><b class="odds"></b><s class="orb"><i></i><i></i></s>';
       document.getElementById("stage").appendChild(lockMark);
     }
     lockMark.style.display = at ? "block" : "none";
     if (!at) return;
+    lockMark.className = at.held ? "held" : "";
     lockMark.style.left = at.x * 100 + "%";
     lockMark.style.top = at.y * 100 + "%";
     // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
     var radius = at.r ? Math.min(600, Math.max(6, at.r * 1920)) : 0;
-    var ring = lockMark.firstChild, odds = lockMark.lastChild;
+    var ring = lockMark.children[0], odds = lockMark.children[2];
     ring.style.display = radius ? "block" : "none";
     ring.style.width = ring.style.height = radius * 2 + "px";
     ring.style.left = ring.style.top = -radius + "px";
@@ -3720,7 +3721,7 @@
     lockMark.children[1].style.opacity = ring.style.opacity;
     odds.style.display = at.hit === undefined ? "none" : "block";
     if (at.hit === undefined) return;
-    odds.textContent = at.hit + "% " + at.band;
+    odds.textContent = at.hit + "% " + at.band + (at.part ? " " + at.part : "");
     var corner = Math.max(20, radius * 0.71) + 6;
     odds.style.left = corner + "px";
     odds.style.top = -corner - 20 + "px";

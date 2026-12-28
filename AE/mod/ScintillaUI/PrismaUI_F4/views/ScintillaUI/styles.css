@@ -886,5 +886,20 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 /* No box-shadow here: the game's HUD renderer fills a shadowed circle solid black. A thin dark line keeps it readable. */
 #lockMark .spread::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%;
   border: 1px solid rgba(0,0,0,.55); }
+/* A target held with the bumper: the ring closes and turns amber, and a pale blue orb rides the aimed body part.
+   Gradients only; the game's HUD renderer draws shadows on round things as black discs. */
+#lockMark.held::before { display: none; }
+#lockMark.held .outer { border-color: #ffb347; }
+#lockMark.held .spread { border-color: #ffb347; }
+#lockMark .orb { display: none; position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; text-decoration: none;
+  border-radius: 50%; background: radial-gradient(circle, #fff 0, #d8f2ff 22%, rgba(150,212,255,.75) 42%, rgba(150,212,255,0) 70%);
+  animation: orbPulse 1.1s ease-in-out infinite alternate; }
+#lockMark.held .orb { display: block; }
+#lockMark .orb i { position: absolute; left: 0; top: 0; width: 24px; height: 24px; animation: orbTurn 1.6s linear infinite; }
+#lockMark .orb i::after { content: ""; position: absolute; left: 9px; top: -3px; width: 6px; height: 6px; border-radius: 50%;
+  background: radial-gradient(circle, #e8f8ff 0, rgba(150,212,255,.8) 45%, rgba(150,212,255,0) 75%); }
+#lockMark .orb i + i { animation-duration: 2.3s; animation-direction: reverse; }
+@keyframes orbPulse { from { transform: scale(.85); } to { transform: scale(1.15); } }
+@keyframes orbTurn { to { transform: rotate(360deg); } }
 #lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;
   text-shadow: 0 0 3px #000, 0 1px 4px #000; }

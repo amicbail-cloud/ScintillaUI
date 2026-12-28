@@ -2425,7 +2425,10 @@ void ScheduleNativeHud() {
 }
 }
 
-double RightStickX() { return ReadPad().x; }
+PadAim ReadPadAim() {
+    const PadReading pad = ReadPad();
+    return {pad.x, pad.y, (pad.buttons & 0x0100) != 0};
+}
 
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }
 void RequestNativeHud(NativeHudRequest request) {

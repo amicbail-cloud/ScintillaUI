@@ -72,6 +72,20 @@ int main() {
     CHECK(Ease(12, 0) == 0);
     CHECK(std::abs((1 - Ease(12, 0.01)) * (1 - Ease(12, 0.01)) - (1 - Ease(12, 0.02))) < 1e-9);
 
+    {
+        CHECK(Step(Zone::Torso, Push::Up) == Zone::Head);
+        CHECK(Step(Zone::Head, Push::Down) == Zone::Torso);
+        CHECK(Step(Zone::Torso, Push::Down) == Zone::Legs);
+        CHECK(Step(Zone::Legs, Push::Up) == Zone::Torso);
+        CHECK(Step(Zone::Torso, Push::Left) == Zone::LeftArm);
+        CHECK(Step(Zone::LeftArm, Push::Right) == Zone::Torso);
+        CHECK(Step(Zone::Head, Push::Right) == Zone::RightArm);
+        PartFlick f;
+        CHECK(f.Feed(0.1, 0.9) == Push::Up);
+        CHECK(f.Feed(0.1, 0.9) == Push::None);
+        CHECK(f.Feed(0, 0) == Push::None);
+        CHECK(f.Feed(-0.9, 0.2) == Push::Left);
+    }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;
 }

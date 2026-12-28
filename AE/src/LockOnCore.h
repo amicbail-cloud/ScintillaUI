@@ -95,6 +95,37 @@ private:
     double wait_ = 0;
 };
 
+// Picking a body part while a target is held. The arms are the one seen on that side of the screen.
+enum class Zone { Torso, Head, Legs, LeftArm, RightArm };
+enum class Push { None, Up, Down, Left, Right };
+
+// One step from where the aim is; pushing back the way you came returns to the torso.
+inline Zone Step(Zone from, Push push) {
+    switch (push) {
+        case Push::Up: return from == Zone::Legs ? Zone::Torso : Zone::Head;
+        case Push::Down: return from == Zone::Head ? Zone::Torso : Zone::Legs;
+        case Push::Left: return from == Zone::RightArm ? Zone::Torso : Zone::LeftArm;
+        case Push::Right: return from == Zone::LeftArm ? Zone::Torso : Zone::RightArm;
+        default: return from;
+    }
+}
+
+// A thumbstick into single steps: one per push, and the stick has to come back before the next.
+class PartFlick {
+public:
+    Push Feed(double x, double y) {
+        const double reach = std::hypot(x, y);
+        if (reach < StickFlick::kRelease) { ready_ = true; return Push::None; }
+        if (reach < StickFlick::kPush || !ready_) return Push::None;
+        ready_ = false;
+        if (std::abs(y) >= std::abs(x)) return y > 0 ? Push::Up : Push::Down;
+        return x > 0 ? Push::Right : Push::Left;
+    }
+
+private:
+    bool ready_ = true;
+};
+
 // How long it takes to notice something and snap to it: 1.5 s at Perception 1, 1 s at 5, 0.5 s from 9 up.
 // Each rank of the right perk takes a further 6% off.
 inline double SnapSeconds(double perception, int perkRank = 0) {
