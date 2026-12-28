@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -100,23 +101,35 @@ inline double SnapSeconds(double perception, int perkRank = 0) {
     return std::clamp(1.5 - (perception - 1.0) * 0.125, 0.5, 1.5) * (1.0 - 0.06 * std::clamp(perkRank, 0, 5));
 }
 
-// Holds back a new lock until the same target has stayed picked for long enough. One just locked is already noticed.
+// Times how long each thing has been in view, aiming or not, so a lock is only held back for what is new.
+// Something that drops out of view is remembered for a few seconds.
 class Notice {
 public:
-    void Pass(double dt) { waited_ += dt; since_ += dt; }
-    void Held(std::uint32_t id) { last_ = id; since_ = 0; }
-    void Lose() { pending_ = 0; }
-    bool Ready(std::uint32_t id, double needed) {
-        if (id == last_ && since_ < kRemember) return true;
-        if (id != pending_) { pending_ = id; waited_ = 0; }
-        return waited_ >= needed;
+    void Look(std::span<const std::uint32_t> inView, double dt) {
+        for (auto& [id, seen] : seen_) seen.away += dt;
+        for (const auto id : inView) {
+            const auto [it, added] = seen_.try_emplace(id);
+            if (!added) it->second.time += dt;
+            it->second.away = 0;
+        }
+        std::erase_if(seen_, [](const auto& entry) { return entry.second.away > kRemember; });
     }
+    bool Ready(std::uint32_t id, double needed) const {
+        const auto it = seen_.find(id);
+        return it != seen_.end() && it->second.time >= needed;
+    }
+    void Clear() { seen_.clear(); }
     static constexpr double kRemember = 3.0;  // seconds
 
 private:
-    std::uint32_t pending_ = 0, last_ = 0;
-    double waited_ = 0, since_ = 0;
+    struct Seen { double time = 0, away = 0; };
+    std::map<std::uint32_t, Seen> seen_;
 };
+
+// In the half of the world the view faces, measured from the character rather than the camera, which sits behind them.
+inline bool InFront(const Point& character, const Point& target, double viewYaw) {
+    return (target.x - character.x) * std::sin(viewYaw) + (target.y - character.y) * std::cos(viewYaw) > 0;
+}
 
 // Share of the remaining angle to close this frame; the same feel at any frame rate.
 inline double Ease(double speed, double dt) { return 1.0 - std::exp(-speed * std::max(0.0, dt)); }

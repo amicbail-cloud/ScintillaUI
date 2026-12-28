@@ -12,6 +12,7 @@ using namespace Scintilla::LockOn;
 
 constexpr double kUnitsPerMeter = 70.0;
 constexpr double kCone = 0.45;             // radians either side of the middle of the screen
+constexpr double kCombatCone = 0.9;        // wider in a fight, when nothing is near the middle
 constexpr double kLostSightSeconds = 0.5;
 constexpr double kSearchSeconds = 0.1;     // how often to look again while aiming at nothing
 constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
@@ -45,7 +46,8 @@ double spreadScale = 1.0;
 
 int hidden = 0;
 std::string blocker;                       // what hides the hidden hostile nearest the middle of the screen, for the log
-double searchWait = 0;
+double searchWait = 0, sinceLook = 0;
+double circleOpacity = 0.7;
 bool markerShown = false, wasAiming = false, settingsRead = false;
 bool enabled = true, noAutoAim = true, lineOfSight = true;
 double range = 50.0 * kUnitsPerMeter;
@@ -339,7 +341,8 @@ std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye,
         const auto actor = handle.get();
         if (!actor || !Valid(player, *actor)) continue;
         const auto point = AimPoint(*actor);
-        if (!point) continue;
+        const auto& stand = player.data.location;
+        if (!point || !InFront({stand.x, stand.y, stand.z}, *point, view.yaw)) continue;
         const double distance = std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z);
         if (distance > range) continue;
         std::string why;
@@ -380,6 +383,7 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
     const double x = (row(0) / depth + 1.0) / 2.0, y = (1.0 - row(1) / depth) / 2.0;
     std::string extra;
     if (odds) {
+        extra += std::format(",\"a\":{:.2f}", circleOpacity);
         // How wide the spread circle looks: a point one radius to the camera's right, projected the same way.
         const double length = std::hypot(m[0][0], m[0][1], m[0][2]);
         if (length > 0) {
@@ -403,19 +407,11 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool aiming = Aiming(player);
     const bool pressed = aiming && !wasAiming;
     wasAiming = aiming;
-    notice.Pass(dt);
-    if (held.id) notice.Held(held.id);
-    if (!aiming) { notice.Lose(); Release("aim released"); return; }
-    if (!pressed && !held.id) {
-        searchWait -= dt;
-        if (searchWait > 0) return;
-    }
-    searchWait = kSearchSeconds;
+    if (!aiming) Release("aim released");
 
     auto* state = ThirdPerson();
     auto* camera = RE::Main::WorldRootCamera();
     if (!state || !camera) { Release("not in third person"); return; }
-    if (!player.GetWeaponMagicDrawn()) { Release("weapon holstered"); return; }
     if (BlockingMenu()) return;
 
     const auto& at = camera->world.translate;
@@ -423,17 +419,38 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const auto& m = camera->worldToCam;
     const Angles view = AnglesTo({}, {m[3][0], m[3][1], m[3][2]});
 
+    // Look around a few times a second, aiming or not: the time to notice something starts when it comes into view.
+    sinceLook += dt;
+    searchWait -= dt;
+    const bool looking = searchWait <= 0 || pressed;
+    std::vector<Candidate> inView;
+    if (looking) {
+        inView = Candidates(player, eye, view);
+        std::vector<std::uint32_t> ids;
+        for (const auto& c : inView) ids.push_back(c.id);
+        if (held.id) ids.push_back(held.id);
+        notice.Look(ids, sinceLook);
+        sinceLook = 0;
+        searchWait = kSearchSeconds;
+    }
+
+    if (!aiming) return;
+    if (!player.GetWeaponMagicDrawn()) { Release("weapon holstered"); return; }
+
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
-        const auto picked = PickInitial(Candidates(player, eye, view), view, kCone, range);
+        if (!looking) return;
+        const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponType()));
+        std::vector<Candidate> noticed;
+        for (const auto& c : inView)
+            if (notice.Ready(c.id, needed)) noticed.push_back(c);
+        auto picked = PickInitial(noticed, view, kCone, range);
+        if (!picked && player.IsInCombat()) picked = PickInitial(noticed, view, kCombatCone, range);
         if (!picked) {
-            notice.Lose();
-            if (pressed) spdlog::info("Lock-on: nothing to lock ({} hostiles out of sight{}{})", hidden,
-                blocker.empty() ? "" : "; nearest ", blocker);
+            if (pressed) spdlog::info("Lock-on: nothing to lock ({} in view, {} noticed, {} out of sight{}{})", inView.size(),
+                noticed.size(), hidden, blocker.empty() ? "" : "; nearest ", blocker);
             return;
         }
-        const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponType()));
-        if (!notice.Ready(*picked, needed)) return;
         Take(player, *picked);
     }
 
@@ -492,6 +509,13 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 }
 }
 
+void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
+    int seeThrough = 30;
+    for (const auto* ini : {&defaults, &changes})
+        if (const auto it = ini->find("iLockOnCircleSeeThrough"); it != ini->end()) seeThrough = it->second;
+    circleOpacity = 1.0 - std::clamp(seeThrough, 0, 100) / 100.0;
+}
+
 void InstallLockOn() {
     static bool installed = false;
     if (installed) return;
@@ -506,6 +530,7 @@ void InstallLockOn() {
 void ResetLockOn() {
     Release("load");
     wasAiming = false;
+    notice.Clear();
     settingsRead = false;
 }
 }

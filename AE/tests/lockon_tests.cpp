@@ -13,17 +13,19 @@ static void SnapTests() {
     auto expect = [](bool ok) { if (!ok) std::abort(); };
     expect(SnapSeconds(1) == 1.5 && SnapSeconds(5) == 1.0 && SnapSeconds(9) == 0.5 && SnapSeconds(15) == 0.5);
     Notice n;
-    n.Pass(10);
+    const std::uint32_t seven[]{7}, both[]{7, 8};
+    n.Look(seven, 5);
+    expect(!n.Ready(7, 1.0));  // only just appeared
+    n.Look(seven, 0.6);
     expect(!n.Ready(7, 1.0));
-    n.Pass(0.6);
+    n.Look(both, 0.6);
+    expect(n.Ready(7, 1.0) && !n.Ready(8, 1.0));  // each is timed on its own
+    n.Look({}, 2.0);
+    expect(n.Ready(7, 1.0));   // briefly hidden, still noticed
+    n.Look({}, 2.0);
     expect(!n.Ready(7, 1.0));
-    n.Pass(0.6);
-    expect(n.Ready(7, 1.0));
-    expect(!n.Ready(8, 1.0));  // a different target starts again
-    n.Held(7); n.Pass(1);
-    expect(n.Ready(7, 1.0));   // just locked, so instant
-    n.Pass(5); n.Lose();
-    expect(!n.Ready(7, 1.0));
+    expect(InFront({0, 0, 0}, {0, 10, 0}, 0) && !InFront({0, 0, 0}, {0, -10, 0}, 0));
+    expect(InFront({0, 0, 0}, {10, 1, 0}, 0) && InFront({0, 0, 0}, {10, 0, 0}, std::numbers::pi / 2));
 }
 
 int main() {

@@ -3715,6 +3715,10 @@
     ring.style.display = radius ? "block" : "none";
     ring.style.width = ring.style.height = radius * 2 + "px";
     ring.style.left = ring.style.top = -radius + "px";
+    // a is how solid the circle is, 1 to 0, from the menu slider; .7 is the stylesheet's own look.
+    var solid = at.a === undefined ? 0.7 : at.a, shade = function(n) { return Math.min(1, solid * n / 0.7); };
+    ring.style.borderColor = "rgba(255,250,235," + solid + ")";
+    ring.style.boxShadow = "0 0 3px rgba(0,0,0," + shade(0.8) + "), inset 0 0 3px rgba(0,0,0," + shade(0.6) + ")";
     odds.style.display = at.hit === undefined ? "none" : "block";
     if (at.hit === undefined) return;
     odds.textContent = at.hit + "% " + at.band;
