@@ -174,8 +174,6 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     c.playerSpeed = playerSpeed;
     c.aimSeconds = held.aimed;
     c.crouched = player.IsSneaking();
-    const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
-    c.scoped = c.type == "marksman" || data.flags.all(RE::WEAPON_FLAGS::kHasScope);
     c.perkRank = PerkRank(player, c.type);
     c.level = player.GetLevel();
     c.perception = Perception(player);

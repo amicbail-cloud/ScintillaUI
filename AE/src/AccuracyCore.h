@@ -5,56 +5,41 @@
 #include <cmath>
 #include <numbers>
 #include <string_view>
-#include <utility>
 
 namespace Scintilla::Accuracy {
-
-constexpr double kBase = 0.30;  // medium range before stillness, crouching, time, level and perks
 
 struct Conditions {
     std::string_view type = "rifle";  // the HUD's weapon type
     double meters = 25;
     double targetSpeed = 0, playerSpeed = 0;  // metres a second
     double aimSeconds = 0;
-    bool crouched = false, scoped = false;
+    bool crouched = false;
     int perkRank = 0;        // of the perk that covers this weapon
     double perception = 5;
     int level = 1;
     double sightedCone = 0;  // the gun's own spread down the sights, degrees; 0 if unknown
 };
 
-struct Band { const char* name; double factor; };
+struct Band { const char* name; double chance; };
 
-// Range is judged against the gun: 20 m is long for a shotgun and close for a sniper rifle.
-inline double MediumMeters(std::string_view type) {
-    if (type == "shotgun") return 8;
-    if (type == "pistol") return 15;
-    if (type == "automatic") return 18;
-    if (type == "heavy") return 20;
-    if (type == "marksman") return 45;
-    return 25;
-}
-
-// The factor slides with distance; the name is only for the screen.
+// The distances are the same for every gun; what each is worth differs. These are the chances before stillness,
+// crouching, time, level and perks, at 3, 8, 18, 38 and 70 m, sliding smoothly between.
 inline Band RangeBand(std::string_view type, double meters) {
-    const double share = meters / MediumMeters(type);
-    constexpr std::array<std::pair<double, double>, 5> curve{{{0.15, 1.7}, {0.45, 1.35}, {1.0, 1.0}, {2.0, 0.6}, {3.5, 0.35}}};
-    double factor = share <= curve.front().first ? curve.front().second : curve.back().second;
-    for (std::size_t i = 1; i < curve.size(); ++i) {
-        const auto [from, high] = curve[i - 1];
-        const auto [to, low] = curve[i];
-        if (share >= from && share <= to) factor = high + (low - high) * (share - from) / (to - from);
-    }
-    const char* name = share < 0.3 ? "very close" : share < 0.6 ? "close" : share < 1.5 ? "medium"
-        : share < 2.5 ? "long" : "very long";
-    return {name, factor};
-}
-
-// A scope pays off past medium range and gets in the way up close.
-inline double Scope(std::string_view type, double meters) {
-    const double share = meters / MediumMeters(type);
-    if (share < 0.6) return 0.8 + 0.2 * std::clamp((share - 0.15) / 0.45, 0.0, 1.0);
-    return 1.0 + 0.3 * std::clamp(share - 1.0, 0.0, 1.0);
+    constexpr std::array<double, 5> at{3, 8, 18, 38, 70};
+    std::array<double, 5> row{0.30, 0.35, 0.35, 0.28, 0.18};  // rifle
+    if (type == "shotgun") row = {0.65, 0.45, 0.20, 0.10, 0.05};
+    else if (type == "pistol") row = {0.50, 0.40, 0.28, 0.16, 0.08};
+    else if (type == "automatic") row = {0.45, 0.40, 0.30, 0.18, 0.09};
+    else if (type == "heavy") row = {0.35, 0.35, 0.30, 0.22, 0.12};
+    else if (type == "launcher") row = {0.25, 0.35, 0.35, 0.25, 0.15};
+    else if (type == "marksman") row = {0.12, 0.20, 0.30, 0.40, 0.38};  // anything scoped
+    double chance = meters <= at.front() ? row.front() : row.back();
+    for (std::size_t i = 1; i < at.size(); ++i)
+        if (meters >= at[i - 1] && meters <= at[i])
+            chance = row[i - 1] + (row[i] - row[i - 1]) * (meters - at[i - 1]) / (at[i] - at[i - 1]);
+    const char* name = meters < 5 ? "very close" : meters < 12 ? "close" : meters < 28 ? "medium"
+        : meters < 55 ? "long" : "very long";
+    return {name, chance};
 }
 
 // Each rank of the right perk settles the aim sooner.
@@ -69,9 +54,8 @@ inline double Quality(double sightedCone) {
 
 inline double HitChance(const Conditions& c) {
     const Band band = RangeBand(c.type, c.meters);
-    double p = kBase * band.factor * Movement(c.targetSpeed) * Movement(c.playerSpeed) * AimTime(c.aimSeconds, c.perkRank);
+    double p = band.chance * Movement(c.targetSpeed) * Movement(c.playerSpeed) * AimTime(c.aimSeconds, c.perkRank);
     if (c.crouched) p *= 1.25;
-    if (c.scoped) p *= Scope(c.type, c.meters);
     p *= 1.0 + 0.15 * std::clamp(c.perkRank, 0, 5);
     p *= 1.0 + 0.01 * std::clamp(c.level - 1, 0, 50);
     p *= 1.0 + 0.03 * (std::clamp(c.perception, 1.0, 15.0) - 5.0);
