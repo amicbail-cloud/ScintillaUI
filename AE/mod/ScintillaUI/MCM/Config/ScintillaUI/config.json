@@ -494,6 +494,9 @@
             "sourceType": "ModSettingInt"
           }
         },
+        {"text": "Movement", "type": "section"},
+        {"id": "bFreeMovement:Main", "text": "Free movement with weapon out", "type": "switcher", "help": "In third person, run in any direction while the camera orbits freely. Aiming, locking on and attacking use the game's usual movement.", "valueOptions": {"sourceType": "ModSettingBool"}},
+        {"id": "iFreeMovementTurnSpeed:Main", "text": "Turning speed (%)", "type": "slider", "help": "How quickly your character turns to the way you push. Lower feels heavier.", "valueOptions": {"min": 50, "max": 200, "step": 10, "sourceType": "ModSettingInt"}},
         {
           "text": "Elemental effects",
           "type": "section"

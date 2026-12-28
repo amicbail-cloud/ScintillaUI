@@ -1,0 +1,315 @@
+#include "PluginState.h"
+#include "Movement.h"
+#include "MoveCore.h"
+#include "Live.h"
+
+// How it works. With nothing in your hands the game already lets the camera orbit and runs the character towards where
+// you push. With a weapon out it does not. So while the camera code runs, the weapon is reported as put away; the
+// stick is handed to the game as "forward"; and the body is turned towards where you are pushing. The same approach as
+// the open-source True Third Person (MIT); the turning follows True Directional Movement's behaviour.
+namespace Scintilla::Plugin {
+namespace {
+using namespace Scintilla::Movement;
+
+constexpr std::size_t kModifyMovementSlot = 0x125;  // Actor::ModifyMovementData
+constexpr std::size_t kCombatStanceSlot = 0x03;     // IMovementPlayerControlsFilter::IsInCombatStance
+constexpr std::size_t kControlsOutputSlot = 0x01;  // IMovementPlayerControls::GetControllerOutput
+constexpr std::uint32_t kSprintingBit = 0x100;
+
+bool wanted = true;
+double turnSpeed = 1.0;
+bool installed = false, lateHooked = false;
+Mode mode = Mode::Off;
+AttackHold attack;
+Bounce bounce;
+
+// The orbit while it is ours: x is the camera's heading in the world, y its pitch relative to the character.
+RE::NiPoint2 orbit{};
+int reseed = 0;              // camera frames for which the orbit is pinned while the game settles
+float anchorYaw = 0;
+double cameraYaw = 0;        // the last heading seen, for handing the view back
+float viewPitch = 0;
+bool wasSheathed = true;
+
+Stick stick{};               // what the player is really pushing
+RE::NiPoint2 given{}, taken{};
+bool remapped = false, frozen = false;
+
+RE::ThirdPersonState* ThirdPersonView() {
+    auto* camera = RE::PlayerCamera::GetSingleton();
+    if (!camera || !camera->currentState || camera->currentState->id.get() != RE::CameraStates::k3rdPerson) return nullptr;
+    return static_cast<RE::ThirdPersonState*>(camera->currentState.get());
+}
+
+std::optional<double> CameraHeading() {
+    const auto* view = RE::Main::WorldRootCamera();
+    if (!view) return std::nullopt;
+    const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];  // the camera's right
+    if (!std::isfinite(x) || !std::isfinite(y) || std::hypot(x, y) < 1e-5) return std::nullopt;
+    return std::atan2(-y, x);
+}
+
+bool Orbiting(const RE::ThirdPersonState* state) {
+    return mode == Mode::Free && state && state == ThirdPersonView() && !state->ironSights;
+}
+
+void Pin(RE::ThirdPersonState& state) {
+    state.targetYaw = state.currentYaw = anchorYaw;
+    state.freeRotation = orbit;
+}
+
+// One of the game's camera calls, with the weapon reported as put away so that it orbits.
+template <class Native>
+void WithOrbit(RE::ThirdPersonState* state, bool frame, Native&& native) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* camera = RE::PlayerCamera::GetSingleton();
+    if (!player || !camera || !Orbiting(state)) { native(); return; }
+    if (reseed > 0) Pin(*state);
+    else state->freeRotation = orbit;
+
+    const bool enabled = state->freeRotationEnabled, ready = camera->freeRotationReady;
+    state->freeRotationEnabled = true;
+    camera->freeRotationReady = true;
+    const auto weapon = player->weaponState;
+    player->weaponState = RE::WEAPON_STATE::kSheathed;
+    native();
+    if (player->weaponState == RE::WEAPON_STATE::kSheathed) player->weaponState = weapon;
+    state->freeRotationEnabled = enabled;
+    camera->freeRotationReady = ready;
+
+    if (reseed > 0) {
+        Pin(*state);
+        if (frame) --reseed;
+    } else
+        orbit = state->freeRotation;
+}
+
+using UpdateFn = void (*)(RE::ThirdPersonState*, RE::BSTSmartPointer<RE::TESCameraState>&);
+using DrawnFn = void (*)(RE::ThirdPersonState*, bool);
+using FreeModeFn = void (*)(RE::ThirdPersonState*, bool, bool);
+using RotationFn = void (*)(RE::ThirdPersonState*);
+using LookFn = void (*)(RE::ThirdPersonState*, const RE::NiPoint2&);
+using ModifyFn = void (*)(RE::Actor*, float, RE::NiPoint3&, RE::NiPoint3&);
+using StanceFn = bool (*)(const RE::IMovementPlayerControlsFilter*);
+using OutputFn = void (*)(RE::IMovementPlayerControls*, std::uint32_t, RE::PlayerControlsMovementData&);
+
+REL::Relocation<UpdateFn> updateOriginal;
+REL::Relocation<DrawnFn> drawnOriginal;
+REL::Relocation<FreeModeFn> freeModeOriginal;
+REL::Relocation<RotationFn> rotationOriginal;
+REL::Relocation<LookFn> lookOriginal;
+REL::Relocation<ModifyFn> modifyOriginal;
+REL::Relocation<StanceFn> stanceOriginal;
+REL::Relocation<OutputFn> outputOriginal;
+
+void Update(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCameraState>& next) {
+    WithOrbit(state, true, [&] { updateOriginal(state, next); });
+}
+void Rotation(RE::ThirdPersonState* state) {
+    WithOrbit(state, false, [&] { rotationOriginal(state); });
+}
+void Look(RE::ThirdPersonState* state, const RE::NiPoint2& input) {
+    WithOrbit(state, false, [&] { lookOriginal(state, input); });
+}
+void FreeMode(RE::ThirdPersonState* state, bool camera, bool modify) {
+    if (!Orbiting(state)) freeModeOriginal(state, camera, modify);
+}
+// Drawing and holstering pick a new camera offset; the orbit is kept across it.
+void Drawn(RE::ThirdPersonState* state, bool drawn) {
+    if (!Orbiting(state)) { drawnOriginal(state, drawn); return; }
+    const auto keep = orbit;
+    const float target = state->targetYaw, current = state->currentYaw;
+    drawnOriginal(state, drawn);
+    state->freeRotation = keep;
+    state->targetYaw = target;
+    state->currentYaw = current;
+}
+
+bool Running(const RE::PlayerCharacter& player) {
+    return mode == Mode::Free && player.weaponState == RE::WEAPON_STATE::kDrawn && !frozen;
+}
+
+bool InAir(const RE::PlayerCharacter& player) {
+    const auto state = player.DoGetCharacterState();
+    return state == RE::IMovementState::CHARACTER_STATE::kJumping || state == RE::IMovementState::CHARACTER_STATE::kInAir;
+}
+
+void Restore() {
+    auto* controls = RE::PlayerControls::GetSingleton();
+    if (remapped && controls && controls->data.moveInputVec.x == given.x && controls->data.moveInputVec.y == given.y)
+        controls->data.moveInputVec = taken;
+    remapped = false;
+}
+
+// The game is told "forward", as hard as the stick is pushed; where to is decided by turning the body.
+void Remap(RE::PlayerCharacter& player, double dt) {
+    Restore();
+    auto* controls = RE::PlayerControls::GetSingleton();
+    if (!controls || mode != Mode::Free) return;
+    stick = bounce.Filter({controls->data.moveInputVec.x, controls->data.moveInputVec.y}, dt);
+    if (!Running(player)) return;
+    double drive = 0;
+    if (Length(stick) > kDeadZone) {
+        const double turn = WrapAngle(cameraYaw + std::atan2(stick.x, stick.y) - player.data.angle.z);
+        drive = Drive(Length(stick), turn, InAir(player));
+    }
+    taken = controls->data.moveInputVec;
+    given = {0.0F, static_cast<float>(drive)};
+    controls->data.moveInputVec = given;
+    remapped = true;
+}
+
+// The game works out its movement orders here. Standing still with a weapon out it would also turn the character to
+// face the camera, which is taken out.
+void ControlsOutput(RE::IMovementPlayerControls* self, std::uint32_t id, RE::PlayerControlsMovementData& output) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (player) Remap(*player, 0.0);
+    outputOriginal(self, id, output);
+    if (!player || !Running(*player) || Length(stick) > kDeadZone || std::abs(output.movementSpeed) > 1.0F) return;
+    output.rotationSpeed.z = 0.0F;
+    output.targetAngle.z = player->data.angle.z;
+}
+
+void Modify(RE::Actor* actor, float delta, RE::NiPoint3& move, RE::NiPoint3& angle) {
+    modifyOriginal(actor, delta, move, angle);
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (actor != player || !player || !Running(*player)) return;
+    const auto camera = CameraHeading();
+    if (!camera) return;
+    // Standing still, the character does not follow the camera round.
+    if (Length(stick) <= kDeadZone) { angle.z = 0; return; }
+    const double turn = WrapAngle(*camera + std::atan2(stick.x, stick.y) - player->data.angle.z);
+    const Gait gait{(player->moveMode & kSprintingBit) != 0, InAir(*player)};
+    angle.z = static_cast<float>(TurnStep(turn, delta, gait, turnSpeed));
+}
+
+// Out of the combat stance the game runs the way the body faces, rather than strafing.
+bool Stance(const RE::IMovementPlayerControlsFilter* filter) {
+    const bool native = stanceOriginal(filter);
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || filter != static_cast<const RE::IMovementPlayerControlsFilter*>(player)) return native;
+    return Running(*player) ? false : native;
+}
+
+// Scripted and forced animations, which must not be steered.
+bool Forced(const RE::PlayerCharacter& player) {
+    return player.inSyncAnim || player.knockState != 0 || player.staggered || player.aiControlledToPos ||
+        player.aiControlledFromPos || player.aiControlledPackage;
+}
+
+bool Down(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
+
+// The character turns to where the camera looks, keeping the view where it was.
+void FaceCamera(RE::PlayerCharacter& player) {
+    player.data.angle.z = static_cast<float>(cameraYaw);
+    player.data.angle.x = std::clamp(viewPitch, -1.5F, 1.5F);
+    if (auto* camera = RE::PlayerCamera::GetSingleton())
+        if (camera->currentState && camera->currentState->id.get() == RE::CameraStates::k3rdPerson) {
+            auto* state = static_cast<RE::ThirdPersonState*>(camera->currentState.get());
+            state->freeRotation = {};
+            state->targetYaw = state->currentYaw = player.data.angle.z;
+        }
+    player.Update3DPosition(false);
+}
+
+// These two sit on parts of objects that only exist once a game is running.
+void HookRunning(RE::PlayerCharacter& player, RE::PlayerControls& controls) {
+    if (lateHooked) return;
+    lateHooked = true;
+    auto* filter = static_cast<RE::IMovementPlayerControlsFilter*>(&player);
+    REL::Relocation<std::uintptr_t> stance{ *reinterpret_cast<std::uintptr_t*>(filter) };
+    stanceOriginal = stance.write_vfunc(kCombatStanceSlot, Stance);
+    auto* source = static_cast<RE::IMovementPlayerControls*>(&controls);
+    REL::Relocation<std::uintptr_t> output{ *reinterpret_cast<std::uintptr_t*>(source) };
+    outputOriginal = output.write_vfunc(kControlsOutputSlot, ControlsOutput);
+}
+
+}
+
+void ConfigureMovement(bool enabled, int turnSpeedPercent) {
+    wanted = enabled;
+    turnSpeed = std::clamp(turnSpeedPercent, 25, 300) / 100.0;
+    spdlog::info("Movement: {} (turn speed {}%)", wanted ? "on" : "off", turnSpeedPercent);
+}
+
+void InstallMovement() {
+    if (installed) return;
+    // Both would steer the camera and the character at once.
+    if (GetModuleHandleW(L"TrueThirdPerson.dll")) {
+        spdlog::warn("Movement: True Third Person is installed, leaving movement to it");
+        return;
+    }
+    installed = true;
+    REL::Relocation<std::uintptr_t> camera{ RE::VTABLE::ThirdPersonState[0] };
+    updateOriginal = camera.write_vfunc(0xB, Update);
+    drawnOriginal = camera.write_vfunc(0x11, Drawn);
+    freeModeOriginal = camera.write_vfunc(0x13, FreeMode);
+    rotationOriginal = camera.write_vfunc(0x14, Rotation);
+    lookOriginal = camera.write_vfunc(0x15, Look);
+    REL::Relocation<std::uintptr_t> actor{ RE::VTABLE::PlayerCharacter[0] };
+    modifyOriginal = actor.write_vfunc(kModifyMovementSlot, Modify);
+    spdlog::info("Movement: ready");
+}
+
+void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool menu) {
+    Restore();
+    if (!installed || menu) return;  // a menu leaves everything as it was
+    const double dt = std::clamp<double>(delta, 0.0, 0.1);
+    auto* controls = RE::PlayerControls::GetSingleton();
+    if (controls) HookRunning(player, *controls);
+    auto* state = ThirdPersonView();
+    const auto pad = Scintilla::Live::ReadPadAim();
+    const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
+
+    Situation s;
+    s.enabled = wanted && controls;
+    s.thirdPerson = state != nullptr;
+    s.weaponOut = player.weaponState != RE::WEAPON_STATE::kSheathed;
+    s.able = player.lifeState == 0 && player.interactingState == static_cast<RE::INTERACTING_STATE>(0) &&
+        !player.IsSwimming() && !RE::PowerArmor::ActorInPowerArmor(player);
+    s.aiming = pad.aim || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
+    s.locked = locked;
+    s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
+
+    const Mode next = Decide(s);
+    if (next != mode) {
+        if (next == Mode::Free) {
+            if (const auto heading = CameraHeading()) {
+                anchorYaw = player.data.angle.z;
+                orbit = {static_cast<float>(*heading), wasSheathed && state ? state->freeRotation.y : 0.0F};
+                reseed = 2;
+                bounce.Reset();
+                mode = next;
+            }
+        } else {
+            // Holstering keeps the free camera, as the game does; anything else turns the character to the view.
+            if (mode == Mode::Free && player.lifeState == 0 && (next == Mode::Strafe || s.weaponOut)) {
+                auto* camera = RE::PlayerCamera::GetSingleton();
+                const bool firstPerson = camera && camera->currentState &&
+                    camera->currentState->id.get() == RE::CameraStates::kFirstPerson;
+                if (state || firstPerson) FaceCamera(player);
+            }
+            mode = next;
+        }
+        spdlog::info("Movement: {}", mode == Mode::Free ? "free" : mode == Mode::Strafe ? "facing the camera" : "off");
+    }
+    wasSheathed = !s.weaponOut;
+    if (mode != Mode::Free) return;
+
+    if (const auto heading = CameraHeading()) cameraYaw = *heading;
+    viewPitch = player.data.angle.x + orbit.y;
+    frozen = Forced(player);
+    Remap(player, dt);
+}
+
+void MovementAfter() { Restore(); }
+
+void ResetMovement() {
+    Restore();
+    mode = Mode::Off;
+    reseed = 0;
+    wasSheathed = true;
+    attack.Reset();
+    bounce.Reset();
+}
+}

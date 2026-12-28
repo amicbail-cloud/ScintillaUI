@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "LockOn.h"
+#include "Movement.h"
 #include "LockOnCore.h"
 #include "AccuracyCore.h"
 #include "Live.h"
@@ -741,7 +742,10 @@ using UpdateFn = void (*)(RE::PlayerCharacter*, float);
 REL::Relocation<UpdateFn> original;
 
 void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
+    // The lock as it stood last frame: while it is on, movement is the game's own.
+    if (player) Guard([&] { MovementBefore(*player, delta, lockingThirdPerson || held.id != 0, BlockingMenu()); });
     original(player, delta);
+    MovementAfter();
     if (player) Guard([&] {
         lockingThirdPerson = false;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
@@ -775,6 +779,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         return fallback;
     };
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 0), choice("iLockOnSwapButton", 1));
+    ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}", static_cast<int>(binds.lock), static_cast<int>(binds.hold),
         static_cast<int>(binds.swap));
 }
@@ -787,6 +792,7 @@ void InstallLockOn() {
     original = vtable.write_vfunc(kUpdateSlot, PlayerUpdate);
     REL::Relocation<std::uintptr_t> camera{ RE::VTABLE::ThirdPersonState[0] };
     cameraOriginal = camera.write_vfunc(0xB, CameraUpdate);  // TESCameraState::Update
+    InstallMovement();  // after the shoulder swap, so it runs around it
     ReadSettings();
     if (enabled && noAutoAim) DisableAutoAim();
     spdlog::info("Lock-on: ready");
@@ -794,6 +800,8 @@ void InstallLockOn() {
 
 void ResetLockOn() {
     Release("load");
+    ResetMovement();
+    lockingThirdPerson = false;
     BlockControls(0);
     modifier = false;
     wasAiming = false;
