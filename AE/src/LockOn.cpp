@@ -10,7 +10,10 @@ using namespace Scintilla::LockOn;
 
 constexpr double kUnitsPerMeter = 70.0;
 constexpr double kCone = 0.45;             // radians either side of the middle of the screen
-constexpr double kLostSightSeconds = 1.5;
+constexpr double kLostSightSeconds = 1.0;
+constexpr double kSearchSeconds = 0.2;     // how often to look again while aiming at nothing
+constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
+constexpr double kStepPast = 50.0;         // how far to move on after passing through a body
 constexpr std::size_t kUpdateSlot = 0xCF;  // Actor::Update
 
 struct Held {
@@ -23,6 +26,7 @@ struct Held {
 } held;
 
 int hidden = 0;
+double searchWait = 0;
 bool markerShown = false, wasAiming = false, settingsRead = false;
 bool enabled = true, noAutoAim = true, lineOfSight = true;
 double range = 50.0 * kUnitsPerMeter;
@@ -103,21 +107,34 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     return Point{centre.x, centre.y, centre.z};
 }
 
-// One ray from the camera on the line-of-sight layer. bLockOnLineOfSight=0 turns it off if it ever misjudges.
+// Rays from the camera on the line-of-sight layer. Only scenery hides a target: the player's own body and other actors
+// are stepped past, never taken as proof of a clear view. bLockOnLineOfSight=0 turns the check off.
 bool Visible(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, const Point& to) {
     if (!lineOfSight) return true;
     auto* cell = player.GetParentCell();
     if (!cell) return true;
-    const auto vec = [](const Point& p) {
-        return RE::NiPoint3{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)};
+    const double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const double length = std::hypot(dx, dy, dz);
+    if (length <= kNearTarget) return true;
+    const auto along = [&](double t) {
+        return RE::NiPoint3{static_cast<float>(from.x + dx * t), static_cast<float>(from.y + dy * t),
+                            static_cast<float>(from.z + dz * t)};
     };
-    RE::bhkPickData pick;
-    pick.SetStartEnd(vec(from), vec(to));
-    pick.castQuery.m_filterData.m_collisionFilterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
-    auto* hit = cell->Pick(pick);
-    if (!pick.HasHit()) return true;
-    auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
-    return ref == &target || ref == &player || pick.GetHitFraction() > 0.95F;
+    double start = 0.0;  // share of the way already known to be clear
+    for (int step = 0; step < 6; ++step) {
+        RE::bhkPickData pick;
+        pick.SetStartEnd(along(start), along(1.0));
+        pick.castQuery.m_filterData.m_collisionFilterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
+        auto* hit = cell->Pick(pick);
+        if (!pick.HasHit()) return true;
+        const double at = start + (1.0 - start) * pick.GetHitFraction();
+        auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
+        if (ref == &target || (1.0 - at) * length <= kNearTarget) return true;
+        if (!ref || (ref != &player && !ref->As<RE::Actor>())) return false;
+        start = at + kStepPast / length;
+        if (start >= 1.0) return true;
+    }
+    return false;
 }
 
 bool Valid(RE::PlayerCharacter& player, RE::Actor& actor) {
@@ -176,7 +193,11 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool pressed = aiming && !wasAiming;
     wasAiming = aiming;
     if (!aiming) { Release("aim released"); return; }
-    if (!pressed && !held.id) return;
+    if (!pressed && !held.id) {
+        searchWait -= dt;
+        if (searchWait > 0) return;
+    }
+    searchWait = kSearchSeconds;
 
     auto* state = ThirdPerson();
     auto* camera = RE::Main::WorldRootCamera();
@@ -189,9 +210,13 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const auto& m = camera->worldToCam;
     const Angles view = AnglesTo({}, {m[3][0], m[3][1], m[3][2]});
 
-    if (pressed) {
+    // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
+    if (!held.id) {
         const auto picked = PickInitial(Candidates(player, eye), view, kCone, range);
-        if (!picked) { spdlog::info("Lock-on: nothing to lock ({} hostiles out of sight)", hidden); return; }
+        if (!picked) {
+            if (pressed) spdlog::info("Lock-on: nothing to lock ({} hostiles out of sight)", hidden);
+            return;
+        }
         Take(player, *picked);
     }
 
