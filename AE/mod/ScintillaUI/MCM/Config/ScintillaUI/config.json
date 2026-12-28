@@ -414,7 +414,7 @@
           "id": "iLockOnHoldButton:Main",
           "text": "Hold target button",
           "type": "dropdown",
-          "help": "Hold to stay on one target and pick body parts with the right stick. If it matches the lock-on button, another is used.",
+          "help": "Press to stay on one target and pick body parts with the right stick; press again to let go. If it matches the lock-on button, another is used.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
