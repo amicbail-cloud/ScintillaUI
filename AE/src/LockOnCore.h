@@ -75,6 +75,25 @@ private:
     double total_ = 0, cooldown_ = 0;
 };
 
+// A thumbstick's sideways position (-1..1) into switches: one per push, repeating while it stays pushed.
+class StickFlick {
+public:
+    int Feed(double x, double dt) {
+        wait_ = std::max(0.0, wait_ - dt);
+        if (std::abs(x) < kRelease) { ready_ = true; return 0; }
+        if (std::abs(x) < kPush || (!ready_ && wait_ > 0)) return 0;
+        ready_ = false;
+        wait_ = kRepeat;
+        return x > 0 ? 1 : -1;
+    }
+    static constexpr double kRelease = 0.3, kPush = 0.6;
+    static constexpr double kRepeat = 0.45;  // seconds
+
+private:
+    bool ready_ = true;
+    double wait_ = 0;
+};
+
 // Share of the remaining angle to close this frame; the same feel at any frame rate.
 inline double Ease(double speed, double dt) { return 1.0 - std::exp(-speed * std::max(0.0, dt)); }
 

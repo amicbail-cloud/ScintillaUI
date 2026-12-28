@@ -39,6 +39,14 @@ int main() {
     for (int i = 0; i < 200; ++i) slow += std::abs(flick.Feed(0.002, 0.016));
     CHECK(slow == 0);                     // slow drift never switches
 
+    StickFlick stick;
+    CHECK(stick.Feed(0.5, 0.016) == 0);    // not pushed far enough
+    CHECK(stick.Feed(0.9, 0.016) == 1);    // switches at once
+    CHECK(stick.Feed(0.9, 0.016) == 0);    // once per push
+    CHECK(stick.Feed(0.9, 0.5) == 1);      // then repeats while held
+    CHECK(stick.Feed(0.0, 0.016) == 0);
+    CHECK(stick.Feed(-0.9, 0.016) == -1);  // letting go re-arms it
+
     CHECK(Ease(12, 0) == 0);
     CHECK(std::abs((1 - Ease(12, 0.01)) * (1 - Ease(12, 0.01)) - (1 - Ease(12, 0.02))) < 1e-9);
 

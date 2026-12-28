@@ -89,6 +89,7 @@ struct NativeHudRequest {
     bool favouritesList = false;
 };
 NativeHudSnapshot LatestNativeHud();
+double RightStickX();
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
 void SetNativeHudLoading(bool loading);

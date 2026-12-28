@@ -10,7 +10,6 @@ using namespace Scintilla::LockOn;
 
 constexpr double kUnitsPerMeter = 70.0;
 constexpr double kCone = 0.45;             // radians either side of the middle of the screen
-constexpr double kTurnSpeed = 12.0;
 constexpr double kLostSightSeconds = 1.5;
 constexpr std::size_t kUpdateSlot = 0xCF;  // Actor::Update
 
@@ -20,12 +19,14 @@ struct Held {
     double unseen = 0;
     bool first = true;
     Flick flick;
+    StickFlick stick;
 } held;
 
 int hidden = 0;
 bool markerShown = false, wasAiming = false, settingsRead = false;
 bool enabled = true, noAutoAim = true, lineOfSight = true;
 double range = 50.0 * kUnitsPerMeter;
+double turnSpeed = 9.0;
 
 void ReadSettings() {
     if (settingsRead) return;
@@ -35,6 +36,7 @@ void ReadSettings() {
     if (const auto it = ini.find("bLockOnLineOfSight"); it != ini.end()) lineOfSight = it->second != 0;
     if (const auto it = ini.find("bNoAutoAim"); it != ini.end()) noAutoAim = it->second != 0;
     if (const auto it = ini.find("iLockOnRangeMeters"); it != ini.end()) range = std::clamp(it->second, 5, 200) * kUnitsPerMeter;
+    if (const auto it = ini.find("iLockOnTurnSpeed"); it != ini.end()) turnSpeed = std::clamp(it->second, 3, 30);
     spdlog::info("Lock-on: {} (range {:.0f} m)", enabled ? "on" : "off", range / kUnitsPerMeter);
 }
 
@@ -79,10 +81,24 @@ RE::ThirdPersonState* ThirdPerson() {
     return static_cast<RE::ThirdPersonState*>(camera->currentState.get());
 }
 
-// The middle of the creature's model, which suits people, dogs and robots alike.
-std::optional<Point> AimPoint(RE::Actor& actor) {
+// The torso bone named in the creature's body part data, so the point follows the animation (a hovering bloatfly
+// included). The middle of the model is the fallback.
+std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     auto* model = actor.Get3D();
     if (!model) return std::nullopt;
+    if (auto* race = actor.race; race && race->bodyPartData) {
+        using Part = RE::BGSBodyPartData::PartType;
+        for (const auto type : {Part::Torso, Part::COM}) {
+            const auto* part = race->bodyPartData->partArray[type];
+            if (!part || part->nodeName.empty()) continue;
+            if (const auto* node = model->GetObjectByName(part->nodeName)) {
+                if (used) *used = part->nodeName.c_str();
+                const auto& at = node->world.translate;
+                return Point{at.x, at.y, at.z};
+            }
+        }
+    }
+    if (used) *used = "model centre";
     const auto& centre = model->worldBound.center;
     return Point{centre.x, centre.y, centre.z};
 }
@@ -132,7 +148,9 @@ void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     held.yaw = player.data.angle.z;
     held.pitch = player.data.angle.x;
     held.first = true;
-    spdlog::info("Lock-on: target {:08X}", id);
+    const char* used = "no model";
+    if (auto* actor = RE::TESForm::GetFormByID<RE::Actor>(id)) AimPoint(*actor, &used);
+    spdlog::info("Lock-on: target {:08X} (aim point {})", id, used);
 }
 
 void ShowMarker(const RE::NiCamera& camera, const Point& p) {
@@ -198,12 +216,19 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     held.first = false;
     state->freeRotation.x = 0;
     state->freeRotation.y = 0;
-    if (const int direction = held.flick.Feed(pushed, dt)) {
+    // A controller is read from the stick itself: the game slows look input while aiming, too much to tell a flick from it.
+    const double stickX = Scintilla::Live::RightStickX();
+    int direction = held.stick.Feed(stickX, dt);
+    if (std::abs(stickX) >= StickFlick::kRelease) held.flick.Reset();
+    else if (const int mouse = held.flick.Feed(pushed, dt)) direction = mouse;
+    if (direction) {
         const auto candidates = Candidates(player, eye);
         if (const auto next = PickSwitch(candidates, held.id, direction)) {
-            const Flick flick = held.flick;  // keep the cooldown across the switch
+            const Flick flick = held.flick;  // keep the cooldowns across the switch
+            const StickFlick stick = held.stick;
             Take(player, *next);
             held.flick = flick;
+            held.stick = stick;
             held.first = false;
             if (auto* other = RE::TESForm::GetFormByID<RE::Actor>(held.id))
                 if (const auto p = AimPoint(*other)) point = p;
@@ -211,7 +236,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     }
 
     // Undo the push, then close part of the gap between where the camera looks and the target.
-    const double share = Ease(kTurnSpeed, dt);
+    const double share = Ease(turnSpeed, dt);
     const Angles want = AnglesTo(eye, *point);
     const double baseYaw = pushed == 0.0 ? player.data.angle.z : held.yaw;
     const double basePitch = pushed == 0.0 ? player.data.angle.x : held.pitch;

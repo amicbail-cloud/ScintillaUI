@@ -2420,6 +2420,8 @@ void ScheduleNativeHud() {
 }
 }
 
+double RightStickX() { return ReadPad().x; }
+
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }
 void RequestNativeHud(NativeHudRequest request) {
 #if defined(SCINTILLA_AE)
