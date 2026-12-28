@@ -515,6 +515,7 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
 
 void Frame(RE::PlayerCharacter& player, double dt) {
     ReadSettings();
+    shoulder.Step(dt);
     if (!enabled || !session || !options.live) { Release("off"); return; }
 
     playerSpeed = Speed(playerSpeed, player.data.location, playerWas, dt);
@@ -543,13 +544,12 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const double side = across > 0 ? ((camera->world.translate.x - player.data.location.x) * ahead.x +
                                       (camera->world.translate.y - player.data.location.y) * ahead.y) / across : 0;
     if (lockingThirdPerson && swapButton && !swapWas) {
-        shoulder.Toggle(side, std::abs(state->currentShoulderOffset.x - state->targetShoulderOffset.x) < 1.0F);
+        shoulder.Toggle();
         shoulderReport = 1.0;
-        spdlog::info("Lock-on: shoulder {} (camera was {:.1f} to the right, offset {:.1f})",
-            shoulder.Swapped() ? "swapped" : "swapped back", side, state->targetShoulderOffset.x);
+        spdlog::info("Lock-on: shoulder {} (camera was {:.1f} to the right)",
+            shoulder.Swapped() ? "swapped" : "swapped back", side);
     } else if (shoulderReport > 0 && (shoulderReport -= dt) <= 0)
-        spdlog::info("Lock-on: camera now {:.1f} to the right (offset wanted {:.1f}, now {:.1f})", side,
-            state->targetShoulderOffset.x, state->currentShoulderOffset.x);
+        spdlog::info("Lock-on: camera now {:.1f} to the right", side);
 
     const auto& at = camera->world.translate;
     const Point eye{at.x, at.y, at.z};
@@ -679,14 +679,26 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     ShowMarker(*camera, *point, Judge(player, *target, *point, dt));
 }
 
-// The chosen shoulder is written just before the third-person camera reads it, every frame, because the game puts its
-// own value back whenever the weapon or stance changes.
-using CameraFn = void (*)(RE::ThirdPersonState*, RE::BSTSmartPointer<RE::TESCameraState>&);
-REL::Relocation<CameraFn> cameraOriginal;
+// The chosen shoulder is applied where the game asks the third-person camera for its position: after its own framing
+// and wall checks, and without touching where it looks.
+using PositionFn = void (*)(const RE::ThirdPersonState*, RE::NiPoint3&);
+REL::Relocation<PositionFn> cameraOriginal;
 
-void CameraUpdate(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCameraState>& next) {
-    if (state) Guard([&] { state->targetShoulderOffset.x = shoulder.Offset(state->targetShoulderOffset.x); });
-    cameraOriginal(state, next);
+void CameraPosition(const RE::ThirdPersonState* state, RE::NiPoint3& position) {
+    cameraOriginal(state, position);
+    Guard([&] {
+        const auto* player = RE::PlayerCharacter::GetSingleton();
+        const auto* camera = RE::Main::WorldRootCamera();
+        if (!player || !camera) return;
+        const double x = camera->worldToCam[0][0], y = camera->worldToCam[0][1];
+        const double length = std::hypot(x, y);
+        if (length <= 0) return;
+        const double side =
+            ((position.x - player->data.location.x) * x + (position.y - player->data.location.y) * y) / length;
+        const double shift = shoulder.Shift(side);
+        position.x += static_cast<float>(x / length * shift);
+        position.y += static_cast<float>(y / length * shift);
+    });
 }
 
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);
@@ -738,14 +750,13 @@ void InstallLockOn() {
     REL::Relocation<std::uintptr_t> vtable{ RE::VTABLE::PlayerCharacter[0] };
     original = vtable.write_vfunc(kUpdateSlot, PlayerUpdate);
     REL::Relocation<std::uintptr_t> camera{ RE::VTABLE::ThirdPersonState[0] };
-    cameraOriginal = camera.write_vfunc(0xB, CameraUpdate);  // TESCameraState::Update
+    cameraOriginal = camera.write_vfunc(0xD, CameraPosition);  // TESCameraState::GetTranslation
     ReadSettings();
     if (enabled && noAutoAim) DisableAutoAim();
     spdlog::info("Lock-on: ready");
 }
 
 void ResetLockOn() {
-    shoulder.Forget();
     Release("load");
     BlockControls(0);
     waitRelease = false;

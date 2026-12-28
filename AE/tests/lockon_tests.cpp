@@ -88,22 +88,16 @@ int main() {
     }
     {
         Shoulder s;
-        CHECK(s.Offset(0.0F) == 0.0F);                 // the game's own side is left alone
-        s.Toggle(24.0, true);
-        CHECK(s.Offset(0.0F) == -48.0F);               // moved across by twice the distance
-        CHECK(s.Offset(-48.0F) == -48.0F);             // its own value is not taken for the game's
-        CHECK(s.Offset(5.0F) == -43.0F);               // a new one from the game is
-        s.Toggle(-24.0, true);                         // measured while swapped: not believed
-        CHECK(s.Side() == 24.0);
-        CHECK(s.Offset(-43.0F) == 5.0F);               // back to the game's own
-        s.Toggle(2.0, true);                           // a centred camera still goes somewhere
-        CHECK(s.Side() == Shoulder::kAssumed);
-        Shoulder wall;
-        wall.Toggle(500.0, true);
-        CHECK(wall.Side() == Shoulder::kFarthest);
-        s.Toggle(0, true);
-        s.Toggle(70.0, false);                         // still moving: keeps what it had
-        CHECK(s.Side() == Shoulder::kAssumed);
+        s.Step(0.1);
+        CHECK(s.Shift(40.0) == 0.0);                       // the game's own side is left alone
+        s.Toggle();
+        for (int i = 0; i < 200; ++i) s.Step(0.016);
+        CHECK(std::abs(s.Shift(40.0) + 80.0) < 0.01);      // the mirrored spot
+        CHECK(std::abs(s.Shift(2.0) + 60.0) < 0.01);       // a centred camera still goes somewhere
+        CHECK(std::abs(s.Shift(500.0) + 160.0) < 0.1);
+        s.Toggle();
+        for (int i = 0; i < 200; ++i) s.Step(0.016);
+        CHECK(s.Shift(40.0) == 0.0);
     }
     {
         using enum PadButton;
