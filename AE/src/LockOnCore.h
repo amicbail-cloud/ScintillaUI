@@ -94,6 +94,27 @@ private:
     double wait_ = 0;
 };
 
+// How long it takes to notice something and snap to it: 1.5 s at Perception 1, 1 s at 5, 0.5 s from 9 up.
+inline double SnapSeconds(double perception) { return std::clamp(1.5 - (perception - 1.0) * 0.125, 0.5, 1.5); }
+
+// Holds back a new lock until the same target has stayed picked for long enough. One just locked is already noticed.
+class Notice {
+public:
+    void Pass(double dt) { waited_ += dt; since_ += dt; }
+    void Held(std::uint32_t id) { last_ = id; since_ = 0; }
+    void Lose() { pending_ = 0; }
+    bool Ready(std::uint32_t id, double needed) {
+        if (id == last_ && since_ < kRemember) return true;
+        if (id != pending_) { pending_ = id; waited_ = 0; }
+        return waited_ >= needed;
+    }
+    static constexpr double kRemember = 3.0;  // seconds
+
+private:
+    std::uint32_t pending_ = 0, last_ = 0;
+    double waited_ = 0, since_ = 0;
+};
+
 // Share of the remaining angle to close this frame; the same feel at any frame rate.
 inline double Ease(double speed, double dt) { return 1.0 - std::exp(-speed * std::max(0.0, dt)); }
 

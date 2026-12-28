@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "LockOnCore.h"
 #include <cstdio>
 #include <vector>
@@ -7,7 +8,26 @@ using namespace Scintilla::LockOn;
 int failures = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); ++failures; } } while (0)
 
+static void SnapTests() {
+    using namespace Scintilla::LockOn;
+    auto expect = [](bool ok) { if (!ok) std::abort(); };
+    expect(SnapSeconds(1) == 1.5 && SnapSeconds(5) == 1.0 && SnapSeconds(9) == 0.5 && SnapSeconds(15) == 0.5);
+    Notice n;
+    n.Pass(10);
+    expect(!n.Ready(7, 1.0));
+    n.Pass(0.6);
+    expect(!n.Ready(7, 1.0));
+    n.Pass(0.6);
+    expect(n.Ready(7, 1.0));
+    expect(!n.Ready(8, 1.0));  // a different target starts again
+    n.Held(7); n.Pass(1);
+    expect(n.Ready(7, 1.0));   // just locked, so instant
+    n.Pass(5); n.Lose();
+    expect(!n.Ready(7, 1.0));
+}
+
 int main() {
+    SnapTests();
     const double half = std::numbers::pi / 2;
     CHECK(std::abs(AnglesTo({}, {0, 10, 0}).yaw) < 1e-9);
     CHECK(std::abs(AnglesTo({}, {10, 0, 0}).yaw - half) < 1e-9);

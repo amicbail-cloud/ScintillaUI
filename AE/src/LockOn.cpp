@@ -13,7 +13,7 @@ using namespace Scintilla::LockOn;
 constexpr double kUnitsPerMeter = 70.0;
 constexpr double kCone = 0.45;             // radians either side of the middle of the screen
 constexpr double kLostSightSeconds = 0.5;
-constexpr double kSearchSeconds = 0.2;     // how often to look again while aiming at nothing
+constexpr double kSearchSeconds = 0.1;     // how often to look again while aiming at nothing
 constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
 constexpr double kStepPast = 50.0;         // how far to move on after passing through a body
 constexpr double kStepVolume = 5.0;        // and after an invisible volume, kept short so a wall on its edge still counts
@@ -38,6 +38,7 @@ struct {
     RE::BGSAimModel::Data data;
 } saved;
 Point playerWas;
+Notice notice;
 double playerSpeed = 0;
 bool spread = true, showOdds = true, badModelLogged = false;
 double spreadScale = 1.0;
@@ -142,6 +143,11 @@ double Speed(double smoothed, const RE::NiPoint3& now, Point& was, double dt) {
     return smoothed + (moved / dt - smoothed) * Ease(6.0, dt);
 }
 
+double Perception(RE::PlayerCharacter& player) {
+    auto* values = RE::ActorValue::GetSingleton();
+    return values && values->perception ? player.GetActorValue(*values->perception) : 5.0;
+}
+
 struct Odds { double chance = 0, radius = 0; const char* band = ""; };
 
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
@@ -169,8 +175,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
     c.scoped = c.type == "marksman" || data.flags.all(RE::WEAPON_FLAGS::kHasScope);
     c.perkRank = PerkRank(player, c.type);
-    if (auto* values = RE::ActorValue::GetSingleton(); values && values->perception)
-        c.perception = player.GetActorValue(*values->perception);
+    c.perception = Perception(player);
     if (gun.aim) {
         const auto& own = saved.model == gun.aim ? saved.data : gun.aim->aimModelData;
         c.sightedCone = own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier;
@@ -397,7 +402,9 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool aiming = Aiming(player);
     const bool pressed = aiming && !wasAiming;
     wasAiming = aiming;
-    if (!aiming) { Release("aim released"); return; }
+    notice.Pass(dt);
+    if (held.id) notice.Held(held.id);
+    if (!aiming) { notice.Lose(); Release("aim released"); return; }
     if (!pressed && !held.id) {
         searchWait -= dt;
         if (searchWait > 0) return;
@@ -419,22 +426,19 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     if (!held.id) {
         const auto picked = PickInitial(Candidates(player, eye, view), view, kCone, range);
         if (!picked) {
+            notice.Lose();
             if (pressed) spdlog::info("Lock-on: nothing to lock ({} hostiles out of sight{}{})", hidden,
                 blocker.empty() ? "" : "; nearest ", blocker);
             return;
         }
+        const double needed = SnapSeconds(Perception(player));
+        if (!notice.Ready(*picked, needed)) return;
         Take(player, *picked);
     }
 
     auto* target = RE::TESForm::GetFormByID<RE::Actor>(held.id);
-    if (!target || !Valid(player, *target) || !AimPoint(*target)) {
-        // Killed or gone: move to whoever is now nearest the middle of the screen.
-        const auto next = PickInitial(Candidates(player, eye, view), view, kCone, range);
-        if (!next) { Release("target gone"); return; }
-        Take(player, *next);
-        target = RE::TESForm::GetFormByID<RE::Actor>(held.id);
-        if (!target) { Release("target gone"); return; }
-    }
+    // Killed or gone: let go, and the next one has to be noticed like any other.
+    if (!target || !Valid(player, *target) || !AimPoint(*target)) { Release("target gone"); return; }
     auto point = AimPoint(*target);
     if (!point) { Release("no model"); return; }
 
