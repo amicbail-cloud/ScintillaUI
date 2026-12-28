@@ -95,7 +95,10 @@ private:
 };
 
 // How long it takes to notice something and snap to it: 1.5 s at Perception 1, 1 s at 5, 0.5 s from 9 up.
-inline double SnapSeconds(double perception) { return std::clamp(1.5 - (perception - 1.0) * 0.125, 0.5, 1.5); }
+// Each rank of the right perk takes a further 6% off.
+inline double SnapSeconds(double perception, int perkRank = 0) {
+    return std::clamp(1.5 - (perception - 1.0) * 0.125, 0.5, 1.5) * (1.0 - 0.06 * std::clamp(perkRank, 0, 5));
+}
 
 // Holds back a new lock until the same target has stayed picked for long enough. One just locked is already noticed.
 class Notice {

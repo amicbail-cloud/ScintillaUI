@@ -175,6 +175,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
     c.scoped = c.type == "marksman" || data.flags.all(RE::WEAPON_FLAGS::kHasScope);
     c.perkRank = PerkRank(player, c.type);
+    c.level = player.GetLevel();
     c.perception = Perception(player);
     if (gun.aim) {
         const auto& own = saved.model == gun.aim ? saved.data : gun.aim->aimModelData;
@@ -431,7 +432,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
                 blocker.empty() ? "" : "; nearest ", blocker);
             return;
         }
-        const double needed = SnapSeconds(Perception(player));
+        const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponType()));
         if (!notice.Ready(*picked, needed)) return;
         Take(player, *picked);
     }
