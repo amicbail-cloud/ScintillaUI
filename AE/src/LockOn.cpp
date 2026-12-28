@@ -44,6 +44,8 @@ bool waitRelease = false;                  // a held target was lost: nothing ne
 bool vatsBlocked = false, sprintBlocked = false;
 bool shoulderButton = false;               // the left stick is being clicked
 bool clickWas = false, aimingThirdPerson = false;
+Shoulder shoulder;
+double shoulderReport = 0;  // seconds until the log says where a swapped camera ended up
 
 // The player's own spread is kept while it is overridden, and put back when the lock lets go.
 struct {
@@ -248,29 +250,6 @@ void BlockControls(bool vats, bool sprint) {
             RE::UserEvents::SENDER_ID::kScript);
     vatsBlocked = vats;
     sprintBlocked = sprint;
-}
-
-// Moves the third-person camera to the other shoulder by mirroring the game's own sideways camera settings. They
-// are only changed in memory, so the game starts on its usual side again.
-void SwapShoulder(RE::PlayerCharacter& player, RE::ThirdPersonState& state) {
-    const float before = state.targetShoulderOffset.x;
-    int mirrored = 0;
-    const auto mirror = [&](auto* collection) {
-        if (!collection) return;
-        for (auto* setting : collection->settings) {
-            if (!setting) continue;
-            const std::string_view key = setting->GetKey();
-            if (!key.starts_with("fOverShoulder") || key.find("PosX") == std::string_view::npos) continue;
-            setting->SetFloat(-setting->GetFloat());
-            ++mirrored;
-        }
-    };
-    mirror(RE::INISettingCollection::GetSingleton());
-    mirror(RE::INIPrefSettingCollection::GetSingleton());
-    state.ProcessWeaponDrawnChange(player.GetWeaponMagicDrawn());  // makes the camera read them again
-    if (before != 0.0F && state.targetShoulderOffset.x * before > 0.0F) state.targetShoulderOffset.x = -before;
-    spdlog::info("Lock-on: shoulder swapped ({} settings, offset {:.1f} to {:.1f})", mirrored, before,
-        state.targetShoulderOffset.x);
 }
 
 void Release(const char* why) {
@@ -548,7 +527,18 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // While aiming, a click of the left stick swaps the camera to the other shoulder.
     aimingThirdPerson = aiming;
-    if (aiming && pad.leftClick && !clickWas) SwapShoulder(player, *state);
+    const Point ahead{camera->worldToCam[0][0], camera->worldToCam[0][1], 0};
+    const double across = std::hypot(ahead.x, ahead.y);
+    const double side = across > 0 ? ((camera->world.translate.x - player.data.location.x) * ahead.x +
+                                      (camera->world.translate.y - player.data.location.y) * ahead.y) / across : 0;
+    if (aiming && pad.leftClick && !clickWas) {
+        shoulder.Toggle(side, std::abs(state->currentShoulderOffset.x - state->targetShoulderOffset.x) < 1.0F);
+        shoulderReport = 1.0;
+        spdlog::info("Lock-on: shoulder {} (camera was {:.1f} to the right, offset {:.1f})",
+            shoulder.Swapped() ? "swapped" : "swapped back", side, state->targetShoulderOffset.x);
+    } else if (shoulderReport > 0 && (shoulderReport -= dt) <= 0)
+        spdlog::info("Lock-on: camera now {:.1f} to the right (offset wanted {:.1f}, now {:.1f})", side,
+            state->targetShoulderOffset.x, state->currentShoulderOffset.x);
 
     const auto& at = camera->world.translate;
     const Point eye{at.x, at.y, at.z};
@@ -678,6 +668,16 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     ShowMarker(*camera, *point, Judge(player, *target, *point, dt));
 }
 
+// The chosen shoulder is written just before the third-person camera reads it, every frame, because the game puts its
+// own value back whenever the weapon or stance changes.
+using CameraFn = void (*)(RE::ThirdPersonState*, RE::BSTSmartPointer<RE::TESCameraState>&);
+REL::Relocation<CameraFn> cameraOriginal;
+
+void CameraUpdate(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCameraState>& next) {
+    if (state) Guard([&] { state->targetShoulderOffset.x = shoulder.Offset(state->targetShoulderOffset.x); });
+    cameraOriginal(state, next);
+}
+
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);
 REL::Relocation<UpdateFn> original;
 
@@ -711,12 +711,15 @@ void InstallLockOn() {
     installed = true;
     REL::Relocation<std::uintptr_t> vtable{ RE::VTABLE::PlayerCharacter[0] };
     original = vtable.write_vfunc(kUpdateSlot, PlayerUpdate);
+    REL::Relocation<std::uintptr_t> camera{ RE::VTABLE::ThirdPersonState[0] };
+    cameraOriginal = camera.write_vfunc(0xB, CameraUpdate);  // TESCameraState::Update
     ReadSettings();
     if (enabled && noAutoAim) DisableAutoAim();
     spdlog::info("Lock-on: ready");
 }
 
 void ResetLockOn() {
+    shoulder.Forget();
     Release("load");
     BlockControls(false, false);
     waitRelease = false;

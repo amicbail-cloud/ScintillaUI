@@ -86,6 +86,25 @@ int main() {
         CHECK(f.Feed(0, 0) == Push::None);
         CHECK(f.Feed(-0.9, 0.2) == Push::Left);
     }
+    {
+        Shoulder s;
+        CHECK(s.Offset(0.0F) == 0.0F);                 // the game's own side is left alone
+        s.Toggle(24.0, true);
+        CHECK(s.Offset(0.0F) == -48.0F);               // moved across by twice the distance
+        CHECK(s.Offset(-48.0F) == -48.0F);             // its own value is not taken for the game's
+        CHECK(s.Offset(5.0F) == -43.0F);               // a new one from the game is
+        s.Toggle(-24.0, true);                         // measured while swapped: not believed
+        CHECK(s.Side() == 24.0);
+        CHECK(s.Offset(-43.0F) == 5.0F);               // back to the game's own
+        s.Toggle(2.0, true);                           // a centred camera still goes somewhere
+        CHECK(s.Side() == Shoulder::kAssumed);
+        Shoulder wall;
+        wall.Toggle(500.0, true);
+        CHECK(wall.Side() == Shoulder::kFarthest);
+        s.Toggle(0, true);
+        s.Toggle(70.0, false);                         // still moving: keeps what it had
+        CHECK(s.Side() == Shoulder::kAssumed);
+    }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;
 }

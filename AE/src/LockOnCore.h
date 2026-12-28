@@ -126,6 +126,38 @@ private:
     bool ready_ = true;
 };
 
+// Which shoulder the camera looks over. The game keeps its own sideways offset (often nothing: its off-centre view
+// comes from elsewhere), so the other shoulder is that offset moved across by twice the distance the camera was seen
+// to sit to one side.
+class Shoulder {
+public:
+    static constexpr double kCentred = 10.0, kAssumed = 30.0, kFarthest = 80.0;
+
+    // `side` is how far the camera sits to the right of the player. It is only believed while the camera is on the
+    // game's own shoulder and has come to rest there.
+    void Toggle(double side, bool atRest) {
+        if (!swapped_ && atRest)
+            side_ = std::abs(side) < kCentred ? kAssumed : std::clamp(side, -kFarthest, kFarthest);
+        swapped_ = !swapped_;
+    }
+    // Given the offset the camera holds now, the one it should hold. Anything other than what was last written is the
+    // game's own new value.
+    float Offset(float now) {
+        if (!wrote_ || now != out_) game_ = now;
+        out_ = swapped_ ? static_cast<float>(game_ - 2.0 * side_) : game_;
+        wrote_ = true;
+        return out_;
+    }
+    void Forget() { wrote_ = false; }  // the camera was rebuilt
+    bool Swapped() const { return swapped_; }
+    double Side() const { return side_; }
+
+private:
+    bool swapped_ = false, wrote_ = false;
+    float game_ = 0, out_ = 0;
+    double side_ = kAssumed;
+};
+
 // How long it takes to notice something and snap to it: 1.5 s at Perception 1, 1 s at 5, 0.5 s from 9 up.
 // Each rank of the right perk takes a further 6% off.
 inline double SnapSeconds(double perception, int perkRank = 0) {
