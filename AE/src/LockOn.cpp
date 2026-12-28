@@ -163,6 +163,9 @@ double Perception(RE::PlayerCharacter& player) {
     return values && values->perception ? player.GetActorValue(*values->perception) : 5.0;
 }
 
+// A head or a limb is a smaller thing to hit than the body.
+double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
+
 struct Odds { double chance = 0, radius = 0; const char* band = ""; };
 
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
@@ -353,9 +356,6 @@ const char* ZoneName(Zone zone) {
         default: return "torso";
     }
 }
-
-// A head or a limb is a smaller thing to hit than the body.
-double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
 
 // Trigger boxes and acoustic spaces are invisible, but the ray hits them, and they fill doorways and windows.
 bool Invisible(const RE::TESObjectREFR& ref) {
