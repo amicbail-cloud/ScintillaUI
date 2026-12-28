@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "LockOn.h"
 #include <algorithm>
 
 namespace Scintilla::Plugin {
@@ -320,6 +321,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                 Scintilla::QuickLootFirst::DataReady();
                 Scintilla::Mods::RegisterSinks();
                 Scintilla::Mines::RegisterSinks();
+                InstallLockOn();
                 Scintilla::Pipboy::Start("Data/F4SE/Plugins/ScintillaUI/pipboy-tree.json");
                 CreateView();
                 if (!scheduler.joinable()) scheduler = std::jthread(Poll);
@@ -332,7 +334,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             generation.fetch_add(1);
             Scintilla::Mods::SetEventCapture(false);
             Scintilla::Mines::SetEventCapture(false);
-            Queue(EndSession);
+            Queue([] { ResetLockOn(); EndSession(); });
             break;
         case Messaging::kPostLoadGame: {
             const bool success = message->data != nullptr;

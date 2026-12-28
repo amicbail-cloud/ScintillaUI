@@ -109,6 +109,25 @@ Equipped ReadEquipped(RE::Actor& actor) {
     return out;
 }
 
+bool HasKeyword(const RE::BGSKeywordForm& form, std::initializer_list<std::string_view> names);
+
+// Which reticle the HUD draws. Mods change a gun's role, so its instance data is read first.
+const char* ReticleType(const Equipped& eq) {
+    if (!eq.weapon) return eq.thrown ? "thrown" : "melee";
+    if (!IsGun(*eq.weapon)) return "melee";
+    const RE::TESObjectWEAP::InstanceData& data = eq.instance ? *eq.instance : eq.weapon->weaponData;
+    const auto has = [&](std::initializer_list<std::string_view> names) {
+        return (data.keywords && HasKeyword(*data.keywords, names)) || HasKeyword(*eq.weapon, names);
+    };
+    if (has({"WeaponTypeMissileLauncher", "WeaponTypeFatman"})) return "launcher";
+    if (has({"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMinigun"})) return "heavy";
+    if (has({"WeaponTypeShotgun"})) return "shotgun";
+    if (data.flags.all(RE::WEAPON_FLAGS::kHasScope) || has({"HasScope", "WeaponTypeSniper"})) return "marksman";
+    if (data.flags.all(RE::WEAPON_FLAGS::kAutomatic) || has({"WeaponTypeAutomatic"})) return "automatic";
+    if (has({"WeaponTypePistol"})) return "pistol";
+    return "rifle";
+}
+
 struct InventoryRead {
     int ammo = 0;
     int thrown = 0;
@@ -332,6 +351,7 @@ Json ReadSlow(Raw& raw) {
     const auto inv = ReadInventory(*player, eq);
     out["weapon"] = CleanName(!inv.weaponName.empty() ? inv.weaponName : Name(eq.weapon), true);
     out["weaponLegendary"] = inv.legendary;
+    out["weaponType"] = ReticleType(eq);
     out["clip"] = eq.clip;
     out["clipMax"] = eq.clipMax;
     out["reserve"] = eq.clipMax > 0 ? std::max(0, inv.ammo - eq.clip) : 0;

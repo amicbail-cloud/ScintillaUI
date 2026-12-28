@@ -976,6 +976,7 @@
       "type": "integer",
       "minimum": 0
     },
+    "weaponType": {"type": "string", "enum": ["pistol", "rifle", "automatic", "marksman", "shotgun", "heavy", "launcher", "melee", "thrown"]},
     "weaponLegendary": {
       "type": "array",
       "items": {

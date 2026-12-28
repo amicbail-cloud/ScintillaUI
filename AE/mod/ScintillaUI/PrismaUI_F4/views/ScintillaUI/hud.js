@@ -1424,6 +1424,16 @@
       mx.textContent = "×" + list.length;
     } else if (mx) mx.remove();
   }
+  function drawReticle() {
+    var ring = $("ring"),
+      d = window.ScintillaReticle.path(ring._type, ring._g === undefined ? 8 : ring._g);
+    ring.classList.toggle("typed", d !== null);
+    $("retPath").setAttribute("d", d || "");
+  }
+  function setWeaponType(type) {
+    $("ring")._type = type;
+    drawReticle();
+  }
   function setSpread(c) {
     var g = c && c.spread !== undefined ? clamp(+c.spread, 4, 260) : 8,
       ring = $("ring");
@@ -1432,6 +1442,7 @@
     $("cross").classList.toggle("nodot", !!c && c.dot === false);
     if (ring._g === g) return;
     ring._g = g;
+    drawReticle();
     var q = function(sel) {
       return ring.querySelector(sel);
     };
@@ -3636,6 +3647,7 @@
     if (d.favourites !== undefined) setFavourites(d.favourites);
     if (d.target !== undefined) setTarget(d.target);
     if (d.crosshair !== undefined) setSpread(d.crosshair);
+    if (d.weaponType !== undefined) setWeaponType(d.weaponType);
     if (d.hit && !d.snapshot) hitmark(!!d.hit.kill);
     if (d.damage && !d.snapshot) damageFrom(d.damage.angle);
     if (d.threats !== undefined) renderThreats(d.threats);
@@ -3682,6 +3694,21 @@
     renderCompass(!!(d.markers || d.marker || d.markerRemove));
   }
   window.hudUpdate = hudUpdate;
+
+  // Lock-on marker. x and y are fractions of the screen; null hides it. Sent every frame while locked.
+  var lockMark = null;
+  window.hudLock = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!lockMark) {
+      lockMark = document.createElement("div");
+      lockMark.id = "lockMark";
+      document.getElementById("stage").appendChild(lockMark);
+    }
+    lockMark.style.display = at ? "block" : "none";
+    if (!at) return;
+    lockMark.style.left = at.x * 100 + "%";
+    lockMark.style.top = at.y * 100 + "%";
+  };
 
   // Plays a short scripted scene. For a browser or the F12 console; live game data takes over again afterwards
   var demoTimers = [];

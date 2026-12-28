@@ -28,6 +28,9 @@ jobs:
       - run: node --check "mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/extras.js"
       - run: pip install pytest playwright jsonschema
       - run: python -m playwright install --with-deps chromium
+      - name: Lock-on logic tests
+        if: matrix.variant == 'AE'
+        run: g++ -std=c++23 -Isrc tests/lockon_tests.cpp -o /tmp/lockon_tests && /tmp/lockon_tests
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q
 
@@ -113,7 +116,7 @@ jobs:
 
   # Installable zips for trying a branch in game, without publishing a release.
   test-package:
-    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
     needs: [hud, og-build, ae-build]
     runs-on: windows-2022
     strategy:
