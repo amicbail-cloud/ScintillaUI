@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "LockOn.h"
 
 namespace Scintilla::Plugin {
 PrismaView g_view = 0;
@@ -290,6 +291,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                         hookedMenus = true;
                     }
                 }
+                InstallLockOn();
                 Scintilla::Live::LogXpSettings();
                 Scintilla::Mods::Resolve();
                 Scintilla::QuickLootFirst::DataReady();
@@ -306,7 +308,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             generation.fetch_add(1);
             Scintilla::Mods::SetEventCapture(false);
             Scintilla::Mines::SetEventCapture(false);
-            Queue(EndSession);
+            Queue([] { ResetLockOn(); EndSession(); });
             break;
         case Messaging::kPostLoadGame: {
             const bool success = message->data != nullptr;

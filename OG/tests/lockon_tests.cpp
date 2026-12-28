@@ -1,0 +1,47 @@
+#include "LockOnCore.h"
+#include <cstdio>
+#include <vector>
+
+using namespace Scintilla::LockOn;
+
+int failures = 0;
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); ++failures; } } while (0)
+
+int main() {
+    const double half = std::numbers::pi / 2;
+    CHECK(std::abs(AnglesTo({}, {0, 10, 0}).yaw) < 1e-9);
+    CHECK(std::abs(AnglesTo({}, {10, 0, 0}).yaw - half) < 1e-9);
+    CHECK(AnglesTo({}, {0, 10, 5}).pitch < 0);  // above is up
+    CHECK(std::abs(Wrap(2 * std::numbers::pi + 0.1) - 0.1) < 1e-9);
+
+    const std::vector<Candidate> c{{1, {-0.3, 0}, 500}, {2, {0.05, 0}, 2000}, {3, {0.3, 0}, 500}, {4, {2.0, 0}, 100}};
+    CHECK(PickInitial(c, {}, 0.45, 3500) == 2u);
+    CHECK(!PickInitial(c, {-2.0, 0}, 0.45, 3500));
+    CHECK(PickInitial(c, {}, 0.45, 1000) != 2u);
+    CHECK(PickSwitch(c, 2, +1) == 3u);
+    CHECK(PickSwitch(c, 2, -1) == 1u);
+    CHECK(PickSwitch(c, 3, +1) == 4u);
+    CHECK(!PickSwitch(c, 1, -1));
+    CHECK(!PickSwitch(c, 99, 1));
+
+    // Across the north wrap, the target just past it is still "to the right".
+    const std::vector<Candidate> north{{1, {3.1, 0}, 1}, {2, {-3.1, 0}, 1}};
+    CHECK(PickSwitch(north, 1, +1) == 2u);
+
+    Flick flick;
+    CHECK(flick.Feed(0.01, 0.016) == 0);
+    CHECK(flick.Feed(0.1, 0.016) == 1);
+    CHECK(flick.Feed(0.2, 0.016) == 0);   // cooling down
+    flick.Reset();
+    CHECK(flick.Feed(-0.1, 0.016) == -1);
+    flick.Reset();
+    int slow = 0;
+    for (int i = 0; i < 200; ++i) slow += std::abs(flick.Feed(0.002, 0.016));
+    CHECK(slow == 0);                     // slow drift never switches
+
+    CHECK(Ease(12, 0) == 0);
+    CHECK(std::abs((1 - Ease(12, 0.01)) * (1 - Ease(12, 0.01)) - (1 - Ease(12, 0.02))) < 1e-9);
+
+    std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
+    return failures ? 1 : 0;
+}
