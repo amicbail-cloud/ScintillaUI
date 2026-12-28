@@ -392,10 +392,46 @@
           "type": "section"
         },
         {
-          "id": "iLockOnCircleSeeThrough:Main",
-          "text": "Aim circle see-through (%)",
+          "id": "iLockOnConeSeeThrough:Main",
+          "text": "Spread circle see-through (%)",
           "type": "slider",
-          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 30 is the standard look. The hit chance number is not affected.",
+          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 80 is the standard look.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnOrbSeeThrough:Main",
+          "text": "Target orb see-through (%)",
+          "type": "slider",
+          "help": "How see-through the orb on the aimed body part is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnRingSeeThrough:Main",
+          "text": "Lock ring see-through (%)",
+          "type": "slider",
+          "help": "How see-through the ring around the orb is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnTextSeeThrough:Main",
+          "text": "Hit chance text see-through (%)",
+          "type": "slider",
+          "help": "How see-through the hit chance, distance and body part text is. 0 is solid, 100 hides it.",
           "valueOptions": {
             "min": 0,
             "max": 100,

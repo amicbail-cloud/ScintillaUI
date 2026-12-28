@@ -875,30 +875,35 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .stage .vitals,.stage .kit,.stage .critm,.stage .fusion,.stage .stealth,.stage .subs,.stage .zone.B{margin-bottom:calc(-1 * var(--drop,0px))}
 .stage .dlg{margin-top:var(--drop,0px)}
 #lockMark { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 50; }
-#lockMark::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 3px 1px #fff, 0 0 10px 3px rgba(255,244,214,.75), 0 0 2px 4px rgba(0,0,0,.35); }
 #lockMark .outer { opacity: .7; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box;
   border-radius: 50%; border: 2px solid transparent; border-top-color: rgba(255,250,235,.95); border-bottom-color: rgba(255,250,235,.95);
   filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); animation: lockIn .22s ease-out; }
 @keyframes lockIn { from { transform: scale(2.4) rotate(-90deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
-#lockMark .spread { position: absolute; display: none; box-sizing: border-box; border-radius: 50%;
-  border: 1.5px solid #fffaeb; opacity: .7; }
-/* No box-shadow here: the game's HUD renderer fills a shadowed circle solid black. A thin dark line keeps it readable. */
-#lockMark .spread::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%;
-  border: 1px solid rgba(0,0,0,.55); }
-/* A target held with the bumper: the ring closes and turns amber, and a pale blue orb rides the aimed body part.
-   Gradients only; the game's HUD renderer draws shadows on round things as black discs. */
-#lockMark.held::before { display: none; }
-#lockMark.held .outer { border-color: #ffb347; }
-#lockMark.held .spread { border-color: #ffb347; }
-#lockMark .orb { display: none; position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; text-decoration: none;
-  border-radius: 50%; background: radial-gradient(circle, #fff 0, #d8f2ff 22%, rgba(150,212,255,.75) 42%, rgba(150,212,255,0) 70%);
+/* The spread circle. A dark line under a light one keeps it readable without shadows, which the game's HUD
+   renderer draws as black discs. */
+#lockMark .spread { position: absolute; display: none; overflow: visible; }
+#lockMark .spread path { fill: none; stroke-linecap: round; }
+#lockMark .spread .under { stroke: rgba(0,0,0,.6); stroke-width: 4; }
+#lockMark .spread .line { stroke: #eaf6ff; stroke-width: 2; }
+#lockMark .spread .under.dots { stroke-width: 6; }
+#lockMark .spread .line.dots { stroke-width: 4; }
+/* The orb on the body part aimed at: white, or pale blue once the bumper holds the target, when the ring closes
+   and the marks turn amber. */
+#lockMark .orb { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; text-decoration: none;
+  border-radius: 50%; background: radial-gradient(circle, #fff 0, #fff 24%, rgba(255,255,255,.6) 42%, rgba(255,255,255,0) 70%);
   animation: orbPulse 1.1s ease-in-out infinite alternate; }
-#lockMark.held .orb { display: block; }
-#lockMark .orb i { position: absolute; left: 0; top: 0; width: 24px; height: 24px; animation: orbTurn 1.6s linear infinite; }
+#lockMark .orb i { display: none; position: absolute; left: 0; top: 0; width: 24px; height: 24px; animation: orbTurn 1.6s linear infinite; }
 #lockMark .orb i::after { content: ""; position: absolute; left: 9px; top: -3px; width: 6px; height: 6px; border-radius: 50%;
   background: radial-gradient(circle, #e8f8ff 0, rgba(150,212,255,.8) 45%, rgba(150,212,255,0) 75%); }
 #lockMark .orb i + i { animation-duration: 2.3s; animation-direction: reverse; }
+#lockMark.held .orb { background: radial-gradient(circle, #fff 0, #d8f2ff 22%, rgba(150,212,255,.75) 42%, rgba(150,212,255,0) 70%); }
+#lockMark.held .orb i { display: block; }
+#lockMark.held .outer { border-color: #ffb347; }
+#lockMark.held .spread .line { stroke: #ffb347; }
+#lockMark.limb .orb { left: -9px; top: -9px; width: 18px; height: 18px; }
+#lockMark.limb .orb i { width: 18px; height: 18px; }
+#lockMark.limb .orb i::after { left: 6px; }
+#lockMark.limb .outer { left: -13px; top: -13px; width: 26px; height: 26px; }
 @keyframes orbPulse { from { transform: scale(.85); } to { transform: scale(1.15); } }
 @keyframes orbTurn { to { transform: rotate(360deg); } }
 #lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;

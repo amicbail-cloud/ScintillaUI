@@ -57,7 +57,7 @@ double spreadScale = 1.0;
 int hidden = 0;
 std::string blocker;                       // what hides the hidden hostile nearest the middle of the screen, for the log
 double searchWait = 0, sinceLook = 0;
-double circleOpacity = 0.7;
+double coneOpacity = 0.2, orbOpacity = 1.0, ringOpacity = 0.7, textOpacity = 1.0;
 bool markerShown = false, wasAiming = false, settingsRead = false;
 bool enabled = true, noAutoAim = true, lineOfSight = true;
 double range = 50.0 * kUnitsPerMeter;
@@ -480,7 +480,6 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
     const double x = (row(0) / depth + 1.0) / 2.0, y = (1.0 - row(1) / depth) / 2.0;
     std::string extra;
     if (odds) {
-        extra += std::format(",\"a\":{:.2f}", circleOpacity);
         // How wide the spread circle looks: a point one radius to the camera's right, projected the same way.
         const double length = std::hypot(m[0][0], m[0][1], m[0][2]);
         if (length > 0) {
@@ -492,6 +491,7 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
         if (showOdds)
             extra += std::format(",\"hit\":{},\"band\":\"{}\"", static_cast<int>(std::lround(odds->chance * 100)), odds->band);
     }
+    extra += std::format(",\"a\":{:.2f},\"oa\":{:.2f},\"ra\":{:.2f},\"ta\":{:.2f}", coneOpacity, orbOpacity, ringOpacity, textOpacity);
     if (held.committed) extra += std::format(",\"held\":true,\"part\":\"{}\"", ZoneName(held.zone));
     Marker(std::format("{{\"x\":{:.4f},\"y\":{:.4f}{}}}", x, y, extra));
     markerShown = true;
@@ -613,7 +613,10 @@ void Frame(RE::PlayerCharacter& player, double dt) {
                 held.first = false;
                 if (auto* other = RE::TESForm::GetFormByID<RE::Actor>(held.id)) {
                     target = other;
-                    if (const auto p = AimPoint(*other)) point = p;
+                    if (const auto p = AimPoint(*other)) {
+                        held.offset = {point->x - p->x, point->y - p->y, point->z - p->z};
+                        point = p;
+                    }
                 }
             }
         }
@@ -654,10 +657,16 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 }
 
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
-    int seeThrough = 30;
-    for (const auto* ini : {&defaults, &changes})
-        if (const auto it = ini->find("iLockOnCircleSeeThrough"); it != ini->end()) seeThrough = it->second;
-    circleOpacity = 1.0 - std::clamp(seeThrough, 0, 100) / 100.0;
+    // Each part's see-through setting, as a percentage, turned into how solid it is drawn.
+    const auto solid = [&](const char* key, int seeThrough) {
+        for (const auto* ini : {&defaults, &changes})
+            if (const auto it = ini->find(key); it != ini->end()) seeThrough = it->second;
+        return 1.0 - std::clamp(seeThrough, 0, 100) / 100.0;
+    };
+    coneOpacity = solid("iLockOnConeSeeThrough", 80);
+    orbOpacity = solid("iLockOnOrbSeeThrough", 0);
+    ringOpacity = solid("iLockOnRingSeeThrough", 30);
+    textOpacity = solid("iLockOnTextSeeThrough", 0);
 }
 
 void InstallLockOn() {

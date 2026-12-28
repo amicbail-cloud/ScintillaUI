@@ -18,7 +18,7 @@ ALL_CONTROLS = [c for page in [_CONFIG] + _CONFIG.get("pages", []) for c in page
 ELEMENTS = dict(zip(['iHealth', 'iStamina', 'iStatusIcons', 'iLevelBar', 'iLocation', 'iCompass', 'iQuestTracker', 'iCompanions', 'iWeapon', 'iLimbs', 'iEffects', 'iCrosshair'], ['health', 'stamina', 'status', 'level', 'location', 'compass', 'tracker', 'companions', 'weapon', 'limbs', 'effects', 'crosshair']))
 # checked by McmElementTests
 LAYOUT_KEYS = {f"i{p}{k}" for p in "Compass Enemy Banner Notifications Tracker Location Level Bars Limbs Equipment".split() for k in ("Zone", "Order")}
-PLUGIN_ONLY = {"iLockOnCircleSeeThrough", "bTestInvisible", "bTestWeapons", "bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "iFxStyle", "iFxWeapons", "iFxBars"}
+PLUGIN_ONLY = {"iLockOnConeSeeThrough", "iLockOnOrbSeeThrough", "iLockOnRingSeeThrough", "iLockOnTextSeeThrough", "bTestInvisible", "bTestWeapons", "bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "iFxStyle", "iFxWeapons", "iFxBars"}
 CONTROLS = [c for c in ALL_CONTROLS if c["id"].split(":")[0] not in PLUGIN_ONLY]
 BOOLS = dict(zip(
     "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder iClockFormat".split(),
