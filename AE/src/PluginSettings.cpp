@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "TestTools.h"
 
 namespace Scintilla::Plugin {
 Scintilla::Ini ReadIni(const std::filesystem::path& path) {
@@ -15,6 +16,7 @@ void SendSettings() {
         Scintilla::QuickLootFirst::Configure(Scintilla::QuickLootFirstEnabled(defaults, overrides),
                                             key ? key->code : 0, key ? key->modifiers : 0);
     }
+    ConfigureTestTools(defaults, overrides);
     dropMarkers = settings.value("legendaryDropMarkers", true);
     dialogueBox = settings.value("dialogueBox", true);
     favouritesWheel = settings.value("favouritesWheel", true);

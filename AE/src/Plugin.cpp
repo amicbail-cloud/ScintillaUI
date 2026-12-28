@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "TestTools.h"
 #include "Transfer.h"
 
 namespace Scintilla::Plugin {
@@ -416,6 +417,7 @@ void Tick() {
     if (settingsDirty) SendSettings();
     if (toggleRequested.exchange(false)) ToggleReplay();
     if (!session) return;
+    TestToolsTick();
     if (probeRequested.exchange(false) && liveStarted && options.engineProbe)
         Scintilla::EngineProbe::Run(Scintilla::Pipboy::Latest(), "Ctrl+F11");
     if (!displaying) {

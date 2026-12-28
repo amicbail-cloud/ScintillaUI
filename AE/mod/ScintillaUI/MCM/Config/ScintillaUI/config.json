@@ -1392,6 +1392,33 @@
           }
         }
       ]
+    },
+    {
+      "pageDisplayName": "Testing",
+      "content": [
+        {
+          "text": "For trying things out. These change your game, so use a spare save.",
+          "type": "text"
+        },
+        {
+          "id": "bTestInvisible:Main",
+          "text": "Make me invisible",
+          "type": "switcher",
+          "help": "On: enemies can't see you, though they may still hear gunfire. Turn it off again before you carry on playing. Takes effect when you close the menu.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bTestWeapons:Main",
+          "text": "Give me one of each weapon",
+          "type": "switcher",
+          "help": "Turning this on adds one of each kind of weapon, with ammo, when you close the menu. To get another set, turn it off, close the menu, then turn it on again.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
     }
   ]
 }
