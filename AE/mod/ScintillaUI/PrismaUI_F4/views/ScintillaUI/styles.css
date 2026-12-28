@@ -877,7 +877,7 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 #lockMark { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 50; }
 #lockMark::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%;
   background: #fff; box-shadow: 0 0 3px 1px #fff, 0 0 10px 3px rgba(255,244,214,.75), 0 0 2px 4px rgba(0,0,0,.35); }
-#lockMark::after { content: ""; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box;
+#lockMark .outer { opacity: .7; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box;
   border-radius: 50%; border: 2px solid transparent; border-top-color: rgba(255,250,235,.95); border-bottom-color: rgba(255,250,235,.95);
   filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); animation: lockIn .22s ease-out; }
 @keyframes lockIn { from { transform: scale(2.4) rotate(-90deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }

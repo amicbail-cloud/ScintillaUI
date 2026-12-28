@@ -68,6 +68,9 @@ void ReadSettings() {
     spdlog::info("Lock-on: {} (range {:.0f} m)", enabled ? "on" : "off", range / kUnitsPerMeter);
 }
 
+// Scoped weapons lock on twice as far (100 m unless changed in the ini).
+double Reach() { return std::string_view(Scintilla::Live::WeaponType()) == "marksman" ? range * 2.0 : range; }
+
 void Marker(const std::string& text) {
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudLock", text.c_str());
@@ -345,7 +348,7 @@ std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye,
         const auto& stand = player.data.location;
         if (!point || !InFront({stand.x, stand.y, stand.z}, *point, view.yaw)) continue;
         const double distance = std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z);
-        if (distance > range) continue;
+        if (distance > Reach()) continue;
         std::string why;
         if (!Visible(player, *actor, eye, *point, &why)) {
             ++hidden;
@@ -445,8 +448,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         std::vector<Candidate> noticed;
         for (const auto& c : inView)
             if (notice.Ready(c.id, needed)) noticed.push_back(c);
-        auto picked = PickInitial(noticed, view, kCone, range);
-        if (!picked && player.IsInCombat()) picked = PickInitial(noticed, view, kCombatCone, range);
+        auto picked = PickInitial(noticed, view, kCone, Reach());
+        if (!picked && player.IsInCombat()) picked = PickInitial(noticed, view, kCombatCone, Reach());
         if (!picked) {
             if (pressed) spdlog::info("Lock-on: nothing to lock ({} in view, {} noticed, {} out of sight{}{})", inView.size(),
                 noticed.size(), hidden, blocker.empty() ? "" : "; nearest ", blocker);
@@ -463,7 +466,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     held.unseen = Visible(player, *target, eye, *point) ? 0.0 : held.unseen + dt;
     if (held.unseen > kLostSightSeconds) { Release("out of sight"); return; }
-    if (std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z) > range * 1.2) { Release("out of range"); return; }
+    if (std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z) > Reach() * 1.2) { Release("out of range"); return; }
 
     // Anything that moved the view since last frame was the player pushing the mouse or stick.
     const double pushed = held.first ? 0.0 : Wrap(player.data.angle.z - held.yaw) + state->freeRotation.x;

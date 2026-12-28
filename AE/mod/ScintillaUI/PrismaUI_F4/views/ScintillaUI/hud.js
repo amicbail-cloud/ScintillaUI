@@ -3702,7 +3702,7 @@
     if (!lockMark) {
       lockMark = document.createElement("div");
       lockMark.id = "lockMark";
-      lockMark.innerHTML = '<i class="spread"></i><b class="odds"></b>';
+      lockMark.innerHTML = '<i class="spread"></i><u class="outer"></u><b class="odds"></b>';
       document.getElementById("stage").appendChild(lockMark);
     }
     lockMark.style.display = at ? "block" : "none";
@@ -3717,6 +3717,7 @@
     ring.style.left = ring.style.top = -radius + "px";
     // a is how solid the circle is, 1 to 0, from the menu slider.
     ring.style.opacity = at.a === undefined ? 0.7 : at.a;
+    lockMark.children[1].style.opacity = ring.style.opacity;
     odds.style.display = at.hit === undefined ? "none" : "block";
     if (at.hit === undefined) return;
     odds.textContent = at.hit + "% " + at.band;
