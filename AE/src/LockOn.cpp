@@ -185,9 +185,12 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     auto* model = target.Get3D();
     const double size = model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0;
     Odds odds;
-    odds.chance = Scintilla::Accuracy::HitChance(c);
-    odds.radius = Scintilla::Accuracy::SpreadRadius(odds.chance, size) * spreadScale;
-    odds.band = Scintilla::Accuracy::RangeBand(c.type, c.meters).name;
+    const double degrees = Scintilla::Accuracy::ConeDegrees(c) * spreadScale;
+    const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
+    const int pellets = data.rangedData ? std::clamp<int>(data.rangedData->numProjectiles, 1, 30) : 1;
+    odds.radius = Scintilla::Accuracy::SpreadRadius(degrees, distance);
+    odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
+    odds.band = Scintilla::Accuracy::RangeName(c.meters);
 
     if (spread && gun.aim) {
         if (!saved.model) {
@@ -197,7 +200,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
                 saved.data.aimModelMinConeDegrees, saved.data.aimModelMaxConeDegrees,
                 saved.data.aimModelConeIronSightsMultiplier, c.type, c.perkRank);
         }
-        SetSpread(*gun.aim, Scintilla::Accuracy::ConeDegrees(odds.radius, distance));
+        SetSpread(*gun.aim, degrees);
     }
     return odds;
 }
