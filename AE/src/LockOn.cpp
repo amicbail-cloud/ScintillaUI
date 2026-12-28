@@ -14,6 +14,8 @@ constexpr double kLostSightSeconds = 0.5;
 constexpr double kSearchSeconds = 0.2;     // how often to look again while aiming at nothing
 constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
 constexpr double kStepPast = 50.0;         // how far to move on after passing through a body
+constexpr double kStepVolume = 5.0;        // and after an invisible volume, kept short so a wall on its edge still counts
+constexpr int kMaxSteps = 12;
 constexpr std::size_t kUpdateSlot = 0xCF;  // Actor::Update
 
 struct Held {
@@ -108,8 +110,15 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     return Point{centre.x, centre.y, centre.z};
 }
 
-// One ray on the line-of-sight layer. Only scenery blocks it: the player's own body and other actors are stepped past,
-// never taken as proof of a clear view.
+// Trigger boxes and acoustic spaces are invisible, but the ray hits them, and they fill doorways and windows.
+bool Invisible(const RE::TESObjectREFR& ref) {
+    if (ref.extraList && ref.extraList->HasType(RE::EXTRA_DATA_TYPE::kPrimitive)) return true;
+    const auto* base = ref.GetObjectReference();
+    return base && base->GetFormType() == RE::ENUM_FORM_ID::kASPC;
+}
+
+// One ray on the line-of-sight layer. Only scenery blocks it: the player's own body, other actors and invisible volumes
+// are stepped past, never taken as proof of a clear view.
 bool Clear(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, const Point& to, std::string* why) {
     auto* cell = player.GetParentCell();
     if (!cell) return true;
@@ -121,7 +130,7 @@ bool Clear(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, co
                             static_cast<float>(from.z + dz * t)};
     };
     double start = 0.0;  // share of the way already known to be clear
-    for (int step = 0; step < 6; ++step) {
+    for (int step = 0; step < kMaxSteps; ++step) {
         RE::bhkPickData pick;
         pick.SetStartEnd(along(start), along(1.0));
         pick.castQuery.m_filterData.m_collisionFilterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
@@ -130,7 +139,8 @@ bool Clear(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, co
         const double at = start + (1.0 - start) * pick.GetHitFraction();
         auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
         if (ref == &target || (1.0 - at) * length <= kNearTarget) return true;
-        if (!ref || (ref != &player && !ref->As<RE::Actor>())) {
+        const bool body = ref && (ref == &player || ref->As<RE::Actor>());
+        if (!body && !(ref && Invisible(*ref))) {
             if (why) {
                 const auto* base = ref ? ref->GetObjectReference() : nullptr;
                 *why = std::format("'{}' ref {:08X} {} at {:.1f} of {:.1f} m", hit ? hit->name.c_str() : "",
@@ -139,7 +149,7 @@ bool Clear(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, co
             }
             return false;
         }
-        start = at + kStepPast / length;
+        start = at + (body ? kStepPast : kStepVolume) / length;
         if (start >= 1.0) return true;
     }
     return false;
