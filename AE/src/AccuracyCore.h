@@ -41,9 +41,9 @@ inline Band RangeBand(std::string_view type, double meters) {
     constexpr std::array<std::pair<double, double>, 5> curve{{{0.15, 1.7}, {0.45, 1.35}, {1.0, 1.0}, {2.0, 0.6}, {3.5, 0.35}}};
     double factor = share <= curve.front().first ? curve.front().second : curve.back().second;
     for (std::size_t i = 1; i < curve.size(); ++i) {
-        const auto [near, high] = curve[i - 1];
-        const auto [far, low] = curve[i];
-        if (share >= near && share <= far) factor = high + (low - high) * (share - near) / (far - near);
+        const auto [from, high] = curve[i - 1];
+        const auto [to, low] = curve[i];
+        if (share >= from && share <= to) factor = high + (low - high) * (share - from) / (to - from);
     }
     const char* name = share < 0.3 ? "very close" : share < 0.6 ? "close" : share < 1.5 ? "medium"
         : share < 2.5 ? "long" : "very long";
