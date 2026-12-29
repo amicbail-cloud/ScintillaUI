@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "Live.h"
+#include "Scope.h"
 
 namespace Scintilla::Live {
 namespace {
@@ -55,7 +56,7 @@ const char* ReticleType(const Equipped& eq) {
     if (has({"WeaponTypeMissileLauncher", "WeaponTypeFatman"})) return "launcher";
     if (has({"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMinigun"})) return "heavy";
     if (has({"WeaponTypeShotgun"})) return "shotgun";
-    if (data.flags.all(RE::WEAPON_FLAGS::kHasScope) || has({"HasScope", "WeaponTypeSniper"})) return "marksman";
+    if (Scintilla::Scope::Scoped(data) || has({"HasScope", "WeaponTypeSniper"})) return "marksman";
     if (data.flags.all(RE::WEAPON_FLAGS::kAutomatic) || has({"WeaponTypeAutomatic"})) return "automatic";
     if (has({"WeaponTypePistol"})) return "pistol";
     return "rifle";

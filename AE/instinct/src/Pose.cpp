@@ -502,6 +502,43 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
 
 double RiseHeight() { return dropped.load(); }
 
+void KeepGun() {
+    if (duck.load() <= 0.005f) return;
+    std::scoped_lock lock{guard};
+    auto* model = const_cast<RE::NiAVObject*>(playerModel.load());
+    if (!model || !changedTree) return;
+    static const RE::BSFixedString weapon{"Weapon"}, hand{"RArm_Hand"};
+    auto* gun = model->GetObjectByName(weapon);
+    bool ours = false;  // only a tree the gun still hangs from is touched
+    for (const RE::NiAVObject* at = gun ? gun->parent : nullptr; at; at = at->parent)
+        if (at == changedTree) ours = true;
+    static int told = 0;
+    if (!ours) {
+        if (told == 0) spdlog::warn("Pose: the drawn gun does not hang from the posed skeleton");
+        told = std::max(told, 1);
+        return;
+    }
+    auto& tree = *changedTree;
+    const int w = Find(tree, weapon), h = Find(tree, hand);
+    if (w < 0 || h < 0) return;
+    const double gunOff = Length(Read(gun->world.translate) - Read(tree.bone[w].world.translate));
+    auto* over = gun->parent;
+    const double handOff = over && over->name == hand
+        ? Length(Read(over->world.translate) - Read(tree.bone[h].world.translate)) : -1.0;
+    if (told < 30 && (gunOff > 1.0 || handOff > 1.0 || told < 4)) {
+        ++told;
+        spdlog::info("Pose: late check, gun {:.0f} from its bone, hand node {:.0f} from its bone, hips drawn {:.0f}",
+            gunOff, handOff, dropped.load());
+    }
+    if (gunOff <= 1.0 && handOff <= 1.0) return;
+    if (handOff > 1.0) over->world = tree.bone[h].world;
+    gun->world = tree.bone[w].world;
+    RE::NiUpdateData data;
+    if (auto* node = gun->IsNode())
+        for (auto& child : node->children)
+            if (child) child->Update(data);
+}
+
 void ResetPose() {
     playerModel = nullptr;
     std::scoped_lock lock{guard};

@@ -4,6 +4,7 @@
 #include "Pose.h"
 #include "Select.h"
 #include "Cover.h"
+#include "Scope.h"
 #include "LockOnCore.h"
 #include "AccuracyCore.h"
 #include "Live.h"
@@ -108,9 +109,14 @@ double Reach() {
     return std::string_view(Scintilla::Live::WeaponType()) == "marksman" ? range * 2.0 : range;
 }
 
+// The view holds nothing but the marker, and can go on showing its last picture once the page is empty, so it is put
+// away with the marker.
 void Marker(const std::string& text) {
     if (!domReady || !ViewValid()) return;
+    const bool gone = text == "null";
+    if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
+    if (gone) api->Hide(g_view);
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -611,6 +617,12 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool aiming = Aiming(player);
     wasAiming = aiming;
     const auto pad = Scintilla::Live::ReadPadAim();
+    static int told = 0;
+    if ((pad.buttons & ~padButtons) != 0 && player.GetWeaponMagicDrawn() && told < 200) {
+        ++told;
+        spdlog::info("Pad: pressed {:04x} (aiming {}, third person {}, swap bit {:04x})", pad.buttons & ~padButtons,
+            aiming, ThirdPerson() != nullptr, Mask(binds.swap));
+    }
     padButtons = pad.buttons;
     const bool melee = player.GetWeaponMagicDrawn() && Melee(player);
     if (melee != meleeNow) { Release("weapon changed"); meleeLinger = 0; }
@@ -837,6 +849,7 @@ void CameraUpdate(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCamera
     cameraOriginal(state, next);
     Guard([] { ShiftCamera(); });
     Guard([] { ShiftBody(); });
+    Guard([] { KeepGun(); });
 }
 
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);
@@ -854,6 +867,8 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         SelectStep(*player, delta, menu);
     });
     if (player) Guard([&] {
+        ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
+        KeepGun();
         lockingThirdPerson = false;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
         unsigned wanted = 0;
@@ -862,6 +877,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
             wanted |= Mask(binds.lock);
         if (held.id && !meleeNow) wanted |= Mask(binds.hold);
         if (lockingThirdPerson) wanted |= Mask(binds.swap);
+        if (ScopedAim()) wanted |= Mask(PadButton::Up);
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
@@ -898,6 +914,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     ConfigurePose(choice("bLeanIntoTurns", 1) != 0, std::clamp(choice("iHeadTracking", 1), 0, 2));
     ConfigureSelect(choice("bEasySelection", 1) != 0);
     ConfigureCover(choice("bCoverLean", 1) != 0);
+    ConfigureScope(choice("bScopeThirdPerson", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),
         static_cast<int>(binds.hold), static_cast<int>(binds.swap), static_cast<int>(binds.lean));
 }
@@ -924,6 +941,7 @@ void ResetLockOn() {
     ResetPose();
     ResetCover();
     ResetSelect();
+    ResetScope();
     remembered.left = 0;
     shot.id = 0;
     lockingThirdPerson = false;

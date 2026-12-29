@@ -32,6 +32,10 @@ double cameraYaw = 0;        // the last heading seen, for handing the view back
 float viewPitch = 0;
 bool wasSheathed = true;
 
+// After the gun goes away the game takes the camera back and can swing it; it is steered to where it was.
+struct { double heading = 0, left = 0, best = 0; int stuck = 0; } keep;
+double headingWas = 0;
+
 Stick stick{};               // what the player is really pushing
 RE::NiPoint2 given{}, taken{};
 bool remapped = false, frozen = false;
@@ -227,6 +231,30 @@ void HookRunning(RE::PlayerCharacter& player, RE::PlayerControls& controls) {
 
 }
 
+void KeepView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, const Scintilla::Live::PadAim& pad, double dt) {
+    if (keep.left <= 0) return;
+    keep.left -= dt;
+    const auto heading = CameraHeading();
+    if (!state || !heading || std::hypot(pad.x, pad.y) > 0.15) { keep.left = 0; return; }  // the stick is in charge
+    const double error = WrapAngle(keep.heading - *heading);
+    static int told = 0;
+    if (told < 60 && std::abs(error) > 0.03) {
+        ++told;
+        spdlog::info("Movement: view after holster off by {:.2f} (body {:.2f}, orbit {:.2f}, yaw {:.2f}/{:.2f})", error,
+            player.data.angle.z, state->freeRotation.x, state->currentYaw, state->targetYaw);
+    }
+    if (std::abs(error) < 0.01) return;
+    if (std::abs(error) < std::abs(keep.best) - 0.005) {
+        keep.best = error;
+        keep.stuck = 0;
+    } else if (++keep.stuck > 12) {  // steering is doing nothing, or harm
+        spdlog::info("Movement: could not steer the view back");
+        keep.left = 0;
+        return;
+    }
+    state->freeRotation.x += static_cast<float>(error * 0.4);
+}
+
 void ConfigureMovement(bool enabled, int turnSpeedPercent) {
     wanted = enabled;
     turnSpeed = std::clamp(turnSpeedPercent, 25, 300) / 100.0;
@@ -273,6 +301,13 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
 
+    // The heading of a moment ago is the one to keep: this frame's may already have swung.
+    if (!wasSheathed && !s.weaponOut && s.thirdPerson) keep = {headingWas, 1.2, 10.0, 0};
+    if (s.weaponOut) keep.left = 0;
+    KeepView(player, state, pad, dt);
+    if (keep.left <= 0)
+        if (const auto heading = CameraHeading()) headingWas = *heading;
+
     const Mode next = Decide(s, mode);
     if (next != mode) {
         if (next == Mode::Free) {
@@ -312,6 +347,7 @@ void ResetMovement() {
     Restore();
     mode = Mode::Off;
     reseed = 0;
+    keep.left = 0;
     wasSheathed = true;
     attack.Reset();
     bounce.Reset();

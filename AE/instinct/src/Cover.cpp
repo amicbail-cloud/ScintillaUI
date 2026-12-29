@@ -23,7 +23,7 @@ bool stood = false;  // whether pushing up has stood them
 
 
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
-std::atomic<bool> holdAim{false};
+std::atomic<bool> holdAim{false}, blinkAim{false};
 struct GamePad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 using PadFn = DWORD(WINAPI*)(DWORD, GamePad*);
 PadFn padOriginal = nullptr, padExOriginal = nullptr;
@@ -35,6 +35,10 @@ DWORD Answer(PadFn read, DWORD index, GamePad* state) {
         state->lt = 255;
         state->lx = state->ly = 0;  // the stick leans, so the game must not walk with it; the crouch button still works
         state->packet += 0x40000000;  // a changed state has a changed number
+    }
+    if (result == 0 && state && blinkAim.load()) {
+        state->lt = 0;
+        state->packet += 0x20000000;
     }
     return result;
 }
@@ -175,6 +179,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
 
+void BlinkAim(bool on) { blinkAim = on; }
 bool Anchored() { return anchored; }
 bool StickHeldBack() { return padHooked; }
 bool LeanEnabled() { return wanted; }

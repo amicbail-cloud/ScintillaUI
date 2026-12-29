@@ -22,4 +22,5 @@ bool LeanEnabled();
 CoverLean CurrentLean();
 void ShiftBody();  // after the camera update each frame: moves and tilts the drawn character
 void ResetCover();
+void BlinkAim(bool on);  // the game is told the aim is let go, for a moment
 }

@@ -161,6 +161,15 @@
               "D-pad right"
             ]
           }
+        },
+        {
+          "id": "bScopeThirdPerson:Main",
+          "text": "Stay in third person with scopes",
+          "type": "switcher",
+          "help": "On: aiming a scoped gun keeps the third person view. Press D-pad up while aiming to look through the scope; let go of aim to come back.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
         }
       ]
     },
