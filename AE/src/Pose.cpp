@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "Pose.h"
 #include "Movement.h"
+#include "Cover.h"
 #include "PoseCore.h"
 
 // The character's skeleton is one flat array of bones, rebuilt from the animation on every update pass. After a pass,
@@ -14,7 +15,7 @@ bool leanWanted = true, headWanted = true, installed = false;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
-std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
+std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0}, peekRoll{0}, peekShift{0};
 
 // Main thread only.
 Lean lean;
@@ -94,6 +95,22 @@ void Turn(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, const Ma
     }
 }
 
+// Slides a bone, and all that hangs from it, across.
+void Slide(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, Vec by) {
+    int root = -1;
+    for (int i = 0; i < tree.boneCount; ++i)
+        if (tree.bone[i].name == name) { root = i; break; }
+    if (root < 0) return;
+    for (int i = 0; i < tree.boneCount; ++i) {
+        if (!Under(tree, i, root)) continue;
+        auto& world = tree.bone[i].world;
+        const RE::NiTransform was = world;
+        world.translate = {static_cast<float>(world.translate.x + by.x), static_cast<float>(world.translate.y + by.y),
+            static_cast<float>(world.translate.z + by.z)};
+        changed.push_back({i, was, world});
+    }
+}
+
 // Carries the turned bones to the nodes that hang meshes and the weapon.
 void Settle(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     std::vector<RE::NiAVObject*> nodes;
@@ -113,8 +130,11 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     changed.clear();
     changedTree = &tree;
     const double heading = bodyYaw.load();
-    const double r = roll.load(), p = pitch.load(), y = lookYaw.load(), v = lookPitch.load();
-    static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"}, neck{"Neck"}, head{"HEAD"};
+    const double r = roll.load() + peekRoll.load(), p = pitch.load(), y = lookYaw.load(), v = lookPitch.load();
+    const double across = peekShift.load();
+    static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"}, neck{"Neck"}, head{"HEAD"}, hips{"COM"};
+    // Round a corner the whole body moves over, and the back bends the rest of the way.
+    if (std::abs(across) > 0.5) Slide(tree, hips, Right(heading) * across);
     if (std::abs(r) > 0.002 || std::abs(p) > 0.002) {
         // Half from each of the two lower spine bones, so the back curves rather than hinges.
         const Mat half = Multiply(AboutAxis(Forward(heading), r / 2), AboutAxis(Right(heading), -p / 2));
@@ -219,6 +239,9 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     look.yaw = Approach(look.yaw, wantLook.yaw, 6.0, dt);
     look.pitch = Approach(look.pitch, wantLook.pitch, 6.0, dt);
     bodyYaw = static_cast<float>(yaw);
+    const auto peek = able ? CurrentLean() : CoverLean{};
+    peekRoll = static_cast<float>(peek.side * peek.blend * 0.3);
+    peekShift = static_cast<float>(peek.offset * 0.75);
     roll = static_cast<float>(lean.roll);
     pitch = static_cast<float>(lean.pitch);
     lookYaw = static_cast<float>(look.yaw);
@@ -227,6 +250,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
 
 void ResetPose() {
     playerModel = nullptr;
+    peekRoll = 0;
+    peekShift = 0;
     std::scoped_lock lock{guard};
     changed.clear();
     changedTree = nullptr;

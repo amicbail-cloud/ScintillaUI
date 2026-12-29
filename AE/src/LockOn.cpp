@@ -3,6 +3,7 @@
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
+#include "Cover.h"
 #include "LockOnCore.h"
 #include "AccuracyCore.h"
 #include "Live.h"
@@ -767,13 +768,19 @@ void ShiftCamera() {
     if (!player || !view || !root) return;
     // Still where it was put means the game has not placed it again; moving it twice would walk it away.
     if (!placed || root->local.translate != ourPlace) gamePlace = root->local.translate;
-    else if (shoulder.Shift(kUnitsPerMeter) == 0.0) root->local.translate = gamePlace;
+    else root->local.translate = gamePlace;
     const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
     const double length = std::hypot(x, y);
     if (length <= 0) return;
     const double side =
         ((gamePlace.x - player->data.location.x) * x + (gamePlace.y - player->data.location.y) * y) / length;
-    const double shift = shoulder.Shift(side);
+    double shift = shoulder.Shift(side);
+    // Leaning round a corner takes the camera to that shoulder and on past the edge.
+    if (const auto lean = CurrentLean(); lean.blend > 0) {
+        const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
+        const double there = lean.side * (across + std::abs(lean.offset));
+        shift += (there - (side + shift)) * lean.blend;
+    }
     if (shift == 0.0 && !placed) return;
     ourPlace = gamePlace;
     ourPlace.x += static_cast<float>(x / length * shift);
@@ -799,6 +806,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     MovementAfter();
     if (player) Guard([&] {
         const bool menu = BlockingMenu();
+        CoverStep(*player, delta, menu);
         PoseStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
     });
@@ -819,6 +827,30 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
     return Clear(player, target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
+}
+
+std::optional<double> Obstacle(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to) {
+    auto* cell = player.GetParentCell();
+    if (!cell) return std::nullopt;
+    const double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const double length = std::hypot(dx, dy, dz);
+    if (length <= 0) return std::nullopt;
+    double start = 0.0;
+    for (int step = 0; step < kMaxSteps; ++step) {
+        RE::bhkPickData pick;
+        pick.SetStartEnd(RE::NiPoint3{static_cast<float>(from.x + dx * start), static_cast<float>(from.y + dy * start),
+            static_cast<float>(from.z + dz * start)}, to);
+        pick.castQuery.m_filterData.m_collisionFilterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
+        auto* hit = cell->Pick(pick);
+        if (!pick.HasHit()) return std::nullopt;
+        const double at = start + (1.0 - start) * pick.GetHitFraction();
+        auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
+        const bool body = ref && (ref == &player || ref->As<RE::Actor>());
+        if (!body && !(ref && Invisible(*ref))) return at;
+        start = at + (body ? kStepPast : kStepVolume) / length;
+        if (start >= 1.0) break;
+    }
+    return std::nullopt;
 }
 
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
@@ -842,6 +874,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     ConfigurePose(choice("bLeanIntoTurns", 1) != 0, choice("bHeadTracking", 1) != 0);
     ConfigureSelect(choice("bEasySelection", 1) != 0);
+    ConfigureCover(choice("bCoverLean", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}", static_cast<int>(binds.lock), static_cast<int>(binds.hold),
         static_cast<int>(binds.swap));
 }
@@ -866,6 +899,7 @@ void ResetLockOn() {
     Release("load");
     ResetMovement();
     ResetPose();
+    ResetCover();
     ResetSelect();
     remembered.left = 0;
     shot.id = 0;

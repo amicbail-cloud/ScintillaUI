@@ -3751,6 +3751,35 @@
     odds.style.top = -corner - 20 + "px";
   };
 
+  // The corner that can be leaned round: a soft white line up its edge. Ends are fractions of the screen; null
+  // hides it. Drawn as layered strokes, as this renderer cannot blur.
+  var coverLine = null;
+  window.hudCover = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!coverLine) {
+      var ns = "http://www.w3.org/2000/svg";
+      coverLine = document.createElementNS(ns, "svg");
+      coverLine.setAttribute("id", "coverLine");
+      coverLine.setAttribute("style", "position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none");
+      [[18, .07], [11, .14], [6, .3], [2.5, .95]].forEach(function(layer) {
+        var line = document.createElementNS(ns, "line");
+        line.setAttribute("stroke", "#fff");
+        line.setAttribute("stroke-linecap", "round");
+        line.setAttribute("stroke-width", layer[0]);
+        line.setAttribute("stroke-opacity", layer[1]);
+        coverLine.appendChild(line);
+      });
+      document.getElementById("stage").appendChild(coverLine);
+    }
+    coverLine.style.display = at ? "block" : "none";
+    if (!at) return;
+    coverLine.style.opacity = at.a;
+    for (var i = 0; i < coverLine.childNodes.length; i++) {
+      var line = coverLine.childNodes[i];
+      ["x1", "y1", "x2", "y2"].forEach(function(k) { line.setAttribute(k, at[k] * 100 + "%"); });
+    }
+  };
+
   // Plays a short scripted scene. For a browser or the F12 console; live game data takes over again afterwards
   var demoTimers = [];
   window.runHudDemo = function() {
