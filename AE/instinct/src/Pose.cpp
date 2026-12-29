@@ -181,6 +181,68 @@ void Describe(const RE::BSFlattenedBoneTree& tree) {
     spdlog::info("Pose: bones {}(tree '{}', {} bones)", line, root ? root : "?", tree.boneCount);
 }
 
+// While the stand is being drawn, the game works the drawn gun's place out again, after the skeleton is posed, from
+// the standing hand, and leaves it floating there. So where the posed hand holds it is kept here, and put back each
+// time the gun's node is worked out. None is set the rest of the time.
+std::atomic<const RE::NiAVObject*> heldGun{nullptr};
+std::mutex gunGuard;  // its own: posing updates nodes while it holds the other
+Rel gunOnBody;        // the gun as the posed bone had it, on the character
+bool gunTransposed = false;
+std::atomic<int> gunUpdates{0};
+
+void PutGun(RE::NiAVObject& gun) {
+    const auto* model = playerModel.load();
+    if (!model) return;
+    Rel held;
+    bool transposed;
+    {
+        std::scoped_lock lock{gunGuard};
+        held = gunOnBody;
+        transposed = gunTransposed;
+    }
+    const auto& body = model->world;
+    const Mat frame = transposed ? Transpose(Read(body.rotate)) : Read(body.rotate);
+    const Mat turn = Multiply(frame, held.turn);
+    const Vec at = Read(body.translate) + Apply(frame, held.at) * (body.scale > 0 ? body.scale : 1.0);
+    const double off = Length(Read(gun.world.translate) - at);
+    Write(transposed ? Transpose(turn) : turn, gun.world.rotate);
+    gun.world.translate = {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(at.z)};
+    ++gunUpdates;
+    static std::atomic<int> told{0};
+    if (off > 1.0 && told.fetch_add(1) < 12)
+        spdlog::info("Pose: gun worked out {:.0f} from the posed hand, put back", off);
+}
+
+using WorldFn = void (*)(RE::NiAVObject*, RE::NiUpdateData*);
+WorldFn worlds[2]{};
+
+template <std::size_t Slot>
+void World(RE::NiAVObject* node, RE::NiUpdateData* data) {
+    worlds[Slot](node, data);
+    if (node && node == heldGun.load(std::memory_order_relaxed)) Guard([&] { PutGun(*node); });
+}
+
+void HoldGun(const RE::BSFlattenedBoneTree& tree) {
+    static const RE::BSFixedString weapon{"Weapon"};
+    auto* model = const_cast<RE::NiAVObject*>(playerModel.load());
+    const int w = Find(tree, weapon);
+    auto* gun = model && w >= 0 ? model->GetObjectByName(weapon) : nullptr;
+    const int parent = w < 0 ? -1 : tree.bone[w].parent;
+    if (!gun || parent < 0 || parent >= tree.boneCount) {
+        heldGun = nullptr;
+        return;
+    }
+    const auto& above = tree.bone[parent].world;
+    const bool transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale,
+        Read(tree.bone[w].local.translate), Read(tree.bone[w].world.translate));
+    {
+        std::scoped_lock lock{gunGuard};
+        gunOnBody = Relative(model->world, tree.bone[w].world, transposed);
+        gunTransposed = transposed;
+    }
+    heldGun = gun;
+}
+
 // Which way round stored rotations go, and where the named bones are. A top bone is one with no other named bone above
 // it: it is held against the whole character, so the height is kept whatever the skeleton hangs it from. False if the
 // legs are not there.
@@ -376,6 +438,10 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Settle(tree, data);
         CarryGun(tree, data);
     }
+    if (share > 0.005)
+        HoldGun(tree);
+    else
+        heldGun = nullptr;
 }
 
 using PassFn = void (*)(RE::BSFlattenedBoneTree*, RE::NiUpdateData&, std::uint32_t);
@@ -419,6 +485,10 @@ void InstallPose() {
     table.write_vfunc(0x30, &Pass<0>);
     table.write_vfunc(0x31, &Pass<1>);
     table.write_vfunc(0x32, &Pass<2>);
+    REL::Relocation<std::uintptr_t> node{ RE::VTABLE::NiNode[0] };
+    worlds[0] = reinterpret_cast<WorldFn>(node.write_vfunc(0x34, &World<0>));
+    REL::Relocation<std::uintptr_t> fade{ RE::VTABLE::BSFadeNode[0] };
+    worlds[1] = reinterpret_cast<WorldFn>(fade.write_vfunc(0x34, &World<1>));
     spdlog::info("Pose: ready");
 }
 
@@ -447,6 +517,14 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         share = holding > 0 ? std::min(1.0, holding / 0.25) : 0.0;
     }
     duck = static_cast<float>(able ? share : 0.0);
+    if (duck.load() <= 0.005f) heldGun = nullptr;
+    static int drawn = 0;
+    static bool silent = false;
+    drawn = heldGun.load() ? drawn + 1 : 0;
+    if (drawn > 30 && gunUpdates.load() == 0 && !silent) {
+        silent = true;
+        spdlog::warn("Pose: the drawn gun's node is never worked out through the hook");
+    }
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
     const double moved = std::hypot(place.x - lastPlace.x, place.y - lastPlace.y);
@@ -540,6 +618,7 @@ void KeepGun() {
 }
 
 void ResetPose() {
+    heldGun = nullptr;
     playerModel = nullptr;
     std::scoped_lock lock{guard};
     changed.clear();
