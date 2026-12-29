@@ -2429,10 +2429,13 @@ void ScheduleNativeHud() {
 }
 }
 
+namespace { std::atomic<bool> aimHeld{false}; }
+void SetAimHeld(bool on) { aimHeld = on; }
+
 PadAim ReadPadAim() {
     const PadReading pad = ReadPad();
     // LT aims; RT fires and the right bumper swings or throws.
-    return {pad.x, pad.y, pad.buttons, pad.lt > 30, pad.rt > 30 || (pad.buttons & 0x0200) != 0,
+    return {pad.x, pad.y, pad.buttons, pad.lt > 30 || aimHeld.load(), pad.rt > 30 || (pad.buttons & 0x0200) != 0,
         pad.lx, pad.ly};
 }
 

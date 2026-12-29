@@ -18,6 +18,66 @@ RE::NiMatrix3 gameTurn, ourTurn;
 int convention = -1;  // whether stored rotations are transposed; learnt from the character's own heading
 bool checked = false;
 Anchor anchor;
+
+// Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
+std::atomic<bool> holdAim{false};
+struct GamePad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+using PadFn = DWORD(WINAPI*)(DWORD, GamePad*);
+PadFn padOriginal = nullptr, padExOriginal = nullptr;
+
+DWORD Answer(PadFn read, DWORD index, GamePad* state) {
+    const DWORD result = read(index, state);
+    if (result == 0 && state && holdAim.load()) {
+        state->lt = 255;
+        state->packet += 0x40000000;  // a changed state has a changed number
+    }
+    return result;
+}
+DWORD WINAPI PadRead(DWORD index, GamePad* state) { return Answer(padOriginal, index, state); }
+DWORD WINAPI PadReadEx(DWORD index, GamePad* state) { return Answer(padExOriginal, index, state); }
+
+// Points the game's own imports of the controller read at ours. They may be by name or by number.
+void HookPad() {
+    static bool tried = false;
+    if (tried) return;
+    tried = true;
+    const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    const auto& imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    int hooked = 0;
+    for (auto* dll = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + imports.VirtualAddress);
+         imports.Size && dll->Name; ++dll) {
+        if (_strnicmp(reinterpret_cast<const char*>(base + dll->Name), "xinput", 6) != 0 || !dll->OriginalFirstThunk)
+            continue;
+        const auto* names = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + dll->OriginalFirstThunk);
+        auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + dll->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++slots) {
+            bool plain = false, extended = false;
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) {
+                plain = IMAGE_ORDINAL(names->u1.Ordinal) == 2;
+                extended = IMAGE_ORDINAL(names->u1.Ordinal) == 100;
+            } else {
+                const auto* by = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
+                plain = std::strcmp(by->Name, "XInputGetState") == 0;
+            }
+            if (!plain && !extended) continue;
+            DWORD protection = 0;
+            if (!VirtualProtect(slots, sizeof(*slots), PAGE_READWRITE, &protection)) continue;
+            (plain ? padOriginal : padExOriginal) = reinterpret_cast<PadFn>(slots->u1.Function);
+            slots->u1.Function = reinterpret_cast<std::uintptr_t>(plain ? &PadRead : &PadReadEx);
+            VirtualProtect(slots, sizeof(*slots), protection, &protection);
+            ++hooked;
+        }
+    }
+    if (hooked) spdlog::info("Cover: lean aims ({} controller read hooked)", hooked);
+    else spdlog::warn("Cover: the game's controller read was not found, lean will not aim by itself");
+}
+
+void HoldAim(bool on) {
+    holdAim = on;
+    Scintilla::Live::SetAimHeld(on);
+}
 unsigned shots = 0;
 
 // Where the shot will leave from, sideways of the character, so the log shows whether leaning moves it.
@@ -48,7 +108,11 @@ void Stand(RE::PlayerCharacter& player, bool up) {
     if (up == stood) return;
     stood = up;
     player.SetSneaking(!up);
-    spdlog::info("Cover: {} (crouched now: {})", up ? "standing to look over" : "back down", player.IsSneaking());
+    // Setting it changes the state; the animation has to be told to move.
+    static const RE::BSFixedString rise{"sneakStop"}, duck{"sneakStart"};
+    const bool played = player.NotifyAnimationGraphImpl(up ? rise : duck);
+    spdlog::info("Cover: {} (crouched now: {}, animation {})", up ? "standing to look over" : "back down",
+        player.IsSneaking(), played ? "taken" : "refused");
 }
 
 // Puts the character back where the game had it, for whatever it has not already rewritten itself.
@@ -69,7 +133,8 @@ void ConfigureCover(bool enabled) {
 }
 
 void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
-    if (menu) return;
+    HookPad();
+    if (menu) { HoldAim(false); return; }
     const double dt = std::clamp<double>(delta, 0.0, 0.1);
     auto* camera = RE::PlayerCamera::GetSingleton();
     const auto* view = RE::Main::WorldRootCamera();
@@ -79,6 +144,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player);
     if (!able) {
+        HoldAim(false);
         anchored = false;
         anchor.Reset();
         Stand(player, false);
@@ -88,6 +154,9 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
     if (std::hypot(x, y) > 1e-5) facing = std::atan2(-y, x);
 
+    // Only with a weapon out, as leaning without aiming looks wrong.
+    held = held && player.GetWeaponMagicDrawn();
+    HoldAim(held);
     const auto pad = Scintilla::Live::ReadPadAim();
     if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
     anchored = held;
@@ -145,6 +214,7 @@ void ShiftBody() {
 CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}; }
 
 void ResetCover() {
+    HoldAim(false);
     anchor.Reset();
     anchored = fired = stood = checked = false;
     moved = nullptr;

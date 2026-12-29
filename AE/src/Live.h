@@ -91,6 +91,7 @@ struct NativeHudRequest {
 };
 NativeHudSnapshot LatestNativeHud();
 struct PadAim { double x = 0, y = 0; unsigned buttons = 0; bool aim = false, attack = false; double lx = 0, ly = 0; };
+void SetAimHeld(bool on);  // the plugin is aiming for the player, as if the left trigger were held
 PadAim ReadPadAim();  // the right stick and the buttons held, straight from the controller
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
