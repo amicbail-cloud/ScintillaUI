@@ -9,7 +9,6 @@ namespace Scintilla::Cover {
 inline constexpr double kMostLean = 48.0;                  // how far the gun moves at full stick, game units
 inline constexpr double kTilt = 0.17;                      // radians of body tilt at full stick
 inline constexpr double kDead = 0.2, kFull = 0.95;         // the part of the stick's travel that counts
-inline constexpr double kRise = 30.0;                      // how far up at full stick, still crouched, game units
 
 inline double Stick(double v) {
     if (!std::isfinite(v)) return 0;
@@ -29,7 +28,7 @@ public:
         if (to == 0 && rise_ < 0.005) rise_ = 0;
     }
     void Reset() { lean_ = rise_ = 0; }
-    double Rise() const { return rise_; }                            // 0 down to 1 as high as the crouch stretches
+    double Rise() const { return rise_; }                            // 0 crouched to 1 standing height
     double Amount() const { return lean_; }                          // -1 full left to 1 full right
     int Side() const { return lean_ < 0 ? -1 : 1; }
     double Offset() const { return lean_ * kMostLean; }              // sideways, right positive

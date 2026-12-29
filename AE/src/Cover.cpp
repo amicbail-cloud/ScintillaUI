@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "Cover.h"
+#include "Pose.h"
 #include "CoverCore.h"
 #include "PoseCore.h"
 #include "Live.h"
@@ -19,7 +20,6 @@ int convention = -1;  // whether stored rotations are transposed; learnt from th
 bool checked = false;
 Anchor anchor;
 
-double lift = 0;  // how far the drawn character and the camera are moved up; the legs are stretched to match
 
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
 std::atomic<bool> holdAim{false};
@@ -140,7 +140,6 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
         HoldAim(false);
         anchored = false;
         anchor.Reset();
-        lift = 0;
         RestoreBody(player.Get3D());
         return;
     }
@@ -154,7 +153,16 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
     anchored = held;
     anchor.Step(held, pad.lx, pad.ly, player.IsSneaking(), dt);
-    lift = anchor.Rise() * kRise;
+    static int said = 0;
+    static double highest = 0;
+    if (anchor.Rise() > highest) highest = anchor.Rise();
+    if (anchor.Rise() == 0 && highest > 0.2) {
+        if (said < 30) {
+            ++said;
+            spdlog::info("Cover: rose to {:.0f}% of standing (crouched: {})", highest * 100, player.IsSneaking());
+        }
+        highest = 0;
+    }
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
 
@@ -173,7 +181,7 @@ void ShiftBody() {
     const RE::NiMatrix3 plain = moved == model && Same(model->local.rotate, ourTurn) ? gameTurn : model->local.rotate;
     if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
     const double amount = anchor.Amount();
-    if (amount == 0 && lift == 0) {
+    if (amount == 0) {
         RestoreBody(model);
         return;
     }
@@ -190,7 +198,7 @@ void ShiftBody() {
     // The tilt carries the gun part of the way; the move makes up the rest.
     const double across = anchor.Side() * std::fmax(0.0, std::abs(anchor.Offset()) - std::abs(std::sin(tilt)) * height);
     const Vec by = Right(facing) * across;
-    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), static_cast<float>(gameAt.z + lift)};
+    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
     Mat stored{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];
@@ -205,13 +213,12 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset(), lift}; }
+CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset(), RiseHeight(), anchor.Rise()}; }
 
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
     anchored = fired = checked = false;
-    lift = 0;
     moved = nullptr;
     shots = 0;
 }

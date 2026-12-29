@@ -98,39 +98,26 @@ inline Look WantedLook(double bodyYaw, double cameraYaw, double cameraPitch) {
     return {std::clamp(yaw, -kHeadYaw, kHeadYaw), std::clamp(cameraPitch * 0.7, -kHeadPitch, kHeadDown)};
 }
 
-// As HeadTurn, for the nod: downwards is positive.
-inline double HeadNod(double animated, double wanted) {
-    if (!std::isfinite(animated) || !std::isfinite(wanted)) return 0;
-    const double share = std::clamp(std::abs(wanted) / 0.15, 0.0, 1.0);
-    return std::clamp(animated + (wanted - animated) * share, -kHeadPitch, kHeadDown) - animated;
+// How much to take off the nod (downwards positive) once `added` has gone on to the animation, so the head stays
+// within its limits. Nothing while it is inside them.
+inline double NodExcess(double animated, double added) {
+    if (!std::isfinite(animated) || !std::isfinite(added)) return 0;
+    const double nod = animated + added;
+    return std::clamp(nod, -kHeadPitch, kHeadDown) - nod;
 }
 
 inline double Dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline double Length(Vec a) { return std::sqrt(Dot(a, a)); }
 inline Vec Cross(Vec a, Vec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 
-// The shortest turn that takes the direction of `from` to that of `to`.
-inline Mat Between(Vec from, Vec to) {
-    const Vec axis = Cross(from, to);
-    const double s = Length(axis), c = Dot(from, to);
-    if (!(s > 1e-9)) return Identity();
-    return AboutAxis(axis * (1.0 / s), std::atan2(s, c));
-}
-
-// Where the knee goes for the foot to reach `target` from the same hip, bending the way it already does. The leg's
-// bones keep their lengths, so a target out of reach is approached as far as the leg goes.
-inline Vec Knee(Vec hip, Vec knee, Vec foot, Vec target) {
-    const double a = Length(knee - hip), b = Length(foot - knee);
-    const Vec way = target - hip;
-    const double far_ = Length(way);
-    if (!(a > 1e-6) || !(b > 1e-6) || !(far_ > 1e-6)) return knee;
-    const Vec u = way * (1.0 / far_);
-    const double d = std::clamp(far_, std::abs(a - b) + 0.01, (a + b) * 0.998);
-    Vec side = (knee - hip) - u * Dot(knee - hip, u);
-    if (!(Length(side) > 1e-6)) return knee;
-    side = side * (1.0 / Length(side));
-    const double along = (a * a - b * b + d * d) / (2 * d);
-    return hip + u * along + side * std::sqrt(std::max(0.0, a * a - along * along));
+// Part of the way (0 to 1) from one rotation to another, along the single turn that joins them.
+inline Mat Blend(const Mat& from, const Mat& to, double t) {
+    const Mat d = Multiply(to, Transpose(from));
+    const double angle = std::acos(std::clamp((d[0][0] + d[1][1] + d[2][2] - 1) / 2, -1.0, 1.0));
+    const Vec axis{d[2][1] - d[1][2], d[0][2] - d[2][0], d[1][0] - d[0][1]};
+    const double size = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+    if (!(size > 1e-9)) return t < 0.5 ? from : to;
+    return Multiply(AboutAxis(axis * (1.0 / size), angle * t), from);
 }
 
 inline double Approach(double now, double want, double speed, double dt) {

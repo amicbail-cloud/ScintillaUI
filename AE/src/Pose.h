@@ -10,4 +10,5 @@ void ConfigurePose(bool lean, int headTracking);  // head: 0 off, 1 targeted, 2 
 void InstallPose();
 void PoseStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetPose();
+double RiseHeight();  // how far the hips have come up out of the crouch, game units
 }

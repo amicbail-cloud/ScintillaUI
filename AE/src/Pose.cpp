@@ -18,7 +18,9 @@ int headMode = 1;
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
 std::atomic<bool> limitHead{false}, limitNod{false};
-std::atomic<float> rise{0};  // how far the whole character has been lifted out of the crouch
+std::atomic<float> rise{0};      // how far from the crouch to standing the hips and legs are drawn, 0 to 1
+std::atomic<float> risen{0};     // the height that added
+std::atomic<int> standing{-1};   // how good a standing pose this moment would be to remember; -1 for none
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 
 // Main thread only.
@@ -138,25 +140,107 @@ int Find(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name) {
     return -1;
 }
 
-// The character has been lifted; this stretches a crouched leg so its foot stays where it was on the ground.
-void Plant(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& thigh, const RE::BSFixedString& calf,
-    const RE::BSFixedString& foot, double lifted) {
-    const int t = Find(tree, thigh), c = Find(tree, calf), f = Find(tree, foot);
-    if (t < 0 || c < 0 || f < 0 || !Under(tree, c, t) || !Under(tree, f, c)) {
-        static bool told = false;
-        if (!told) spdlog::warn("Pose: leg bones not found as expected, feet will lift when rising");
-        told = true;
-        return;
+// Rising out of a crouch is drawn by taking the hips and legs towards how they were last seen standing. The arms,
+// gun and head hang from them as animated, so they stay as they were.
+constexpr int kRisers = 8;
+const char* const kRiserNames[kRisers]{"COM", "Pelvis", "LLeg_Thigh", "LLeg_Calf", "LLeg_Foot", "RLeg_Thigh",
+    "RLeg_Calf", "RLeg_Foot"};
+struct Rel { Mat turn; Vec at; };  // a bone as it sits on its parent
+struct Stance { Rel bone[kRisers]; int quality = -1; } upright;
+
+// A bone's rotation as one that carries its own directions into the world.
+Mat Into(const RE::NiTransform& world, bool transposed) {
+    const Mat m = Read(world.rotate);
+    return transposed ? Transpose(m) : m;
+}
+
+Rel Relative(const RE::BSFlattenedBoneTree& tree, int bone, bool transposed) {
+    const auto& above = tree.bone[tree.bone[bone].parent].world;
+    const auto& own = tree.bone[bone].world;
+    const Mat back = Transpose(Into(above, transposed));
+    const double scale = above.scale > 0 ? above.scale : 1.0;
+    return {Multiply(back, Into(own, transposed)),
+        Apply(back, Read(own.translate) - Read(above.translate)) * (1.0 / scale)};
+}
+
+// Which way round stored rotations go, and where the named bones are. False if the skeleton is not as expected.
+bool Frame(const RE::BSFlattenedBoneTree& tree, int (&index)[kRisers], bool& transposed) {
+    static const RE::BSFixedString names[kRisers]{kRiserNames[0], kRiserNames[1], kRiserNames[2], kRiserNames[3],
+        kRiserNames[4], kRiserNames[5], kRiserNames[6], kRiserNames[7]};
+    for (int k = 0; k < kRisers; ++k) {
+        index[k] = -1;
+        for (int i = 0; i < tree.boneCount; ++i)
+            if (tree.bone[i].name == names[k]) { index[k] = i; break; }
+        const int parent = index[k] < 0 ? -1 : tree.bone[index[k]].parent;
+        if (parent < 0 || parent >= tree.boneCount) {
+            static bool told = false;
+            if (!told) spdlog::warn("Pose: no {} bone, cannot rise out of the crouch", kRiserNames[k]);
+            told = true;
+            return false;
+        }
     }
-    const auto at = [&](int i) { return Read(tree.bone[i].world.translate); };
-    const Vec hip = at(t), knee = at(c), ankle = at(f);
-    const Vec target = ankle - Vec{0, 0, lifted};
-    const Vec bend = Knee(hip, knee, ankle, target);
-    const Mat upper = Between(knee - hip, bend - hip);
-    Turn(tree, thigh, upper);
-    const Mat lower = Between(at(f) - at(c), target - at(c));
-    Turn(tree, calf, lower);
-    Turn(tree, foot, Transpose(Multiply(lower, upper)));  // the foot stays flat
+    const auto& leg = tree.bone[index[3]];
+    const auto& above = tree.bone[leg.parent].world;
+    transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale, Read(leg.local.translate),
+        Read(leg.world.translate));
+    return true;
+}
+
+void Remember(const RE::BSFlattenedBoneTree& tree, int quality) {
+    int index[kRisers];
+    bool transposed = false;
+    if (!Frame(tree, index, transposed)) return;
+    for (int k = 0; k < kRisers; ++k) upright.bone[k] = Relative(tree, index[k], transposed);
+    if (quality > upright.quality) spdlog::info("Pose: standing pose learnt (quality {})", quality);
+    upright.quality = quality;
+}
+
+// Returns how far up the hips went.
+double Rise(RE::BSFlattenedBoneTree& tree, double share) {
+    int index[kRisers];
+    bool transposed = false;
+    if (upright.quality < 0 || !Frame(tree, index, transposed)) return 0;
+    const int root = index[0];
+    const int count = tree.boneCount;
+    // Where each bone under the hips sits on its parent, as animated, with the named ones taken towards standing.
+    std::vector<int> under;
+    std::vector<Rel> rel;
+    for (int i = 0; i < count; ++i) {
+        const int parent = tree.bone[i].parent;
+        if (parent < 0 || parent >= count || !Under(tree, i, root)) continue;
+        Rel r = Relative(tree, i, transposed);
+        for (int k = 0; k < kRisers; ++k)
+            if (index[k] == i) {
+                r.turn = Blend(r.turn, upright.bone[k].turn, share);
+                r.at = r.at + (upright.bone[k].at - r.at) * share;
+            }
+        under.push_back(i);
+        rel.push_back(r);
+    }
+    const float was = tree.bone[root].world.translate.z;
+    // Put together again from the top down: a parent before its children, however the array is ordered.
+    std::vector<char> done(static_cast<std::size_t>(count), 1);
+    for (const int i : under) done[i] = 0;
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (std::size_t n = 0; n < under.size(); ++n) {
+            const int i = under[n];
+            const int parent = tree.bone[i].parent;
+            if (done[i] || !done[parent]) continue;
+            const auto& above = tree.bone[parent].world;
+            const Mat frame = Into(above, transposed);
+            auto& world = tree.bone[i].world;
+            const RE::NiTransform before = world;
+            const Mat turn = Multiply(frame, rel[n].turn);
+            const Vec at = Read(above.translate) + Apply(frame, rel[n].at) * (above.scale > 0 ? above.scale : 1.0);
+            Write(transposed ? Transpose(turn) : turn, world.rotate);
+            world.translate = {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(at.z)};
+            changed.push_back({i, before, world});
+            done[i] = 1;
+            moved = true;
+        }
+    }
+    return std::clamp<double>(tree.bone[root].world.translate.z - was, 0.0, 80.0);
 }
 
 // Carries the turned bones to the nodes that hang meshes and the weapon.
@@ -186,21 +270,21 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
     }
-    if (const double lifted = rise.load(); lifted > 0.5) {
-        static const RE::BSFixedString lt{"LLeg_Thigh"}, lc{"LLeg_Calf"}, lf{"LLeg_Foot"}, rt{"RLeg_Thigh"},
-            rc{"RLeg_Calf"}, rf{"RLeg_Foot"};
-        Plant(tree, lt, lc, lf, lifted);
-        Plant(tree, rt, rc, rf, lifted);
-    }
-    double turn = y, nod = v;
+    const double share = rise.load();
+    if (const int quality = standing.load(); quality >= 0 && quality >= upright.quality) Remember(tree, quality);
+    risen = static_cast<float>(share > 0.005 ? Rise(tree, std::min(share, 1.0)) : 0.0);
+    double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
             turn = HeadTurn(facing->turn, y);
-            if (limitNod.load()) nod = HeadNod(facing->nod, v);
+            facingNow = facing->turn + turn;
+            if (limitNod.load()) excess = NodExcess(facing->nod, v);
         }
-    if (std::abs(turn) > 0.002 || std::abs(nod) > 0.002) {
+    if (std::abs(turn) > 0.002 || std::abs(v) > 0.002 || std::abs(excess) > 0.002) {
         const auto part = [&](double share) {
-            return Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -nod * share));
+            const Mat look = Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -v * share));
+            // Anything past the nod's limit is taken off about the way the head now faces, so it cannot twist it.
+            return Multiply(AboutAxis(Right(heading + facingNow), -excess * share), look);
         };
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
@@ -265,11 +349,17 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     playerModel = able ? player.Get3D() : nullptr;
     limitHead = headMode != 0;
     limitNod = headMode != 0 && !FacingForAction();  // aiming poses the head itself
-    rise = static_cast<float>(CurrentLean().lift);
-
+    rise = static_cast<float>(CurrentLean().rise);
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
     const double moved = std::hypot(place.x - lastPlace.x, place.y - lastPlace.y);
+    {
+        // Aiming while standing still is the best pose to remember, then weapon out, then any standing still.
+        const bool still = able && have && moved < 0.5 && !player.IsSneaking() && CurrentLean().rise == 0;
+        standing = !still ? -1 : FacingForAction() ? 2 : player.GetWeaponMagicDrawn() ? 1 : 0;
+    }
+
+    if (!able) risen = 0;
     Lean wantLean;
     Look wantLook;
     if (able && have && dt > 0 && moved < 200) {  // further than that is a teleport or a load
@@ -315,6 +405,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     lookPitch = static_cast<float>(look.pitch);
 }
 
+double RiseHeight() { return risen.load(); }
+
 void ResetPose() {
     playerModel = nullptr;
     std::scoped_lock lock{guard};
@@ -324,5 +416,7 @@ void ResetPose() {
     look = {};
     have = false;
     rise = 0;
+    risen = 0;
+    standing = -1;
 }
 }
