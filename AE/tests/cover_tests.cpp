@@ -20,15 +20,17 @@ int main() {
     run(true, 0.5, 0, false);
     CHECK(a.Side() == 1 && a.Offset() > 14 && a.Offset() < 24);  // further the harder it is pushed
     run(true, 0, 1, false);
-    CHECK(!a.Up());                                       // already standing
+    CHECK(!a.Up() && a.Rise() == 0);                      // already standing
+    run(true, 0, 0.45, true);
+    CHECK(!a.Up() && a.Rise() > 0.2 && a.Rise() < 0.45);  // part way up, still in the crouch
     run(true, 0, 1, true);
-    CHECK(a.Up());
+    CHECK(a.Up() && a.Rise() > 0.99);
     run(true, 0, 1, false);
     CHECK(a.Up());                                        // stood up by this, so it stays up
-    run(true, 0, 0.45, false);
-    CHECK(a.Up());
+    run(true, 0, 0.55, false);
+    CHECK(a.Rise() > 0.4 && a.Rise() < 0.55);
     run(true, 0, 0, false);
-    CHECK(!a.Up());
+    CHECK(!a.Up() && a.Rise() == 0);
     run(false, 0, 0, false);
     CHECK(a.Amount() == 0 && a.View() == 0);
     std::printf("cover tests passed\n");

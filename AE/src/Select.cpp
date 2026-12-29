@@ -3,6 +3,8 @@
 #include "LockOn.h"
 #include "Movement.h"
 #include "SelectCore.h"
+#include "HeadCore.h"
+#include "Mods.h"
 #include <REL/Trampoline.h>
 
 // The game casts a ray from the crosshair and asks what reference it hit. In third person that answer is replaced
@@ -23,6 +25,12 @@ RE::ObjectRefHandle offered;  // what to answer with; empty for none
 RE::ObjectRefHandle shown;    // what the last answer was, which is what the prompt names
 std::uint32_t offeredID = 0;
 bool active = false, overrode = false;
+bool watching = false;  // what the prompt names is noted, whether or not the pick is being changed
+
+Scintilla::Head::Glance glance;
+RE::ObjectRefHandle interesting, talker;
+double interestWait = 0, talkerWait = 0, talking = 0, interestStep = 0;
+unsigned talkReports = 0, glanceReports = 0;
 unsigned reports = 0;
 
 using Find = RE::TESObjectREFR* (*)(RE::NiAVObject*);
@@ -66,9 +74,10 @@ void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
 RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
     auto* found = activateOriginal(object);
     overrode = false;
-    if (!active) return found;
+    if (!watching) return found;
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player) return found;
+    if (!active) { Note(*player, found); return found; }
     // The crosshair on something usable within reach always wins.
     if (found && Usable(*player, *found) && InReach(*player, *found)) { Note(*player, found); return found; }
     const auto ref = offered.get();
@@ -107,6 +116,73 @@ bool Busy() {
 
 }
 
+double Flat(const RE::NiPoint3& a, const RE::NiPoint3& b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+// Radians between where `from` faces and the way to `to`.
+double OffHeading(const RE::TESObjectREFR& from, const RE::NiPoint3& to) {
+    const auto& a = from.data.location;
+    return std::abs(std::remainder(std::atan2(to.x - a.x, to.y - a.y) - from.data.angle.z, 2.0 * std::numbers::pi));
+}
+
+std::optional<RE::NiPoint3> Face(const RE::TESObjectREFR& ref) {
+    auto* model = ref.Get3D();
+    if (!model) return std::nullopt;
+    static const RE::BSFixedString head{"HEAD"};
+    if (const auto* node = model->GetObjectByName(head)) return node->world.translate;
+    return model->worldBound.center;
+}
+
+bool Person(const RE::Actor& actor) {
+    bool person = false;
+    if (actor.race)
+        actor.race->ForEachKeyword([&](RE::BGSKeyword* keyword) {
+            if (keyword && keyword->GetFormID() == 0x00013794) person = true;  // ActorTypeNPC
+            return person ? RE::BSContainer::ForEachResult::kStop : RE::BSContainer::ForEachResult::kContinue;
+        });
+    return person;
+}
+
+const RE::TESObjectWEAP::InstanceData* Instance(const RE::ExtraDataList* extra) {
+    const auto* data = extra ? extra->GetByType<RE::ExtraInstanceData>() : nullptr;
+    return data ? static_cast<const RE::TESObjectWEAP::InstanceData*>(data->data.get()) : nullptr;
+}
+
+// Damage of the gun in hand; 0 without one.
+int DamageInHand(RE::PlayerCharacter& player) {
+    auto* process = player.currentProcess;
+    auto* middleHigh = process ? process->middleHigh : nullptr;
+    if (!middleHigh) return 0;
+    RE::BSAutoLock lock{middleHigh->equippedItemsLock};
+    for (auto& equipped : middleHigh->equippedItems) {
+        auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (!weapon || equipped.equipIndex.index != 0 || weapon->weaponData.type.get() != RE::WEAPON_TYPE::kGun) continue;
+        const auto* instance = static_cast<const RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
+        return instance ? instance->attackDamage : weapon->weaponData.attackDamage;
+    }
+    return 0;
+}
+
+std::optional<Scintilla::Head::Kind> Interesting(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, int inHand) {
+    using Kind = Scintilla::Head::Kind;
+    if (&ref == &player || ref.IsDisabled() || ref.IsDeleted() || !ref.Get3D()) return std::nullopt;
+    auto* base = ref.GetObjectReference();
+    if (!base) return std::nullopt;
+    if (auto* actor = ref.As<RE::Actor>()) {
+        if (actor->IsDead(false)) return Kind::Body;
+        return Person(*actor) ? std::nullopt : std::optional(Kind::Creature);
+    }
+    if (base->GetFormID() == 0x0000000F) return Kind::Caps;
+    if (auto* weapon = base->As<RE::TESObjectWEAP>()) {
+        const auto* extra = ref.extraList.get();
+        if (!Scintilla::Mods::LegendaryEffects(extra).empty()) return Kind::Weapon;
+        if (weapon->weaponData.type.get() != RE::WEAPON_TYPE::kGun || inHand <= 0) return std::nullopt;
+        const auto* instance = Instance(extra);
+        const int damage = instance ? instance->attackDamage : weapon->weaponData.attackDamage;
+        if (damage > inHand) return Kind::Weapon;
+    }
+    return std::nullopt;
+}
+
 void ConfigureSelect(bool enabled) {
     wanted = enabled;
     spdlog::info("Select: {}", wanted ? "on" : "off");
@@ -137,10 +213,12 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     auto* camera = RE::PlayerCamera::GetSingleton();
     const auto* view = RE::Main::WorldRootCamera();
     // Not while aiming or fighting with the weapon up: the crosshair is being used for that.
-    active = wanted && !menu && camera && view && camera->currentState &&
+    watching = !menu && camera && view && camera->currentState &&
         camera->currentState->id.get() == RE::CameraStates::k3rdPerson && !FacingForAction() && !Busy() &&
         player.lifeState == 0 && !RE::PowerArmor::ActorInPowerArmor(player);
-    if (!active) { offered = {}; offeredID = 0; shown = {}; return; }
+    active = watching && wanted;
+    if (!watching) shown = {};
+    if (!active) { offered = {}; offeredID = 0; return; }
     if ((wait -= delta) > 0) return;
     wait = kLookSeconds;
 
@@ -195,7 +273,79 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
 
 std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player) {
     const auto ref = shown.get();
-    if (!active || !ref || !ref->Get3D() || !InReach(player, *ref)) return std::nullopt;
+    if (!watching || !ref || !ref->Get3D() || !InReach(player, *ref)) return std::nullopt;
+    return ref->Get3D()->worldBound.center;
+}
+
+std::optional<RE::NiPoint3> TalkerPoint(RE::PlayerCharacter& player, float delta) {
+    if ((talkerWait -= delta) <= 0) {
+        talkerWait = 0.25;
+        RE::ObjectRefHandle found;
+        double nearest = 350.0;
+        if (auto* lists = RE::ProcessLists::GetSingleton())
+            for (const auto& handle : lists->highActorHandles) {
+                const auto actor = handle.get();
+                if (!actor || actor.get() == &player || actor->IsDead(false) || !actor->Get3D()) continue;
+                const double distance = Flat(player.data.location, actor->data.location);
+                // Talking to the character: close, facing them, not an enemy, and a voice line playing.
+                if (distance >= nearest || OffHeading(*actor, player.data.location) > 1.0) continue;
+                if (actor->GetHostileToActor(&player)) continue;
+                const auto* high = actor->currentProcess ? actor->currentProcess->high : nullptr;
+                const float voice = actor->voiceTimer, lines = high ? high->voiceTimer : 0.0F;
+                if (!(voice > 0 || lines > 0 || actor->IsTalking())) continue;
+                nearest = distance;
+                found = RE::ObjectRefHandle{actor->GetHandle()};
+                if (talkReports < 20) {
+                    ++talkReports;
+                    spdlog::info("Head: {:08X} is talking (timers {:.2f} {:.2f}, state {})", actor->GetFormID(), voice,
+                        lines, high ? static_cast<int>(high->voiceState.get()) : -1);
+                }
+            }
+        talker = found;
+        // A voice that never stops is not a conversation.
+        talking = found ? talking + 0.25 : 0;
+    }
+    const auto ref = talker.get();
+    return ref && talking < 20 ? Face(*ref) : std::nullopt;
+}
+
+std::optional<RE::NiPoint3> InterestPoint(RE::PlayerCharacter& player, float delta) {
+    interestStep += delta;
+    if ((interestWait -= delta) <= 0) {
+        interestWait = 0.2;
+        const int inHand = DamageInHand(player);
+        const auto& at = player.data.location;
+        std::vector<Scintilla::Head::Sight> seen;
+        std::vector<RE::TESObjectREFR*> refs;
+        if (auto* world = RE::TES::GetSingleton())
+            world->ForEachReferenceInRange(at, static_cast<float>(Scintilla::Head::kNotice), [&](RE::TESObjectREFR* ref) {
+                if (!ref || std::abs(ref->data.location.z - at.z) > 200) return RE::BSContainer::ForEachResult::kContinue;
+                const auto kind = Interesting(player, *ref, inHand);
+                if (!kind) return RE::BSContainer::ForEachResult::kContinue;
+                const auto& centre = ref->Get3D()->worldBound.center;
+                const RE::NiPoint3 head{at.x, at.y, at.z + 105.0F};
+                const double off = OffHeading(player, centre), distance = Flat(at, centre);
+                if (off <= Scintilla::Head::kSide && CanSee(player, *ref, head, centre)) {
+                    seen.push_back({ref->GetFormID(), *kind, distance, off});
+                    refs.push_back(ref);
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+        const auto id = glance.Step(seen, std::min(interestStep, 0.5));
+        interestStep = 0;
+        RE::ObjectRefHandle next;
+        for (std::size_t i = 0; i < seen.size(); ++i)
+            if (seen[i].id == id) {
+                next = RE::ObjectRefHandle{refs[i]->GetHandle()};
+                if (next != interesting && glanceReports < 30) {
+                    ++glanceReports;
+                    spdlog::info("Head: glancing at {:08X} (kind {})", id, static_cast<int>(seen[i].kind));
+                }
+            }
+        interesting = next;
+    }
+    const auto ref = interesting.get();
+    if (!ref || !ref->Get3D()) return std::nullopt;
     return ref->Get3D()->worldBound.center;
 }
 
@@ -203,7 +353,11 @@ void ResetSelect() {
     shown = {};
     offered = {};
     offeredID = 0;
-    active = overrode = false;
+    active = overrode = watching = false;
     reports = 0;
+    glance.Reset();
+    interesting = talker = {};
+    interestWait = talkerWait = talking = interestStep = 0;
+    talkReports = glanceReports = 0;
 }
 }

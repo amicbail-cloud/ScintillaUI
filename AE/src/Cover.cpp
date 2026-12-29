@@ -19,6 +19,12 @@ int convention = -1;  // whether stored rotations are transposed; learnt from th
 bool checked = false;
 Anchor anchor;
 
+// Rising is shown by holding the head at the height asked for, whichever animation is playing, so the stance can
+// change part way without a jump.
+double crouchHead = 0, standHead = 0;  // head over the character's feet, as last seen in each stance
+double settled = 0;                    // seconds since the stance last changed
+double lift = 0;                       // how far the drawn character and the camera are moved up
+
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
 std::atomic<bool> holdAim{false};
 struct GamePad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
@@ -107,6 +113,7 @@ bool Same(const RE::NiMatrix3& a, const RE::NiMatrix3& b) {
 void Stand(RE::PlayerCharacter& player, bool up) {
     if (up == stood) return;
     stood = up;
+    settled = 0;
     player.SetSneaking(!up);
     // Setting it changes the state; the animation has to be told to move.
     static const RE::BSFixedString rise{"sneakStop"}, duck{"sneakStart"};
@@ -147,6 +154,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
         HoldAim(false);
         anchored = false;
         anchor.Reset();
+        lift = 0;
         Stand(player, false);
         RestoreBody(player.Get3D());
         return;
@@ -162,6 +170,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     anchored = held;
     anchor.Step(held, pad.lx, pad.ly, player.IsSneaking(), dt);
     Stand(player, anchor.Up());
+    settled += dt;
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
 
@@ -179,7 +188,22 @@ void ShiftBody() {
     const RE::NiMatrix3 plain = moved == model && Same(model->local.rotate, ourTurn) ? gameTurn : model->local.rotate;
     if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
     const double amount = anchor.Amount();
-    if (amount == 0) {
+    const double rise = anchor.Rise();
+    lift = 0;
+    static const RE::BSFixedString headName{"HEAD"};
+    if (const auto* head = model->GetObjectByName(headName)) {
+        const double height = head->world.translate.z - model->world.translate.z;
+        if (height > 20 && height < 200) {
+            if (settled > 0.6 && rise == 0) (player->IsSneaking() ? crouchHead : standHead) = height;
+            if (settled > 0.6 && anchor.Up() && rise > 0.95) standHead = height;
+            const bool rising = rise > 0 || (settled < 0.6 && crouchHead > 0 && player->IsSneaking());
+            if (rising && crouchHead > 0) {
+                const double full = standHead > crouchHead + 10 ? standHead - crouchHead : kUsualRise;
+                lift = std::clamp(crouchHead + rise * full - height, -60.0, 60.0);
+            }
+        }
+    }
+    if (amount == 0 && lift == 0) {
         RestoreBody(model);
         return;
     }
@@ -196,7 +220,7 @@ void ShiftBody() {
     // The tilt carries the gun part of the way; the move makes up the rest.
     const double across = anchor.Side() * std::fmax(0.0, std::abs(anchor.Offset()) - std::abs(std::sin(tilt)) * height);
     const Vec by = Right(facing) * across;
-    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
+    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), static_cast<float>(gameAt.z + lift)};
     Mat stored{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];
@@ -211,12 +235,13 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}; }
+CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset(), lift}; }
 
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
     anchored = fired = stood = checked = false;
+    crouchHead = standHead = lift = settled = 0;
     moved = nullptr;
     shots = 0;
 }

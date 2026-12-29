@@ -34,7 +34,7 @@ int main() {
     CHECK(std::abs(WantedLook(3.1, -3.1, 0).yaw - (2 * std::numbers::pi - 6.2)) < 1e-9);
 
     CHECK(HeadTurn(0, 0) == 0 && std::abs(HeadTurn(0, 1.0) - 1.0) < 1e-9);
-    CHECK(std::abs(HeadTurn(1.0, 1.2) - 0.2) < 1e-9);             // not added on top of the animation
+    CHECK(std::abs(HeadTurn(0.6, 0.9) - 0.3) < 1e-9);             // not added on top of the animation
     CHECK(std::abs(HeadTurn(2.0, 0) - (kMostHeadTurn - 2.0)) < 1e-9);
     CHECK(std::abs(HeadTurn(-2.0, 0) - (2.0 - kMostHeadTurn)) < 1e-9);
     CHECK(HeadTurn(0.8, 0) == 0);

@@ -785,12 +785,14 @@ void ShiftCamera() {
         const double there = lean.side * (across + std::abs(lean.offset));
         shift += (there - (side + shift)) * lean.blend;
     }
-    if (shift == 0.0 && !placed) return;
+    const double up = CurrentLean().lift;
+    if (shift == 0.0 && up == 0.0 && !placed) return;
     ourPlace = gamePlace;
     ourPlace.x += static_cast<float>(x / length * shift);
     ourPlace.y += static_cast<float>(y / length * shift);
+    ourPlace.z += static_cast<float>(up);
     root->local.translate = ourPlace;
-    placed = shift != 0.0;
+    placed = shift != 0.0 || up != 0.0;
     RE::NiUpdateData update;
     root->Update(update);  // carries the move down to the camera that draws
 }
@@ -856,7 +858,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
         choice("iLeanButton", 0));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
-    ConfigurePose(choice("bLeanIntoTurns", 1) != 0, choice("bHeadTracking", 1) != 0);
+    ConfigurePose(choice("bLeanIntoTurns", 1) != 0, std::clamp(choice("iHeadTracking", 1), 0, 2));
     ConfigureSelect(choice("bEasySelection", 1) != 0);
     ConfigureCover(choice("bCoverLean", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),

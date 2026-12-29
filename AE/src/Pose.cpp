@@ -11,7 +11,8 @@ namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Pose;
 
-bool leanWanted = true, headWanted = true, installed = false;
+bool leanWanted = true, installed = false;
+int headMode = 1;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
@@ -189,9 +190,9 @@ void Pass(RE::BSFlattenedBoneTree* tree, RE::NiUpdateData& data, std::uint32_t f
 
 }
 
-void ConfigurePose(bool leanOn, bool headTracking) {
+void ConfigurePose(bool leanOn, int headTracking) {
     leanWanted = leanOn;
-    headWanted = headTracking;
+    headMode = headTracking;
 }
 
 void InstallPose() {
@@ -200,7 +201,7 @@ void InstallPose() {
     // Another head tracking plugin would turn the same bones.
     if (GetModuleHandleW(L"SmoothHeadtracking.dll")) {
         spdlog::warn("Pose: Smooth Headtracking is installed, leaving the head to it");
-        headWanted = false;
+        headMode = 0;
     }
     REL::Relocation<std::uintptr_t> table{ RE::VTABLE::BSFlattenedBoneTree[0] };
     const auto* slots = reinterpret_cast<const PassFn*>(table.address());
@@ -222,7 +223,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
-    limitHead = headWanted;
+    limitHead = headMode != 0;
 
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
@@ -236,18 +237,22 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         lastSpeed = speed;
         if (leanWanted && MovingFreely()) wantLean = WantedLean(speed, turnRate, smoothedAcceleration);
         // Not while facing the camera to shoot: the game is already aiming the body there.
-        const auto item = headWanted && !FacingForAction() ? SelectedPoint(player) : std::nullopt;
-        if (item) {
-            // At the thing the prompt names, rather than wherever the camera points.
-            const double dx = item->x - place.x, dy = item->y - place.y;
-            const double down = std::atan2(place.z + 110.0 - item->z, std::max(1.0, std::hypot(dx, dy)));
-            wantLook = WantedLook(yaw, std::atan2(dx, dy), down);
-        } else if (headWanted && !FacingForAction()) {
-            const auto& m = view->worldToCam;
-            const double x = m[0][0], y = m[0][1];
-            const double heading = std::atan2(-y, x);
-            const double down = -std::atan2(m[3][2], std::hypot(m[3][0], m[3][1]));
-            if (std::isfinite(heading) && std::hypot(x, y) > 1e-5) wantLook = WantedLook(yaw, heading, down);
+        if (headMode != 0 && !FacingForAction()) {
+            // Someone talking comes first, then what the prompt names, then (if curious) something passed by.
+            auto at = TalkerPoint(player, delta);
+            if (!at) at = SelectedPoint(player);
+            if (!at && headMode == 2) at = InterestPoint(player, delta);
+            if (at) {
+                const double dx = at->x - place.x, dy = at->y - place.y;
+                const double down = std::atan2(place.z + 110.0 - at->z, std::max(1.0, std::hypot(dx, dy)));
+                wantLook = WantedLook(yaw, std::atan2(dx, dy), down);
+            } else {
+                const auto& m = view->worldToCam;
+                const double x = m[0][0], y = m[0][1];
+                const double heading = std::atan2(-y, x);
+                const double down = -std::atan2(m[3][2], std::hypot(m[3][0], m[3][1]));
+                if (std::isfinite(heading) && std::hypot(x, y) > 1e-5) wantLook = WantedLook(yaw, heading, down);
+            }
         }
     } else {
         lastSpeed = 0;
@@ -259,8 +264,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
 
     lean.roll = Approach(lean.roll, wantLean.roll, 5.0, dt);
     lean.pitch = Approach(lean.pitch, wantLean.pitch, 5.0, dt);
-    look.yaw = Approach(look.yaw, wantLook.yaw, 6.0, dt);
-    look.pitch = Approach(look.pitch, wantLook.pitch, 6.0, dt);
+    look.yaw = Approach(look.yaw, wantLook.yaw, 8.0, dt);
+    look.pitch = Approach(look.pitch, wantLook.pitch, 8.0, dt);
     bodyYaw = static_cast<float>(yaw);
     roll = static_cast<float>(lean.roll);
     pitch = static_cast<float>(lean.pitch);

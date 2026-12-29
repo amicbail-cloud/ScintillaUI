@@ -10,6 +10,7 @@ struct CoverLean {
     int side = 1;        // -1 left, +1 right
     double blend = 0;    // how far the camera has gone over to that side, 0 to 1
     double offset = 0;   // sideways, game units, right positive
+    double lift = 0;  // how far up the camera goes with the character
 };
 void ConfigureCover(bool enabled);
 void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held);  // once per player update

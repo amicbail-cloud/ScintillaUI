@@ -76,10 +76,10 @@ inline Lean WantedLean(double speed, double turnRate, double acceleration) {
 
 struct Look { double yaw = 0, pitch = 0; };  // radians: yaw clockwise from the body, pitch downwards
 
-inline constexpr double kHeadYaw = 1.2, kHeadGiveUp = 2.0, kHeadPitch = 0.5;
+inline constexpr double kHeadYaw = 1.05, kHeadGiveUp = 2.0, kHeadPitch = 0.5;
 
 // The furthest the head may end up from where the body faces, however the turn came about.
-inline constexpr double kMostHeadTurn = 1.4;
+inline constexpr double kMostHeadTurn = 1.15;
 
 // The animation may already have turned the head (the game has head tracking of its own). This is what to add so the
 // head ends at `wanted`, or stays as animated when nothing is wanted, and never past the limit either way.
