@@ -299,6 +299,43 @@ void Settle(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         }
 }
 
+// The drawn gun does not always hang from a node the tree knows about, and is then left where the animation had it
+// while the hand moves away. Whatever was not carried is moved here, by as much as its bone moved.
+void CarryGun(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
+    static const RE::BSFixedString name{"Weapon"};
+    const int i = Find(tree, name);
+    const auto was = std::find_if(changed.begin(), changed.end(), [i](const Changed& c) { return c.index == i; });
+    if (i < 0 || was == changed.end()) return;
+    const int parent = tree.bone[i].parent;
+    if (parent < 0 || parent >= tree.boneCount) return;
+    auto* model = const_cast<RE::NiAVObject*>(playerModel.load());
+    auto* gun = model ? model->GetObjectByName(name) : nullptr;
+    if (!gun) return;
+    const RE::NiTransform& before = was->was;
+    const RE::NiTransform& after = tree.bone[i].world;
+    const Vec from = Read(before.translate), to = Read(after.translate), at = Read(gun->world.translate);
+    const double move = Length(to - from), toOld = Length(at - from), toNew = Length(at - to);
+    static int told = 0;
+    if (move > 5.0 && told < 3) {
+        ++told;
+        const char* over = gun->parent ? gun->parent->name.c_str() : nullptr;
+        spdlog::info("Pose: gun bone moved {:.0f}; drawn gun {:.0f} from old, {:.0f} from new; bone node {}, on '{}'",
+            move, toOld, toNew, tree.bone[i].node ? (tree.bone[i].node.get() == gun ? "is it" : "another") : "none",
+            over ? over : "?");
+    }
+    if (move < 0.5 || toNew <= toOld) return;  // already carried
+    const auto& above = tree.bone[parent].world;
+    const bool transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale,
+        Read(tree.bone[i].local.translate), to);
+    const Mat turn = Multiply(Into(after, transposed), Transpose(Into(before, transposed)));
+    const Vec moved = to + Apply(turn, at - from);
+    Write(Turned(Read(gun->world.rotate), turn, transposed), gun->world.rotate);
+    gun->world.translate = {static_cast<float>(moved.x), static_cast<float>(moved.y), static_cast<float>(moved.z)};
+    if (auto* node = gun->IsNode())
+        for (auto& child : node->children)
+            if (child) child->Update(data);
+}
+
 void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     if (!tree.bone || tree.boneCount <= 0 || tree.boneCount > 1024) return;
     changed.clear();
@@ -335,7 +372,10 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
     }
-    if (!changed.empty()) Settle(tree, data);
+    if (!changed.empty()) {
+        Settle(tree, data);
+        CarryGun(tree, data);
+    }
 }
 
 using PassFn = void (*)(RE::BSFlattenedBoneTree*, RE::NiUpdateData&, std::uint32_t);
