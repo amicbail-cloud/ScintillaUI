@@ -386,7 +386,7 @@
           "id": "bPerkAccuracy:Main",
           "text": "Perk accuracy",
           "type": "switcher",
-          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures.",
+          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

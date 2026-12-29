@@ -7,37 +7,41 @@ using namespace Scintilla::Accuracy;
 #define CHECK(x) do { if (!(x)) { std::printf("failed: %s (line %d)\n", #x, __LINE__); std::exit(1); } } while (0)
 
 int main() {
-    // A new character with the aim settled, standing, the target still.
+    // A new character (level 1, Perception 5, no perk) with a stock 10mm, aim settled, standing, the target still.
     auto gun = [](std::string_view type, double meters) {
-        Conditions c; c.type = type; c.meters = meters; c.aimSeconds = 3; return c;
+        Conditions c; c.type = type; c.meters = meters; c.aimSeconds = 3; c.sightedCone = 1.4; return c;
     };
     const auto pct = [](const Conditions& c) { return std::lround(Chance(c) * 100); };
+    CHECK(kGunPoints + kAimPoints + kStillPoints + kCrouchPoints + kLevelPoints + kPerceptionPoints + kPerkPoints == 100);
+    CHECK(pct(gun("pistol", 8)) == 46);
 
-    // The table players are told about: inside each sweet spot, and beyond it.
-    CHECK(pct(gun("shotgun", 3)) == 85 && pct(gun("shotgun", 15)) == 27);
-    CHECK(pct(gun("pistol", 8)) == 70 && pct(gun("pistol", 25)) == 34);
-    CHECK(pct(gun("automatic", 15)) == 60 && pct(gun("automatic", 3)) == 54);
-    CHECK(pct(gun("heavy", 25)) == 55 && pct(gun("launcher", 25)) == 55);
-    CHECK(pct(gun("rifle", 25)) == 65 && pct(gun("rifle", 70)) == 30);
-    CHECK(pct(gun("marksman", 40)) == 65 && pct(gun("marksman", 8)) == 36);
+    // What the player brings. A pipe pistol never gets a maxed character there; a tight gun does, up to the cap.
+    auto c = gun("pistol", 8);
+    c.sightedCone = 1.6; CHECK(pct(c) == 42);
+    c.level = 50; c.perception = 10; c.perkRank = 5; c.crouched = true; CHECK(pct(c) == 81);
+    c.perception = 15; CHECK(pct(c) == 81);
+    c.sightedCone = 0.5; CHECK(pct(c) == 95);
+    c.sightedCone = 0; CHECK(GunPoints(c) == kGunPoints);  // through a scope
+    c.sightedCone = 9; CHECK(std::abs(GunPoints(c) - 9) < 0.001);
+    c.type = "shotgun"; c.sightedCone = 10.8; CHECK(GunPoints(c) > 24 && GunPoints(c) < 25);
+    c = gun("pistol", 8); c.aimSeconds = 0; CHECK(pct(c) == 31);
+    c = gun("pistol", 8); c.playerSpeed = 4; CHECK(pct(c) == 36);
+    c.moveScale = 0.6; CHECK(pct(c) == 40);
+    CHECK(SettleSeconds(5) < SettleSeconds(0));
+
+    // What the shot takes away from the whole bar.
+    c = gun("rifle", 70); CHECK(pct(c) == 21);
+    c = gun("pistol", 8); c.targetSpeed = 4; CHECK(pct(c) == 31);
+    c = gun("pistol", 8); c.size = 0.4; CHECK(pct(c) == 18);
+    c.size = 2; CHECK(pct(c) == 71);
+    CHECK(InRange(gun("shotgun", 3)) == 1 && InRange(gun("shotgun", 15)) < 0.4 && InRange(gun("marksman", 8)) < 0.6);
     CHECK(std::string_view(RangeName(3)) == "very close" && std::string_view(RangeName(40)) == "long");
 
     // Level, Perception and the weapon perk widen the span.
-    auto far = gun("rifle", 50);
-    const auto rookie = pct(far);
-    far.level = 50; CHECK(Widening(far) > 1.14 && pct(far) > rookie);
-    far.perception = 9; far.perkWiden = 0.4; CHECK(std::abs(Widening(far) - 1.627) < 0.001 && pct(far) == 82);
-
-    // Penalties cut straight; bonuses close part of the gap and never reach certain.
-    auto c = gun("rifle", 25);
-    c.aimSeconds = 0; CHECK(pct(c) == 43);
-    c = gun("rifle", 25); c.targetSpeed = 4; CHECK(pct(c) == 44);
-    c = gun("rifle", 25); c.playerSpeed = 4; CHECK(pct(c) == 38);
-    c.moveScale = 0.6; CHECK(pct(c) == 49);
-    c = gun("rifle", 25); c.crouched = true; CHECK(pct(c) == 72);
-    c.level = 50; c.perception = 15; c.sightedCone = 0.3; CHECK(pct(c) <= 95 && pct(c) > 72);
-    c = gun("rifle", 25); c.size = 0.4; CHECK(pct(c) == 26);
-    CHECK(SettleSeconds(5) < SettleSeconds(0));
+    c = gun("rifle", 50);
+    const auto narrow = InRange(c);
+    c.level = 50; CHECK(Widening(c) > 1.14 && InRange(c) > narrow);
+    c.perception = 9; c.perkWiden = 0.4; CHECK(std::abs(Widening(c) - 1.627) < 0.001 && InRange(c) == 1);
 
     // The circle gives back the chance it was made for.
     for (const int pellets : {1, 8}) CHECK(std::abs(HitChance(CircleFor(0.4, 28, pellets), 28, pellets) - 0.4) < 1e-9);
@@ -54,15 +58,15 @@ int main() {
     c.targetSpeed = c.playerSpeed = 4; c.aimSeconds = 0; c.crouched = true; c.meters = 80;
     CHECK(sign(c, "target") == -1 && sign(c, "move") == -1 && sign(c, "aim") == -1 && sign(c, "range") == -1);
     CHECK(sign(c, "crouch") == 1);
-    c.sightedCone = 0.3; CHECK(sign(c, "gun") == 1);
-    c.sightedCone = 2.0; CHECK(sign(c, "gun") == -1);
+    c.sightedCone = 0.6; CHECK(sign(c, "gun") == 1);
+    c.sightedCone = 1.8; CHECK(sign(c, "gun") == -1);
 
     const auto percent = [](double chance) { return std::lround(chance * 100); };
     for (const char* type : {"rifle", "pistol", "marksman", "shotgun", "automatic", "heavy"})
         for (const double meters : {2.0, 15.0, 30.0, 80.0})
             for (const double speed : {0.0, 0.4, 2.0, 4.0})
                 for (const double aim : {0.0, 2.8, 5.0})
-                    for (const double cone : {0.0, 0.3, 2.0}) {
+                    for (const double cone : {-1.0, 0.0, 0.6, 2.0}) {
                         Conditions d;
                         d.type = type; d.meters = meters; d.targetSpeed = d.playerSpeed = speed; d.aimSeconds = aim;
                         d.crouched = aim > 0; d.sightedCone = cone; d.level = 30; d.size = speed > 1 ? 0.4 : 1.5;

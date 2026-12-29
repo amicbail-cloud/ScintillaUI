@@ -257,12 +257,12 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     c.playerSpeed = playerSpeed;
     c.aimSeconds = held.aimed;
     c.crouched = player.IsSneaking();
-    c.perkRank = PerkRank(player, c.type);
+    c.perkRank = perkAccuracy ? PerkRank(player, c.type) : 0;
     c.level = player.GetLevel();
     c.perception = Perception(player);
     if (gun.aim) {
         const auto& own = saved.model == gun.aim ? saved.data : gun.aim->aimModelData;
-        c.sightedCone = own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier;
+        c.sightedCone = std::max(0.0f, own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier);
     }
 
     const PerkState perks = ReadPerks(player);
@@ -306,7 +306,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
             const int before = percent(chance);
             chance = std::min(chance + bonus, Scintilla::Accuracy::kBestChance);
             if (const int gained = percent(chance) - before; gained > 0)
-                odds.factors.push_back({"perk", 1, 1.0, gained});
+                odds.factors.push_back({"perk", 1, gained});
         }
 
     const double degrees = cone(chance);
