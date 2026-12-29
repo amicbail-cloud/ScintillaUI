@@ -143,7 +143,7 @@ int Find(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name) {
 // Standing up to look over is the game's own stand, drawn only as far as the stick asks: the hips, legs and back are
 // held towards how they were in the crouch just before. The arms, gun and head hang from them as animated.
 constexpr int kRisers = 11;
-constexpr int kNeeded = 8;  // the rest are used if the skeleton has them
+constexpr int kLegs = 2, kNeeded = 8;  // the legs are needed; the rest are used if the skeleton has them
 const char* const kRiserNames[kRisers]{"COM", "Pelvis", "LLeg_Thigh", "LLeg_Calf", "LLeg_Foot", "RLeg_Thigh",
     "RLeg_Calf", "RLeg_Foot", "SPINE1", "SPINE2", "Chest"};
 struct Rel { Mat turn; Vec at; };  // a bone as it sits on its parent
@@ -155,76 +155,111 @@ Mat Into(const RE::NiTransform& world, bool transposed) {
     return transposed ? Transpose(m) : m;
 }
 
-Rel Relative(const RE::BSFlattenedBoneTree& tree, int bone, bool transposed) {
-    const auto& above = tree.bone[tree.bone[bone].parent].world;
-    const auto& own = tree.bone[bone].world;
+// How a bone sits on another.
+Rel Relative(const RE::NiTransform& above, const RE::NiTransform& own, bool transposed) {
     const Mat back = Transpose(Into(above, transposed));
     const double scale = above.scale > 0 ? above.scale : 1.0;
     return {Multiply(back, Into(own, transposed)),
         Apply(back, Read(own.translate) - Read(above.translate)) * (1.0 / scale)};
 }
 
-// Which way round stored rotations go, and where the named bones are. False if the skeleton is not as expected.
-bool Frame(const RE::BSFlattenedBoneTree& tree, int (&index)[kRisers], bool& transposed) {
+// The skeleton's layout, once, for when a bone is not where it was expected.
+void Describe(const RE::BSFlattenedBoneTree& tree) {
+    static bool told = false;
+    if (told) return;
+    told = true;
+    std::string line;
+    for (int i = 0; i < tree.boneCount && i < 120; ++i) {
+        const char* name = tree.bone[i].name.c_str();
+        line += std::format("{}:{}<{} ", i, name ? name : "?", tree.bone[i].parent);
+        if (line.size() > 700) {
+            spdlog::info("Pose: bones {}", line);
+            line.clear();
+        }
+    }
+    const char* root = tree.name.c_str();
+    spdlog::info("Pose: bones {}(tree '{}', {} bones)", line, root ? root : "?", tree.boneCount);
+}
+
+// Which way round stored rotations go, and where the named bones are. A top bone is one with no other named bone above
+// it: it is held against the whole character, so the height is kept whatever the skeleton hangs it from. False if the
+// legs are not there.
+struct Layout { int index[kRisers]; bool top[kRisers]; bool transposed; };
+bool Frame(const RE::BSFlattenedBoneTree& tree, Layout& out) {
     static const RE::BSFixedString names[kRisers]{kRiserNames[0], kRiserNames[1], kRiserNames[2], kRiserNames[3],
         kRiserNames[4], kRiserNames[5], kRiserNames[6], kRiserNames[7], kRiserNames[8], kRiserNames[9],
         kRiserNames[10]};
+    Describe(tree);
     for (int k = 0; k < kRisers; ++k) {
-        index[k] = -1;
-        for (int i = 0; i < tree.boneCount; ++i)
-            if (tree.bone[i].name == names[k]) { index[k] = i; break; }
-        const int parent = index[k] < 0 ? -1 : tree.bone[index[k]].parent;
-        if (parent < 0 || parent >= tree.boneCount) {
-            index[k] = -1;
-            if (k >= kNeeded) continue;
+        out.index[k] = Find(tree, names[k]);
+        if (out.index[k] < 0 && k >= kLegs && k < kNeeded) {
             static bool told = false;
             if (!told) spdlog::warn("Pose: no {} bone, cannot draw the stand gradually", kRiserNames[k]);
             told = true;
             return false;
         }
     }
-    const auto& leg = tree.bone[index[3]];
+    for (int k = 0; k < kRisers; ++k) {
+        out.top[k] = out.index[k] >= 0;
+        for (int j = 0; j < kRisers && out.top[k]; ++j)
+            if (j != k && out.index[j] >= 0 && Under(tree, out.index[k], out.index[j])) out.top[k] = false;
+    }
+    const auto& leg = tree.bone[out.index[kLegs + 1]];
+    if (leg.parent < 0 || leg.parent >= tree.boneCount) return false;
     const auto& above = tree.bone[leg.parent].world;
-    transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale, Read(leg.local.translate),
+    out.transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale, Read(leg.local.translate),
         Read(leg.world.translate));
     return true;
 }
 
-void Remember(const RE::BSFlattenedBoneTree& tree) {
-    int index[kRisers];
-    bool transposed = false;
-    if (!Frame(tree, index, transposed)) return;
+void Remember(const RE::BSFlattenedBoneTree& tree, const RE::NiTransform& body) {
+    Layout layout;
+    if (!Frame(tree, layout)) return;
     for (int k = 0; k < kRisers; ++k) {
-        crouch.has[k] = index[k] >= 0;
-        if (crouch.has[k]) crouch.bone[k] = Relative(tree, index[k], transposed);
+        const int i = layout.index[k];
+        const int parent = i < 0 ? -1 : tree.bone[i].parent;
+        crouch.has[k] = i >= 0 && (layout.top[k] || (parent >= 0 && parent < tree.boneCount));
+        if (crouch.has[k])
+            crouch.bone[k] = Relative(layout.top[k] ? body : tree.bone[parent].world, tree.bone[i].world,
+                layout.transposed);
     }
     if (!crouch.known) spdlog::info("Pose: crouch pose learnt");
     crouch.known = true;
 }
 
 // Returns how far the hips moved, down being negative.
-double Duck(RE::BSFlattenedBoneTree& tree, double share) {
-    int index[kRisers];
-    bool transposed = false;
-    if (!crouch.known || !Frame(tree, index, transposed)) return 0;
-    const int root = index[0];
+double Duck(RE::BSFlattenedBoneTree& tree, const RE::NiTransform& body, double share) {
+    Layout layout;
+    if (!crouch.known || !Frame(tree, layout)) return 0;
     const int count = tree.boneCount;
-    // Where each bone under the hips sits on its parent, as animated, with the named ones taken towards the crouch.
+    // Where each bone from the top ones down sits on what is above it, as animated, the named ones taken towards the
+    // crouch.
     std::vector<int> under;
     std::vector<Rel> rel;
+    std::vector<char> top;
     for (int i = 0; i < count; ++i) {
+        int named = -1;
+        bool wanted = false;
+        for (int k = 0; k < kRisers; ++k) {
+            if (layout.index[k] == i) named = k;
+            if (layout.top[k] && Under(tree, i, layout.index[k])) wanted = true;
+        }
+        if (!wanted) continue;
+        const bool onBody = named >= 0 && layout.top[named];
         const int parent = tree.bone[i].parent;
-        if (parent < 0 || parent >= count || !Under(tree, i, root)) continue;
-        Rel r = Relative(tree, i, transposed);
-        for (int k = 0; k < kRisers; ++k)
-            if (index[k] == i && crouch.has[k]) {
-                r.turn = Blend(r.turn, crouch.bone[k].turn, share);
-                r.at = r.at + (crouch.bone[k].at - r.at) * share;
-            }
+        if (!onBody && (parent < 0 || parent >= count)) continue;
+        Rel r = Relative(onBody ? body : tree.bone[parent].world, tree.bone[i].world, layout.transposed);
+        if (named >= 0 && crouch.has[named]) {
+            r.turn = Blend(r.turn, crouch.bone[named].turn, share);
+            r.at = r.at + (crouch.bone[named].at - r.at) * share;
+        }
         under.push_back(i);
         rel.push_back(r);
+        top.push_back(onBody);
     }
-    const float was = tree.bone[root].world.translate.z;
+    const int hips = layout.index[0] >= 0 ? layout.index[0] : layout.index[1];
+    if (hips < 0) return 0;
+    const float was = tree.bone[hips].world.translate.z;
     // Put together again from the top down: a parent before its children, however the array is ordered.
     std::vector<char> done(static_cast<std::size_t>(count), 1);
     for (const int i : under) done[i] = 0;
@@ -233,21 +268,21 @@ double Duck(RE::BSFlattenedBoneTree& tree, double share) {
         for (std::size_t n = 0; n < under.size(); ++n) {
             const int i = under[n];
             const int parent = tree.bone[i].parent;
-            if (done[i] || !done[parent]) continue;
-            const auto& above = tree.bone[parent].world;
-            const Mat frame = Into(above, transposed);
+            if (done[i] || (!top[n] && !done[parent])) continue;
+            const RE::NiTransform& above = top[n] ? body : tree.bone[parent].world;
+            const Mat frame = Into(above, layout.transposed);
             auto& world = tree.bone[i].world;
             const RE::NiTransform before = world;
             const Mat turn = Multiply(frame, rel[n].turn);
             const Vec at = Read(above.translate) + Apply(frame, rel[n].at) * (above.scale > 0 ? above.scale : 1.0);
-            Write(transposed ? Transpose(turn) : turn, world.rotate);
+            Write(layout.transposed ? Transpose(turn) : turn, world.rotate);
             world.translate = {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(at.z)};
             changed.push_back({i, before, world});
             done[i] = 1;
             moved = true;
         }
     }
-    return std::clamp<double>(tree.bone[root].world.translate.z - was, -80.0, 0.0);
+    return std::clamp<double>(tree.bone[hips].world.translate.z - was, -80.0, 0.0);
 }
 
 // Carries the turned bones to the nodes that hang meshes and the weapon.
@@ -278,8 +313,12 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine2, half);
     }
     const double share = duck.load();
-    if (learn.load()) Remember(tree);
-    dropped = static_cast<float>(share > 0.005 ? Duck(tree, std::min(share, 1.0)) : 0.0);
+    double moved = 0;
+    if (const auto* model = playerModel.load()) {
+        if (learn.load()) Remember(tree, model->world);
+        if (share > 0.005) moved = Duck(tree, model->world, std::min(share, 1.0));
+    }
+    dropped = static_cast<float>(moved);
     double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
