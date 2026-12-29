@@ -1,6 +1,5 @@
 #include "PluginState.h"
 #include "Cover.h"
-#include "Pose.h"
 #include "CoverCore.h"
 #include "PoseCore.h"
 #include "Live.h"
@@ -227,7 +226,7 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset(), RiseHeight(), anchor.Rise(), anchor.Up()}; }
+CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}; }
 
 void ResetCover() {
     HoldAim(false);

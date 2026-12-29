@@ -844,14 +844,12 @@ void ShiftCamera() {
         const double there = lean.side * (across + std::abs(lean.offset));
         shift += (there - (side + shift)) * lean.blend;
     }
-    const double up = CurrentLean().lift;
-    if (shift == 0.0 && up == 0.0 && !placed) return;
+    if (shift == 0.0 && !placed) return;
     ourPlace = gamePlace;
     ourPlace.x += static_cast<float>(x / length * shift);
     ourPlace.y += static_cast<float>(y / length * shift);
-    ourPlace.z += static_cast<float>(up);
     root->local.translate = ourPlace;
-    placed = shift != 0.0 || up != 0.0;
+    placed = shift != 0.0;
     RE::NiUpdateData update;
     root->Update(update);  // carries the move down to the camera that draws
 }
@@ -860,7 +858,6 @@ void CameraUpdate(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCamera
     cameraOriginal(state, next);
     Guard([] { ShiftCamera(); });
     Guard([] { ShiftBody(); });
-    Guard([] { KeepGun(); });
 }
 
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);
@@ -879,7 +876,6 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     });
     if (player) Guard([&] {
         ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
-        KeepGun();
         lockingThirdPerson = false;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
         unsigned wanted = 0;

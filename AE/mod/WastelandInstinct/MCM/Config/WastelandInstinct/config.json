@@ -219,7 +219,7 @@
           "id": "bCoverLean:Main",
           "text": "Lean mode",
           "type": "switcher",
-          "help": "In third person, with a weapon out, hold the lean button to aim, stay put and lean with the left stick. The further you push, the further you lean. Push up while crouched to rise and look over.",
+          "help": "In third person, with a weapon out, hold the lean button to aim, stay put and lean with the left stick. The further you push, the further you lean. Push up while crouched to stand and look over; let go to crouch again.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
