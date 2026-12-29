@@ -78,6 +78,17 @@ struct Look { double yaw = 0, pitch = 0; };  // radians: yaw clockwise from the 
 
 inline constexpr double kHeadYaw = 1.2, kHeadGiveUp = 2.0, kHeadPitch = 0.5;
 
+// The furthest the head may end up from where the body faces, however the turn came about.
+inline constexpr double kMostHeadTurn = 1.4;
+
+// The animation may already have turned the head (the game has head tracking of its own). This is what to add so the
+// head ends at `wanted`, or stays as animated when nothing is wanted, and never past the limit either way.
+inline double HeadTurn(double animated, double wanted) {
+    if (!std::isfinite(animated) || !std::isfinite(wanted)) return 0;
+    const double share = std::clamp(std::abs(wanted) / 0.3, 0.0, 1.0);
+    return std::clamp(animated + (wanted - animated) * share, -kMostHeadTurn, kMostHeadTurn) - animated;
+}
+
 // Where the head should turn for a camera at `cameraYaw` / `cameraPitch`. With the camera round in front of the
 // character there is nothing to look at, and the head goes back to straight.
 inline Look WantedLook(double bodyYaw, double cameraYaw, double cameraPitch) {

@@ -20,6 +20,7 @@ constexpr double kLookSeconds = 0.1;
 bool wanted = true, installed = false;
 double wait = 0;
 RE::ObjectRefHandle offered;  // what to answer with; empty for none
+RE::ObjectRefHandle shown;    // what the last answer was, which is what the prompt names
 std::uint32_t offeredID = 0;
 bool active = false, overrode = false;
 unsigned reports = 0;
@@ -57,6 +58,11 @@ bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref) {
     return std::hypot(a.x - b.x, a.y - b.y) <= kReach && std::abs(a.z + 60.0F - b.z) <= kReach;
 }
 
+void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
+    shown = ref && Usable(player, *ref) && InReach(player, *ref) ? RE::ObjectRefHandle{ref->GetHandle()}
+                                                                : RE::ObjectRefHandle{};
+}
+
 RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
     auto* found = activateOriginal(object);
     overrode = false;
@@ -64,9 +70,10 @@ RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player) return found;
     // The crosshair on something usable within reach always wins.
-    if (found && Usable(*player, *found) && InReach(*player, *found)) return found;
+    if (found && Usable(*player, *found) && InReach(*player, *found)) { Note(*player, found); return found; }
     const auto ref = offered.get();
-    if (!ref || !Usable(*player, *ref)) return found;
+    if (!ref || !Usable(*player, *ref)) { Note(*player, found); return found; }
+    Note(*player, ref.get());
     overrode = true;
     return ref.get();
 }
@@ -133,7 +140,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     active = wanted && !menu && camera && view && camera->currentState &&
         camera->currentState->id.get() == RE::CameraStates::k3rdPerson && !FacingForAction() && !Busy() &&
         player.lifeState == 0 && !RE::PowerArmor::ActorInPowerArmor(player);
-    if (!active) { offered = {}; offeredID = 0; return; }
+    if (!active) { offered = {}; offeredID = 0; shown = {}; return; }
     if ((wait -= delta) > 0) return;
     wait = kLookSeconds;
 
@@ -186,7 +193,14 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     offeredID = chosen;
 }
 
+std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player) {
+    const auto ref = shown.get();
+    if (!active || !ref || !ref->Get3D() || !InReach(player, *ref)) return std::nullopt;
+    return ref->Get3D()->worldBound.center;
+}
+
 void ResetSelect() {
+    shown = {};
     offered = {};
     offeredID = 0;
     active = overrode = false;

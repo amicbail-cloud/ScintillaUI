@@ -2,6 +2,7 @@
 #include "Pose.h"
 #include "Movement.h"
 #include "Cover.h"
+#include "Select.h"
 #include "PoseCore.h"
 
 // The character's skeleton is one flat array of bones, rebuilt from the animation on every update pass. After a pass,
@@ -15,6 +16,7 @@ bool leanWanted = true, headWanted = true, installed = false;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
+std::atomic<bool> limitHead{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0}, peekRoll{0}, peekShift{0};
 
 // Main thread only.
@@ -111,6 +113,37 @@ void Slide(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, Vec by)
     }
 }
 
+// How far the head is turned from the body as it stands. Which of the bone's own axes is its face is learnt from
+// play: over many updates it is the one that points the way the body does.
+std::optional<double> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, double heading) {
+    static double score[3]{};
+    static int seen = 0;
+    int bone = -1;
+    for (int i = 0; i < tree.boneCount; ++i)
+        if (tree.bone[i].name == name) { bone = i; break; }
+    if (bone < 0) return std::nullopt;
+    const int parent = tree.bone[bone].parent;
+    if (parent < 0 || parent >= tree.boneCount) return std::nullopt;
+    const auto& above = tree.bone[parent].world;
+    const bool transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale,
+        Read(tree.bone[bone].local.translate), Read(tree.bone[bone].world.translate));
+    Mat world = Read(tree.bone[bone].world.rotate);
+    if (transposed) world = Transpose(world);
+    const Vec ahead = Forward(heading), across = Right(heading);
+    if (seen < 600) {
+        for (int j = 0; j < 3; ++j) score[j] += world[0][j] * ahead.x + world[1][j] * ahead.y;
+        if (++seen == 60) spdlog::info("Pose: head axes {:.0f} {:.0f} {:.0f}", score[0], score[1], score[2]);
+    }
+    if (seen < 30) return std::nullopt;
+    int face = 0;
+    for (int j = 1; j < 3; ++j)
+        if (std::abs(score[j]) > std::abs(score[face])) face = j;
+    const double sign = score[face] < 0 ? -1.0 : 1.0;
+    const double x = sign * world[0][face], y = sign * world[1][face];
+    if (std::hypot(x, y) < 0.2) return std::nullopt;  // looking straight up or down says nothing
+    return std::atan2(x * across.x + y * across.y, x * ahead.x + y * ahead.y);
+}
+
 // Carries the turned bones to the nodes that hang meshes and the weapon.
 void Settle(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     std::vector<RE::NiAVObject*> nodes;
@@ -141,9 +174,12 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
     }
-    if (std::abs(y) > 0.002 || std::abs(v) > 0.002) {
+    double turn = y;
+    if (limitHead.load())
+        if (const auto facing = HeadFacing(tree, head, heading)) turn = HeadTurn(*facing, y);
+    if (std::abs(turn) > 0.002 || std::abs(v) > 0.002) {
         const auto part = [&](double share) {
-            return Multiply(AboutAxis({0, 0, 1}, -y * share), AboutAxis(Right(heading), -v * share));
+            return Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -v * share));
         };
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
@@ -206,6 +242,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
+    limitHead = headWanted;
 
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
@@ -219,7 +256,13 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         lastSpeed = speed;
         if (leanWanted && MovingFreely()) wantLean = WantedLean(speed, turnRate, smoothedAcceleration);
         // Not while facing the camera to shoot: the game is already aiming the body there.
-        if (headWanted && !FacingForAction()) {
+        const auto item = headWanted && !FacingForAction() ? SelectedPoint(player) : std::nullopt;
+        if (item) {
+            // At the thing the prompt names, rather than wherever the camera points.
+            const double dx = item->x - place.x, dy = item->y - place.y;
+            const double down = std::atan2(place.z + 110.0 - item->z, std::max(1.0, std::hypot(dx, dy)));
+            wantLook = WantedLook(yaw, std::atan2(dx, dy), down);
+        } else if (headWanted && !FacingForAction()) {
             const auto& m = view->worldToCam;
             const double x = m[0][0], y = m[0][1];
             const double heading = std::atan2(-y, x);

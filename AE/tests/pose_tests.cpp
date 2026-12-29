@@ -33,6 +33,12 @@ int main() {
     CHECK(WantedLook(0, 1.8, 0).yaw == kHeadYaw && WantedLook(0, 3.0, 0).yaw == 0);
     CHECK(std::abs(WantedLook(3.1, -3.1, 0).yaw - (2 * std::numbers::pi - 6.2)) < 1e-9);
 
+    CHECK(HeadTurn(0, 0) == 0 && std::abs(HeadTurn(0, 1.0) - 1.0) < 1e-9);
+    CHECK(std::abs(HeadTurn(1.0, 1.2) - 0.2) < 1e-9);             // not added on top of the animation
+    CHECK(std::abs(HeadTurn(2.0, 0) - (kMostHeadTurn - 2.0)) < 1e-9);
+    CHECK(std::abs(HeadTurn(-2.0, 0) - (2.0 - kMostHeadTurn)) < 1e-9);
+    CHECK(HeadTurn(0.8, 0) == 0);
+
     using Scintilla::Select::Candidate;
     using Scintilla::Select::Pick;
     std::vector<Candidate> things{{1, 0.1, 100, 0}, {2, 0.1, 60, 0}};
