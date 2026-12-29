@@ -98,7 +98,15 @@ void ReadSettings() {
 }
 
 // Scoped weapons lock on twice as far (100 m unless changed in the ini).
-double Reach() { return std::string_view(Scintilla::Live::WeaponType()) == "marksman" ? range * 2.0 : range; }
+bool meleeWanted = true, meleeNow = false;
+double meleeLinger = 0;
+constexpr double kMeleeReachMeters = 6.0;
+constexpr double kMeleeLinger = 1.5;  // seconds the lock stays after the guard drops, to swing in
+
+double Reach() {
+    if (meleeNow) return kMeleeReachMeters * kUnitsPerMeter;
+    return std::string_view(Scintilla::Live::WeaponType()) == "marksman" ? range * 2.0 : range;
+}
 
 void Marker(const std::string& text) {
     if (!domReady || !ViewValid()) return;
@@ -133,6 +141,21 @@ Gun ReadGun(RE::PlayerCharacter& player) {
         break;
     }
     return out;
+}
+
+// Fists or anything swung: what is in the weapon hand is not a gun or something thrown.
+bool Melee(RE::PlayerCharacter& player) {
+    auto* process = player.currentProcess;
+    auto* middleHigh = process ? process->middleHigh : nullptr;
+    if (!middleHigh) return false;
+    RE::BSAutoLock lock{middleHigh->equippedItemsLock};
+    for (auto& equipped : middleHigh->equippedItems) {
+        auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (!weapon || equipped.equipIndex.index != 0) continue;
+        const auto type = weapon->weaponData.type.get();
+        return type != RE::WEAPON_TYPE::kGun && type != RE::WEAPON_TYPE::kGrenade && type != RE::WEAPON_TYPE::kMine;
+    }
+    return true;
 }
 
 void RestoreSpread() {
@@ -589,7 +612,15 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     wasAiming = aiming;
     const auto pad = Scintilla::Live::ReadPadAim();
     padButtons = pad.buttons;
-    const bool locking = binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0;
+    const bool melee = player.GetWeaponMagicDrawn() && Melee(player);
+    if (melee != meleeNow) { Release("weapon changed"); meleeLinger = 0; }
+    meleeNow = melee;
+    // With fists or a melee weapon the guard (LT) is what locks, and swinging keeps an existing lock alive.
+    const bool guard = melee && meleeWanted && (pad.aim || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
+    if (guard || (melee && held.id && pad.attack)) meleeLinger = kMeleeLinger;
+    else meleeLinger = melee && meleeWanted ? std::max(0.0, meleeLinger - dt) : 0.0;
+    const bool locking = melee ? meleeLinger > 0
+        : binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0;
     const bool pressed = locking && !wasLocking;
     wasLocking = locking;
     if (!locking) {
@@ -599,7 +630,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         remembered.left = std::max(0.0, remembered.left - dt);
     // One press holds the target under the lock, the next lets it go.
     const bool holdDown = (pad.buttons & Mask(binds.hold)) != 0 || (GetAsyncKeyState('Q') & 0x8000) != 0;
-    if (holdDown && !holdWasDown && held.id) modifier = !modifier;
+    if (holdDown && !holdWasDown && held.id && !melee) modifier = !modifier;
     holdWasDown = holdDown;
     swapWas = swapButton;
     swapButton = (pad.buttons & Mask(binds.swap)) != 0;
@@ -752,7 +783,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share, -1.5, 1.5);
     player.data.angle.z = static_cast<float>(held.yaw);
     player.data.angle.x = static_cast<float>(held.pitch);
-    const auto odds = Judge(player, *target, *point, dt);
+    // A swing has no spread or hit chance to show.
+    const auto odds = melee ? std::nullopt : Judge(player, *target, *point, dt);
     if (odds) CountShots(player, *target, odds->chance, dt);
     ShowMarker(*camera, *point, odds);
 }
@@ -824,7 +856,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
         if (enabled && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
             wanted |= Mask(binds.lock);
-        if (held.id) wanted |= Mask(binds.hold);
+        if (held.id && !meleeNow) wanted |= Mask(binds.hold);
         if (lockingThirdPerson) wanted |= Mask(binds.swap);
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
@@ -858,6 +890,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
         choice("iLeanButton", 0));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
+    meleeWanted = choice("bLockOnMelee", 1) != 0;
     ConfigurePose(choice("bLeanIntoTurns", 1) != 0, std::clamp(choice("iHeadTracking", 1), 0, 2));
     ConfigureSelect(choice("bEasySelection", 1) != 0);
     ConfigureCover(choice("bCoverLean", 1) != 0);

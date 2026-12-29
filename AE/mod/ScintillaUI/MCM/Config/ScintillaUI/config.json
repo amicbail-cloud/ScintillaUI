@@ -464,6 +464,7 @@
             ]
           }
         },
+        {"id": "bLockOnMelee:Main", "text": "Melee lock-on", "type": "switcher", "help": "With fists or a melee weapon, hold the block button to lock the enemy in front, up to 6 metres. The lock stays while you swing. Flick the right stick to switch.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {
           "id": "iLockOnConeSeeThrough:Main",
           "text": "Spread circle see-through (%)",
