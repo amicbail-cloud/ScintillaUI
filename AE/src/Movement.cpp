@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "Movement.h"
+#include "Cover.h"
 #include "MoveCore.h"
 #include "Live.h"
 
@@ -268,7 +269,7 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.holstering = player.weaponState == RE::WEAPON_STATE::kWantToSheathe || player.weaponState == RE::WEAPON_STATE::kSheathing;
     s.able = player.lifeState == 0 && player.interactingState == static_cast<RE::INTERACTING_STATE>(0) &&
         !player.IsSwimming() && !RE::PowerArmor::ActorInPowerArmor(player);
-    s.aiming = pad.aim || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
+    s.aiming = pad.aim || Anchored() || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
 

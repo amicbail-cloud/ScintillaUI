@@ -101,19 +101,21 @@ int main() {
     }
     {
         using enum PadButton;
-        const Binds usual = ResolveBinds(0, 0, 1);
-        CHECK(usual.lock == Aim && usual.hold == LeftBumper && usual.swap == LeftStick);
-        const Binds taken = ResolveBinds(1, 0, 1);      // lock on the bumper: holding moves off it
-        CHECK(taken.lock == LeftBumper && taken.hold != LeftBumper && taken.swap != taken.hold && taken.swap != LeftBumper);
-        const Binds same = ResolveBinds(0, 1, 1);       // hold on the left stick click: swap moves
-        CHECK(same.hold == LeftStick && same.swap != LeftStick);
+        const Binds usual = ResolveBinds(0, 1, 6);
+        CHECK(usual.lock == Aim && usual.lean == LeftBumper && usual.hold == LeftStick && usual.swap == Right);
+        const Binds taken = ResolveBinds(1, 1, 6);      // lock on the bumper: leaning moves off it
+        CHECK(taken.lock == LeftBumper && taken.lean != LeftBumper);
+        const Binds old = ResolveBinds(0, 0, 1);        // the old saved choices: the bumper is the lean's now
+        CHECK(old.lean == LeftBumper && old.hold == LeftStick && old.swap == Right);
         CHECK(Mask(Aim) == 0 && Mask(LeftBumper) == 0x0100 && Mask(Up) == 1);
         for (int l = 0; l < 8; ++l)
             for (int h = 0; h < 7; ++h)
-                for (int s = 0; s < 7; ++s) {
-                    const Binds b = ResolveBinds(l, h, s);
-                    CHECK(b.lock != b.hold && b.lock != b.swap && b.hold != b.swap);
-                }
+                for (int s = 0; s < 7; ++s)
+                    for (int n = 0; n < 7; ++n) {
+                        const Binds b = ResolveBinds(l, h, s, n);
+                        CHECK(b.lock != b.hold && b.lock != b.swap && b.hold != b.swap);
+                        CHECK(b.lean != b.lock && b.lean != b.hold && b.lean != b.swap);
+                    }
     }
     {
         const Point hips{0, 0, 68}, head{0, 2, 113};

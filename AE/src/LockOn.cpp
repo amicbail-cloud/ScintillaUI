@@ -47,6 +47,7 @@ bool modifier = false;                     // the bumper, or the VATS key on a k
 bool holdWasDown = false;
 Binds binds;
 unsigned blocked = 0;                      // XInput bits of the buttons whose own game action is switched off
+bool heldStill = false;  // walking is off while leaning
 unsigned padButtons = 0;
 bool swapButton = false;                   // the swap shoulder button is down
 bool swapWas = false, lockingThirdPerson = false, wasLocking = false;
@@ -245,8 +246,8 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
 
 // A button the lock has a use for has its own game action switched off meanwhile: VATS on the bumper, sprint and
 // sneak on the stick clicks, favourites on the D-pad. This is the game's own input layer, the one scripts use.
-void BlockControls(unsigned wanted) {
-    if (wanted == blocked) return;
+void BlockControls(unsigned wanted, bool still) {
+    if (wanted == blocked && still == heldStill) return;
     static RE::BSTSmartPointer<RE::BSInputEnableLayer>* layer = nullptr;  // kept for good; never freed at exit
     auto* manager = RE::BSInputEnableManager::GetSingleton();
     if (!manager) return;
@@ -258,6 +259,9 @@ void BlockControls(unsigned wanted) {
     }
     const auto id = (*layer)->layerID;
     constexpr auto from = RE::UserEvents::SENDER_ID::kScript;
+    // In lean mode the left stick leans, so it must not walk.
+    if (still != heldStill) manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kMovement, !still, from);
+    heldStill = still;
     const auto changed = [&](PadButton b) { return ((wanted ^ blocked) & Mask(b)) != 0; };
     const auto open = [&](PadButton b) { return (wanted & Mask(b)) == 0; };
     if (changed(PadButton::LeftBumper))
@@ -807,7 +811,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     MovementAfter();
     if (player) Guard([&] {
         const bool menu = BlockingMenu();
-        CoverStep(*player, delta, menu);
+        CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
         PoseStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
     });
@@ -820,38 +824,16 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
             wanted |= Mask(binds.lock);
         if (held.id) wanted |= Mask(binds.hold);
         if (lockingThirdPerson) wanted |= Mask(binds.swap);
+        // The lean button is the lean's alone in third person, which takes VATS off the bumper.
+        if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
-        BlockControls(wanted | (blocked & padButtons));
+        BlockControls(wanted | (blocked & padButtons), Anchored());
     });
 }
 }
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
     return Clear(player, target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
-}
-
-std::optional<double> Obstacle(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to) {
-    auto* cell = player.GetParentCell();
-    if (!cell) return std::nullopt;
-    const double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
-    const double length = std::hypot(dx, dy, dz);
-    if (length <= 0) return std::nullopt;
-    double start = 0.0;
-    for (int step = 0; step < kMaxSteps; ++step) {
-        RE::bhkPickData pick;
-        pick.SetStartEnd(RE::NiPoint3{static_cast<float>(from.x + dx * start), static_cast<float>(from.y + dy * start),
-            static_cast<float>(from.z + dz * start)}, to);
-        pick.castQuery.m_filterData.m_collisionFilterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
-        auto* hit = cell->Pick(pick);
-        if (!pick.HasHit()) return std::nullopt;
-        const double at = start + (1.0 - start) * pick.GetHitFraction();
-        auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
-        const bool body = ref && (ref == &player || ref->As<RE::Actor>());
-        if (!body && !(ref && Invisible(*ref))) return at;
-        start = at + (body ? kStepPast : kStepVolume) / length;
-        if (start >= 1.0) break;
-    }
-    return std::nullopt;
 }
 
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
@@ -871,13 +853,14 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
             if (const auto it = ini->find(key); it != ini->end()) fallback = it->second;
         return fallback;
     };
-    binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 0), choice("iLockOnSwapButton", 1));
+    binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
+        choice("iLeanButton", 0));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     ConfigurePose(choice("bLeanIntoTurns", 1) != 0, choice("bHeadTracking", 1) != 0);
     ConfigureSelect(choice("bEasySelection", 1) != 0);
     ConfigureCover(choice("bCoverLean", 1) != 0);
-    spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}", static_cast<int>(binds.lock), static_cast<int>(binds.hold),
-        static_cast<int>(binds.swap));
+    spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),
+        static_cast<int>(binds.hold), static_cast<int>(binds.swap), static_cast<int>(binds.lean));
 }
 
 void InstallLockOn() {
@@ -905,7 +888,7 @@ void ResetLockOn() {
     remembered.left = 0;
     shot.id = 0;
     lockingThirdPerson = false;
-    BlockControls(0);
+    BlockControls(0, false);
     modifier = false;
     wasAiming = false;
     wasLocking = false;

@@ -2061,7 +2061,7 @@ void SetPlayerInputBlocked(bool block, bool& held) {
 }
 
 // The pad, read straight from XInput so the wheel can be aimed like a radial menu and driven without the game's own menu.
-struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; BYTE lt = 0, rt = 0; };
+struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; BYTE lt = 0, rt = 0; double lx = 0, ly = 0; };
 [[maybe_unused]] PadReading ReadPad() {
     struct Pad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
     struct State { DWORD packet; Pad pad; };
@@ -2085,6 +2085,8 @@ struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = fals
         best.rt = std::max(best.rt, state.pad.rt);
         const double x = state.pad.rx / 32767.0, y = state.pad.ry / 32767.0;
         if (std::hypot(x, y) > std::hypot(best.x, best.y)) { best.x = x; best.y = y; }
+        const double lx = state.pad.lx / 32767.0, ly = state.pad.ly / 32767.0;
+        if (std::hypot(lx, ly) > std::hypot(best.lx, best.ly)) { best.lx = lx; best.ly = ly; }
     }
     return best;
 }
@@ -2430,7 +2432,8 @@ void ScheduleNativeHud() {
 PadAim ReadPadAim() {
     const PadReading pad = ReadPad();
     // LT aims; RT fires and the right bumper swings or throws.
-    return {pad.x, pad.y, pad.buttons, pad.lt > 30, pad.rt > 30 || (pad.buttons & 0x0200) != 0};
+    return {pad.x, pad.y, pad.buttons, pad.lt > 30, pad.rt > 30 || (pad.buttons & 0x0200) != 0,
+        pad.lx, pad.ly};
 }
 
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }

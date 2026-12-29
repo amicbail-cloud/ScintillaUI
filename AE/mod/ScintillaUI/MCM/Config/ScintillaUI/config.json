@@ -411,10 +411,28 @@
           }
         },
         {
+          "id": "iLeanButton:Main",
+          "text": "Lean button",
+          "type": "dropdown",
+          "help": "Hold to lean in third person. Its usual action, VATS on the bumper, is off in third person.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        },
+        {
           "id": "iLockOnHoldButton:Main",
           "text": "Hold target button",
           "type": "dropdown",
-          "help": "Press to stay on one target and pick body parts with the right stick; press again to let go. If it matches the lock-on button, another is used.",
+          "help": "Press to stay on one target and pick body parts with the right stick; press again to let go. If another lock-on job has this button, a free one is used.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
@@ -500,7 +518,7 @@
         {"id": "bLeanIntoTurns:Main", "text": "Lean into turns", "type": "switcher", "help": "The upper body leans into turns and as you speed up, while running freely.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {"id": "bHeadTracking:Main", "text": "Head follows the camera", "type": "switcher", "help": "In third person your character looks where the camera looks.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {"id": "bEasySelection:Main", "text": "Easier selection", "type": "switcher", "help": "In third person, offers the thing beside you even when the crosshair is not on it.", "valueOptions": {"sourceType": "ModSettingBool"}},
-        {"id": "bCoverLean:Main", "text": "Lean round corners", "type": "switcher", "help": "In third person, aim near a corner and your character leans out past it. A white line marks an edge you can use.", "valueOptions": {"sourceType": "ModSettingBool"}},
+        {"id": "bCoverLean:Main", "text": "Lean mode", "type": "switcher", "help": "In third person, hold the lean button to stay put and lean with the left stick. The further you push, the further you lean. Push up while crouched to stand and look over.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {
           "text": "Elemental effects",
           "type": "section"

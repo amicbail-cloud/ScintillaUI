@@ -5,14 +5,16 @@ class PlayerCharacter;
 }
 
 namespace Scintilla::Plugin {
-// Leaning round corners in third person. See CoverCore.h.
+// Lean mode in third person. See CoverCore.h.
 struct CoverLean {
     int side = 1;        // -1 left, +1 right
-    double blend = 0;    // 0 upright to 1 leaned out
+    double blend = 0;    // how far the camera has gone over to that side, 0 to 1
     double offset = 0;   // sideways, game units, right positive
 };
 void ConfigureCover(bool enabled);
-void CoverStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
+void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held);  // once per player update
+bool Anchored();
+bool LeanEnabled();
 CoverLean CurrentLean();
 void ShiftBody();  // after the camera update each frame: moves and tilts the drawn character
 void ResetCover();

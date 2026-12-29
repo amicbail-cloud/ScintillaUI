@@ -143,24 +143,27 @@ inline unsigned Mask(PadButton button) {
     }
 }
 
-struct Binds { PadButton lock = PadButton::Aim, hold = PadButton::LeftBumper, swap = PadButton::LeftStick; };
+struct Binds {
+    PadButton lock = PadButton::Aim, hold = PadButton::LeftStick, swap = PadButton::Right, lean = PadButton::LeftBumper;
+};
 
-// From the three menu choices (the last two lists have no Aim). One button cannot do two jobs: the later job
-// takes its usual button instead, or the next one free.
-inline Binds ResolveBinds(int lock, int hold, int swap) {
+// From the four menu choices (only the first list has Aim). One button cannot do two jobs: lock, then lean, then
+// holding, then swapping each take what was asked, or their usual button, or the next one free.
+inline Binds ResolveBinds(int lock, int hold, int swap, int lean = 0) {
     Binds b;
     b.lock = static_cast<PadButton>(std::clamp(lock, 0, 7));
-    const auto pick = [](int choice, PadButton usual, PadButton taken, PadButton also) {
-        const auto free = [&](PadButton p) { return p != taken && p != also; };
-        const auto wanted = static_cast<PadButton>(std::clamp(choice, 0, 6) + 1);
-        if (free(wanted)) return wanted;
-        if (free(usual)) return usual;
-        for (int i = 1; i <= 7; ++i)
-            if (free(static_cast<PadButton>(i))) return static_cast<PadButton>(i);
-        return usual;
+    unsigned taken = 1u << static_cast<int>(b.lock);
+    const auto pick = [&](int choice, PadButton usual) {
+        const auto free = [&](PadButton p) { return (taken & (1u << static_cast<int>(p))) == 0; };
+        auto p = static_cast<PadButton>(std::clamp(choice, 0, 6) + 1);
+        if (!free(p)) p = usual;
+        for (int i = 1; !free(p) && i <= 7; ++i) p = static_cast<PadButton>(i);
+        taken |= 1u << static_cast<int>(p);
+        return p;
     };
-    b.hold = pick(hold, PadButton::LeftBumper, b.lock, b.lock);
-    b.swap = pick(swap, PadButton::LeftStick, b.lock, b.hold);
+    b.lean = pick(lean, PadButton::LeftBumper);
+    b.hold = pick(hold, PadButton::LeftStick);
+    b.swap = pick(swap, PadButton::Right);
     return b;
 }
 
