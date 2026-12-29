@@ -907,7 +907,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
             if (const auto it = ini->find(key); it != ini->end()) fallback = it->second;
         return fallback;
     };
-    binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
+    binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 6), choice("iLockOnSwapButton", 1),
         choice("iLeanButton", 0));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     meleeWanted = choice("bLockOnMelee", 1) != 0;

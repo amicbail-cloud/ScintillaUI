@@ -144,7 +144,7 @@ inline unsigned Mask(PadButton button) {
 }
 
 struct Binds {
-    PadButton lock = PadButton::Aim, hold = PadButton::LeftStick, swap = PadButton::Right, lean = PadButton::LeftBumper;
+    PadButton lock = PadButton::Aim, hold = PadButton::Right, swap = PadButton::LeftStick, lean = PadButton::LeftBumper;
 };
 
 // From the four menu choices (only the first list has Aim). One button cannot do two jobs: lock, then lean, then
@@ -162,8 +162,8 @@ inline Binds ResolveBinds(int lock, int hold, int swap, int lean = 0) {
         return p;
     };
     b.lean = pick(lean, PadButton::LeftBumper);
-    b.hold = pick(hold, PadButton::LeftStick);
-    b.swap = pick(swap, PadButton::Right);
+    b.hold = pick(hold, PadButton::Right);
+    b.swap = pick(swap, PadButton::LeftStick);
     return b;
 }
 
