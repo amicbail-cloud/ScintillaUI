@@ -2,6 +2,7 @@
 #include "Cover.h"
 #include "LockOn.h"
 #include "CoverCore.h"
+#include "PoseCore.h"
 #include "Live.h"
 
 namespace Scintilla::Plugin {
@@ -9,6 +10,15 @@ namespace {
 using namespace Scintilla::Cover;
 
 bool wanted = true, shown = false, leaning = false, fired = false;
+double edgeX = 0, edgeY = 0, heldHeading = 0;
+RE::NiPoint3 heldPlace;
+
+// The drawn character as the game had it, and as it was left, so a move is never stacked on a move.
+RE::NiAVObject* moved = nullptr;
+RE::NiPoint3 gameAt, ourAt;
+RE::NiMatrix3 gameTurn;
+int convention = -1;  // whether stored rotations are transposed; learnt from the character's own heading
+bool checked = false;
 Peek peek;
 double wait = 0;
 std::optional<Corner> latest;
@@ -25,12 +35,9 @@ void Hide() {
 }
 
 // The edge as a glowing line up the corner, drawn where the camera sees it.
-void ShowEdge(const RE::NiCamera& camera, const RE::PlayerCharacter& player, double heading, const Corner& corner,
-    double blend) {
-    const double fx = std::sin(heading), fy = std::cos(heading), rx = std::cos(heading), ry = -std::sin(heading);
+void ShowEdge(const RE::NiCamera& camera, const RE::PlayerCharacter& player, double blend) {
     const auto& at = player.data.location;
-    const double x = at.x + rx * corner.side * corner.edge + fx * corner.wall;
-    const double y = at.y + ry * corner.side * corner.edge + fy * corner.wall;
+    const double x = edgeX, y = edgeY;
     const auto& m = camera.worldToCam;
     double ends[4];
     for (int i = 0; i < 2; ++i) {
@@ -47,22 +54,31 @@ void ShowEdge(const RE::NiCamera& camera, const RE::PlayerCharacter& player, dou
 }
 
 // Where the shot will leave from, sideways of the character, so the log shows whether leaning moves it.
-void NoteShot(RE::PlayerCharacter& player, double heading) {
-    const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
-    const bool firing = gun == RE::GUN_STATE::kFire || gun == RE::GUN_STATE::kFireSighted;
-    if (firing && !fired && shots < 60) {
-        if (auto* model = player.Get3D())
-            if (const auto* node = model->GetObjectByName("ProjectileNode")) {
-                const auto& a = player.data.location;
-                const auto& b = node->world.translate;
-                ++shots;
-                spdlog::info("Cover: shot leaves {:.0f} right of the character (leaning {:.0f})",
-                    (b.x - a.x) * std::cos(heading) - (b.y - a.y) * std::sin(heading), peek.Offset());
-            }
+void NoteShot(RE::PlayerCharacter& player, double heading, bool attacking) {
+    if (attacking && !fired && leaning && shots < 60) {
+        ++shots;
+        const auto* model = player.Get3D();
+        if (const auto* node = model ? model->GetObjectByName("ProjectileNode") : nullptr) {
+            const auto& a = player.data.location;
+            const auto& b = node->world.translate;
+            spdlog::info("Cover: shot leaves {:.0f} right of the character (leaning {:.0f})",
+                (b.x - a.x) * std::cos(heading) - (b.y - a.y) * std::sin(heading), peek.Offset());
+        } else
+            spdlog::info("Cover: shot fired, no muzzle node found");
     }
-    fired = firing;
+    fired = attacking;
 }
 
+// Puts the character back where the game had it, if it is still where it was left.
+void RestoreBody(const RE::NiAVObject* model) {
+    if (moved && moved == model && moved->local.translate == ourAt) {
+        moved->local.translate = gameAt;
+        moved->local.rotate = gameTurn;
+        RE::NiUpdateData update;
+        moved->Update(update);
+    }
+    moved = nullptr;
+}
 }
 
 void ConfigureCover(bool enabled) {
@@ -84,6 +100,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu) {
         peek.Reset();
         latest.reset();
         leaning = false;
+        RestoreBody(player.Get3D());
         Hide();
         return;
     }
@@ -101,21 +118,79 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu) {
         }, chest, heading);
     }
     const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
-    const bool aiming = Scintilla::Live::ReadPadAim().aim || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0 ||
+    const auto pad = Scintilla::Live::ReadPadAim();
+    const bool aiming = pad.aim || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0 ||
         gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
+    // Walking away or swinging right round lets go of the corner even while still aiming.
+    if (peek.Held() && (std::hypot(at.x - heldPlace.x, at.y - heldPlace.y) > 45.0 ||
+            std::abs(std::remainder(heading - heldHeading, 2.0 * std::numbers::pi)) > 1.3)) {
+        peek.Drop();
+        latest.reset();
+    }
+    const bool was = peek.Held();
     peek.Step(latest, aiming, dt);
-    if (aiming && peek.Near() && !leaning) {
-        leaning = true;
+    if (!peek.Held() && peek.Near()) {
+        // Where the edge stands in the world.
+        const auto& c = *peek.Near();
+        edgeX = at.x + std::cos(heading) * c.side * c.edge + std::sin(heading) * c.wall;
+        edgeY = at.y - std::sin(heading) * c.side * c.edge + std::cos(heading) * c.wall;
+    } else if (peek.Held() && !was) {
+        const auto& c = *peek.Near();
+        edgeX = at.x + std::cos(heading) * c.side * c.edge + std::sin(heading) * c.wall;
+        edgeY = at.y - std::sin(heading) * c.side * c.edge + std::cos(heading) * c.wall;
+        heldPlace = at;
+        heldHeading = heading;
         spdlog::info("Cover: leaning {} (edge {:.0f} to the side, wall {:.0f} ahead)",
-            peek.Side() > 0 ? "right" : "left", peek.Near()->edge, peek.Near()->wall);
-    } else if (!aiming || !peek.Near())
-        leaning = false;
-    NoteShot(player, heading);
+            c.side > 0 ? "right" : "left", c.edge, c.wall);
+    }
+    leaning = peek.Held();
+    NoteShot(player, heading, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 
     if (peek.Near() && !Scintilla::Live::LatestNativeHud().hidden)
-        ShowEdge(*view, player, heading, *peek.Near(), peek.Blend());
+        ShowEdge(*view, player, peek.Blend());
     else
         Hide();
+}
+
+// The whole character is moved and tilted, so arms and weapon stay exactly as the game posed them.
+void ShiftBody() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* model = player ? player->Get3D() : nullptr;
+    if (!model) { moved = nullptr; return; }
+    const double heading = player->data.angle.z, s = std::sin(heading);
+    const bool ours = moved == model && model->local.translate == ourAt;
+    const RE::NiMatrix3 plain = ours ? gameTurn : model->local.rotate;
+    if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
+    const double blend = peek.Blend();
+    if (blend <= 0) {
+        RestoreBody(model);
+        return;
+    }
+    if (moved == model && !ours && !checked) {
+        checked = true;
+        spdlog::info("Cover: the game places the character again each frame");
+    }
+    gameAt = ours ? gameAt : model->local.translate;
+    gameTurn = plain;
+
+    using namespace Scintilla::Pose;
+    const double tilt = convention < 0 ? 0.0 : peek.Side() * blend * 0.17;
+    const double height = player->IsSneaking() ? 70.0 : 105.0;
+    // The tilt carries the gun part of the way; the move makes up the rest.
+    const double across = peek.Side() * std::fmax(0.0, std::abs(peek.Offset()) - std::abs(std::sin(tilt)) * height);
+    const Vec by = Right(heading) * across;
+    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
+    Mat stored{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];
+    const Mat turned = Turned(stored, AboutAxis(Forward(heading), tilt), convention == 1);
+    model->local.translate = ourAt;
+    model->local.rotate = gameTurn;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) model->local.rotate.entry[i][j] = static_cast<float>(turned[i][j]);
+    moved = model;
+    RE::NiUpdateData update;
+    model->Update(update);
 }
 
 CoverLean CurrentLean() { return {peek.Side(), peek.Blend(), peek.Offset()}; }
@@ -123,7 +198,8 @@ CoverLean CurrentLean() { return {peek.Side(), peek.Blend(), peek.Offset()}; }
 void ResetCover() {
     peek.Reset();
     latest.reset();
-    leaning = fired = false;
+    leaning = fired = checked = false;
+    moved = nullptr;
     shots = 0;
     Hide();
 }

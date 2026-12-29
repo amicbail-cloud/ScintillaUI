@@ -794,6 +794,7 @@ void ShiftCamera() {
 void CameraUpdate(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCameraState>& next) {
     cameraOriginal(state, next);
     Guard([] { ShiftCamera(); });
+    Guard([] { ShiftBody(); });
 }
 
 using UpdateFn = void (*)(RE::PlayerCharacter*, float);

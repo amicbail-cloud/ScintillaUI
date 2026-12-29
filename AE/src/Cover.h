@@ -14,5 +14,6 @@ struct CoverLean {
 void ConfigureCover(bool enabled);
 void CoverStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 CoverLean CurrentLean();
+void ShiftBody();  // after the camera update each frame: moves and tilts the drawn character
 void ResetCover();
 }
