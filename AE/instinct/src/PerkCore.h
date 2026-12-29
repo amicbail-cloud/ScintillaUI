@@ -67,10 +67,65 @@ inline std::array<int, kEffects> Chances(const Weapon& w, const Ranks& r) {
     return {knockdown, disarm, cripple, stagger};
 }
 
-// Gunslinger's longer pistol range: distance counts for less.
-inline double RangeScale(const Weapon& w, const Ranks& r) {
-    if (!IsPistol(w)) return 1.0;
-    return r.gunslinger >= 3 ? 1.5 : r.gunslinger == 2 ? 1.25 : 1.0;
+// How much wider the weapon perk makes the gun's sweet spot, as a share. Gunslinger has the game's own figures; the
+// others have none in the game, so they get 8% a rank.
+inline double RangeBonus(const Weapon& w, const Ranks& r) {
+    if (IsPistol(w)) return r.gunslinger >= 3 ? 0.5 : r.gunslinger == 2 ? 0.25 : 0.0;
+    const int rank = w.heavy ? r.heavy : w.automatic ? r.commando : w.rifle ? r.rifleman : 0;
+    return 0.08 * std::clamp(rank, 0, 5);
+}
+
+// What holding the aim steady adds to the game's own chance, in points.
+inline constexpr int kFocusBonus = 7;
+
+// The chance of each effect once the aim has been held.
+inline std::array<int, kEffects> Focused(const Weapon& w, const Ranks& r) {
+    auto out = Chances(w, r);
+    for (int i = 0; i < kEffects; ++i) {
+        if (out[i] <= 0) continue;
+        if (i == static_cast<int>(Effect::Stagger) && w.heavy && r.heavy >= 5) {
+            // Only rank 5's own roll is raised; rank 4's still rolls beside it.
+            const int fourth = w.bigStagger ? 11 : 2;
+            out[i] = 100 - (100 - fourth) * (100 - 4 - kFocusBonus) / 100;
+        } else
+            out[i] += kFocusBonus;
+    }
+    return out;
+}
+
+// One of the game's perk rolls: which perk and rank, the entry point it sits on (51 casts a spell, 115 damages the limb
+// hit), and the number its condition tests a random percentage against.
+enum class Line { Gunslinger, Rifleman, Commando, Heavy, Sniper };
+struct Roll {
+    unsigned perk;
+    Line line;
+    int rank, entry, value;
+    Effect effect;
+};
+inline constexpr Roll kRolls[] = {
+    {0x4C92B, Line::Sniper, 2, 51, 15, Effect::Knockdown},
+    {0x6FA1E, Line::Gunslinger, 4, 51, 5, Effect::Disarm},
+    {0x65E24, Line::Gunslinger, 5, 51, 7, Effect::Disarm},
+    {0x65E24, Line::Gunslinger, 5, 115, 7, Effect::Cripple},
+    {0x6FA20, Line::Rifleman, 4, 115, 5, Effect::Cripple},
+    {0x65E52, Line::Rifleman, 5, 115, 7, Effect::Cripple},
+    {0x6FA24, Line::Commando, 4, 51, 3, Effect::Stagger},
+    {0x65E0D, Line::Commando, 5, 51, 5, Effect::Stagger},
+    {0x65E2A, Line::Heavy, 4, 51, 10, Effect::Stagger},
+    {0x65E2A, Line::Heavy, 4, 51, 1, Effect::Stagger},
+    {0x65E2B, Line::Heavy, 5, 51, 3, Effect::Stagger},
+};
+
+// Whether this roll is the one to raise, for the effects wanted with this weapon and these ranks.
+inline bool Raise(const Roll& roll, const std::array<int, kEffects>& wanted, const Ranks& r) {
+    if (wanted[static_cast<int>(roll.effect)] <= 0) return false;
+    switch (roll.line) {
+        case Line::Gunslinger: return r.gunslinger == roll.rank;
+        case Line::Rifleman: return r.rifleman == roll.rank;
+        case Line::Commando: return r.commando == roll.rank;
+        case Line::Heavy: return r.heavy == roll.rank;
+        default: return r.sniper >= roll.rank;
+    }
 }
 
 // The perks' steadier hip fire, used here as less accuracy lost while moving.
@@ -114,15 +169,5 @@ struct Focus {
     }
     bool Ready() const { return seconds >= kFocusSeconds; }
 };
-
-// Whether the limb a shot landed on (the game's limb number) is the part aimed at.
-inline bool Struck(Part part, unsigned limb) {
-    switch (part) {
-        case Part::Torso: return limb == 0x0 || limb == 0xFFFFFFFFu;
-        case Part::Head: return limb == 0x1 || limb == 0x2 || limb == 0x3 || limb == 0x5;
-        case Part::Arm: return limb >= 0x6 && limb <= 0x9;
-        default: return limb >= 0xA && limb <= 0xF;
-    }
-}
 
 }

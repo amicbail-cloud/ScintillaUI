@@ -271,55 +271,64 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     const auto aimedPart = AimedPart(held.zone);
     held.focus.Step(held.id, aimedPart, wasAiming && held.unseen == 0, dt);
     if (perkAccuracy) {
-        c.rangeScale = Scintilla::Perks::RangeScale(hand, perks.ranks);
+        c.perkWiden = Scintilla::Perks::RangeBonus(hand, perks.ranks);
         c.moveScale = Scintilla::Perks::MoveScale(hand, perks.ranks);
         c.settleScale = Scintilla::Perks::SettleScale(hand, perks.ranks);
     }
 
     auto* model = target.Get3D();
     const double size = (model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0) * ZoneSize(held.zone);
-    Odds odds;
-    double degrees = Scintilla::Accuracy::ConeDegrees(c) * spreadScale;
+    c.size = size / 28.0;  // a person's body
     const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
     const int pellets = data.rangedData ? std::clamp<int>(data.rangedData->numProjectiles, 1, 30) : 1;
-    odds.radius = Scintilla::Accuracy::SpreadRadius(degrees, distance);
-    if (const double least = Scintilla::Accuracy::LeastRadius(size); odds.radius < least) {
-        odds.radius = least;
-        degrees = std::atan2(least, std::max(distance, 1.0)) * 180.0 / std::numbers::pi;
-    }
-    odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
-    odds.band = Scintilla::Accuracy::RangeName(c.meters);
-    odds.factors = Scintilla::Accuracy::Factors(c);
-    odds.base = Scintilla::Accuracy::Breakdown(Scintilla::Accuracy::RawDegrees(c), odds.factors, [&](double cone) {
-        const double r = std::max(Scintilla::Accuracy::SpreadRadius(std::clamp(cone, 0.2, 25.0) * spreadScale, distance),
-            Scintilla::Accuracy::LeastRadius(size));
-        return std::lround(Scintilla::Accuracy::HitChance(r, size, pellets) * 100);
-    });
 
-    // Points a perk adds tighten the circle to match, so the shots really do land that much more often.
+    // The cone that gives a chance, and the chance that cone really gives once held within what the game can do.
+    const auto cone = [&](double chance) {
+        const double r = Scintilla::Accuracy::CircleFor(chance, size, pellets);
+        return std::clamp(std::atan2(r, std::max(distance, 1.0)) * 180.0 / std::numbers::pi * spreadScale, 0.2, 25.0);
+    };
+    const auto lands = [&](double chance) {
+        const double r = std::max(Scintilla::Accuracy::SpreadRadius(cone(chance), distance),
+            Scintilla::Accuracy::LeastRadius(size));
+        return Scintilla::Accuracy::HitChance(r, size, pellets);
+    };
+    const auto percent = [&](double chance) { return static_cast<int>(std::lround(lands(chance) * 100)); };
+
+    Odds odds;
+    double chance = Scintilla::Accuracy::Chance(c);
+    odds.factors = Scintilla::Accuracy::Factors(c);
+    odds.base = Scintilla::Accuracy::Breakdown(c, odds.factors, percent);
+
+    // Points a perk adds go on top, and the circle tightens to match.
     if (perkAccuracy)
-        if (const double bonus = Scintilla::Perks::Bonus(hand, perks.ranks, aimedPart, held.focus.Ready(), odds.chance);
+        if (const double bonus = Scintilla::Perks::Bonus(hand, perks.ranks, aimedPart, held.focus.Ready(), chance);
             bonus > 0) {
-            const double before = odds.chance;
-            odds.radius = std::max(Scintilla::Accuracy::CircleFor(before + bonus, size, pellets),
-                Scintilla::Accuracy::LeastRadius(size));
-            degrees = std::atan2(odds.radius, std::max(distance, 1.0)) * 180.0 / std::numbers::pi;
-            odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
-            if (const int gained = static_cast<int>(std::lround(odds.chance * 100) - std::lround(before * 100)); gained > 0)
+            const int before = percent(chance);
+            chance = std::min(chance + bonus, Scintilla::Accuracy::kBestChance);
+            if (const int gained = percent(chance) - before; gained > 0)
                 odds.factors.push_back({"perk", 1, 1.0, gained});
         }
 
-    if (perkEffects && held.focus.Ready() && perks.weaponID) {
-        const auto chances = Scintilla::Perks::Chances(hand, perks.ranks);
-        bool any = false;
+    const double degrees = cone(chance);
+    odds.radius = std::max(Scintilla::Accuracy::SpreadRadius(degrees, distance), Scintilla::Accuracy::LeastRadius(size));
+    odds.chance = lands(chance);
+    odds.band = Scintilla::Accuracy::RangeName(c.meters);
+
+    // Held steady on one part, the game's own perk roll for what that part allows is made likelier.
+    std::array<int, Scintilla::Perks::kEffects> wanted{};
+    if (perkEffects && held.focus.Ready()) {
+        const auto chances = Scintilla::Perks::Focused(hand, perks.ranks);
         for (int i = 0; i < Scintilla::Perks::kEffects; ++i)
-            if (Scintilla::Perks::Allowed(static_cast<Scintilla::Perks::Effect>(i), aimedPart) && chances[i] > 0) {
-                odds.offers[i] = chances[i];
-                any = true;
-            }
-        if (any) ArmEffects(held.id, perks.weaponID, aimedPart, odds.offers);
+            if (Scintilla::Perks::Allowed(static_cast<Scintilla::Perks::Effect>(i), aimedPart)) wanted[i] = chances[i];
+    }
+    if (std::ranges::any_of(wanted, [](int v) { return v > 0; })) {
+        // Each icon shows the chance the game will really roll, raised or not.
+        const auto raised = ArmEffects(wanted, hand, perks.ranks);
+        const auto plain = Scintilla::Perks::Chances(hand, perks.ranks);
+        for (int i = 0; i < Scintilla::Perks::kEffects; ++i)
+            if (wanted[i] > 0) odds.offers[i] = raised[i] ? wanted[i] : plain[i];
     } else if (wasAiming)
-        ArmEffects(0, 0, aimedPart, {});  // still aiming, but not yet steady on this part
+        ArmEffects({}, hand, perks.ranks);
 
     // Awareness shows what the target's armour turns aside.
     if (perkAccuracy && perks.ranks.awareness > 0)

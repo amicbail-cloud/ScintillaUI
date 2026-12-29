@@ -395,7 +395,7 @@
           "id": "bPerkEffects:Main",
           "text": "Focused aim effects",
           "type": "switcher",
-          "help": "Hold your aim on one part for 3 seconds with the right perk and a hit there can knock down (torso), disarm (arm), stagger (leg) or cripple (any part). The game's own perk rolls still happen as well.",
+          "help": "Hold your aim on one part for 3 seconds and your perk's own chance goes up by 7 points: knock down (body), disarm (arm), stagger (leg) or cripple (anywhere). There is no second roll.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

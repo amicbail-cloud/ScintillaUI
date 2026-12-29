@@ -4,11 +4,16 @@
 // No game types, so it is tested on its own.
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <string_view>
 #include <vector>
 
 namespace Scintilla::Accuracy {
+
+// Every gun has a sweet spot: a span of distance where it hits best, falling away outside it. Levels, Perception and
+// the weapon's perk widen the span. What is happening at the moment then cuts the chance, or closes part of the gap to
+// certain, and the shots are scattered to match.
 
 struct Conditions {
     std::string_view type = "rifle";  // the HUD's weapon type
@@ -20,9 +25,10 @@ struct Conditions {
     double perception = 5;
     int level = 1;
     double sightedCone = 0;  // the gun's own spread down the sights, degrees; 0 if unknown
-    double rangeScale = 1;   // perks: distance counts for less
+    double perkWiden = 0;    // perks: how much wider the sweet spot is, as a share
     double moveScale = 1;    // perks: less is lost by moving
     double settleScale = 1;  // perks: the aim settles sooner
+    double size = 1;         // the thing aimed at, against a person's body
 };
 
 // The name shown beside the chance.
@@ -30,25 +36,31 @@ inline const char* RangeName(double meters) {
     return meters < 5 ? "very close" : meters < 12 ? "close" : meters < 28 ? "medium" : meters < 55 ? "long" : "very long";
 }
 
-// The cone, as degrees either side of the aim, for a new character with a plain gun of each kind.
-inline double BaseDegrees(std::string_view type) {
-    if (type == "shotgun") return 9.0;
-    if (type == "pistol") return 6.0;
-    if (type == "automatic" || type == "heavy") return 7.5;
-    if (type == "marksman") return 3.5;  // anything scoped
-    return 5.0;                          // rifles and launchers
+// For a new character: the span in metres, the chance inside it at a person's body, how much is lost right up close,
+// and how steeply it falls away beyond.
+struct Spot { double near, far, peak, closeLoss, falloff; };
+inline Spot SweetSpot(std::string_view type) {
+    if (type == "shotgun") return {0, 8, 0.85, 0.0, 1.8};
+    if (type == "pistol") return {3, 15, 0.70, 0.0, 1.4};
+    if (type == "automatic") return {8, 20, 0.60, 0.15, 1.3};
+    if (type == "heavy" || type == "launcher") return {10, 25, 0.55, 0.25, 1.3};
+    if (type == "marksman") return {30, 70, 0.65, 0.6, 1.0};  // anything scoped
+    return {15, 35, 0.65, 0.3, 1.1};
 }
 
-// How the gun's kind opens the cone at this distance: most spread past their reach, a scope wobbles up close.
-inline double RangeWiden(std::string_view type, double meters) {
-    if (type == "marksman") return 1.0 + 1.5 * std::clamp((18.0 - meters) / 15.0, 0.0, 1.0);
-    double reach = 35, rate = 0.15;
-    if (type == "shotgun") { reach = 8; rate = 0.5; }
-    else if (type == "pistol") { reach = 15; rate = 0.25; }
-    else if (type == "automatic") { reach = 18; rate = 0.25; }
-    else if (type == "heavy") { reach = 20; rate = 0.2; }
-    else if (type == "launcher") { reach = 25; rate = 0.2; }
-    return 1.0 + rate * std::max(0.0, meters / reach - 1.0);
+// How much wider the span has grown: the perk, then 0.3% a level and 2% a point of Perception over 5.
+inline double Widening(const Conditions& c) {
+    return std::max(0.8, 1.0 + c.perkWiden + 0.003 * std::clamp(c.level - 1, 0, 49)
+        + 0.02 * (std::clamp(c.perception, 1.0, 15.0) - 5.0));
+}
+
+// The chance at this distance before anything about the character or the moment.
+inline double AtDistance(const Conditions& c) {
+    const Spot spot = SweetSpot(c.type);
+    const double wide = Widening(c), near = spot.near / wide, far = spot.far * wide;
+    if (c.meters > far) return spot.peak * std::pow(far / c.meters, spot.falloff);
+    if (c.meters < near) return spot.peak * (1.0 - spot.closeLoss * (near - std::max(c.meters, 0.0)) / near);
+    return spot.peak;
 }
 
 // Each rank of the right perk settles the aim sooner.
@@ -57,38 +69,40 @@ inline double SettleSeconds(int perkRank) { return 3.0 - 0.3 * std::clamp(perkRa
 // 0 when still, 1 at a run.
 inline double Moving(double speed) { return std::clamp((speed - 0.3) / 3.2, 0.0, 1.0); }
 inline double Settle(const Conditions& c) { return SettleSeconds(c.perkRank) * c.settleScale; }
-inline double AimTime(const Conditions& c, double seconds) { return 1.0 + 0.5 * std::clamp(seconds / Settle(c), 0.0, 1.0); }
-inline double OwnMove(const Conditions& c) { return 1.1 - 0.45 * c.moveScale * Moving(c.playerSpeed); }
-inline double Widen(const Conditions& c) { return RangeWiden(c.type, c.meters / c.rangeScale); }
+
+// Each of these is 1 when it makes no difference.
+inline double Skill(const Conditions& c) {
+    return (1.0 + 0.008 * std::clamp(c.level - 1, 0, 49)) * (1.0 + 0.04 * (std::clamp(c.perception, 1.0, 15.0) - 5.0));
+}
+inline double TargetMoving(const Conditions& c) { return 1.0 - 0.35 / 1.1 * Moving(c.targetSpeed); }
+inline double OwnMove(const Conditions& c) { return 1.0 - 0.45 / 1.1 * c.moveScale * Moving(c.playerSpeed); }
+inline double Settling(const Conditions& c) { return (1.0 + 0.5 * std::clamp(c.aimSeconds / Settle(c), 0.0, 1.0)) / 1.5; }
+inline double Crouch(const Conditions& c) { return c.crouched ? 1.2 : 1.0; }
 inline double Quality(double sightedCone) {
     return sightedCone > 0 ? std::clamp(std::sqrt(0.6 / sightedCone), 0.75, 1.3) : 1.0;
 }
 
-// Progression: what the character has become. Perks add only what the game gives them (PerkCore.h).
-inline double Training(const Conditions& c) {
-    return (1.0 + 0.008 * std::clamp(c.level - 1, 0, 49))
-        * (1.0 + 0.04 * (std::clamp(c.perception, 1.0, 15.0) - 5.0));
+// No shot is certain, and none hopeless.
+inline constexpr double kBestChance = 0.95;
+
+// Penalties cut the chance directly; what helps closes part of the gap to certain.
+inline double Combine(double chance, std::initializer_list<double> times) {
+    double help = 1, hurt = 1;
+    for (const double t : times) (t > 1 ? help : hurt) *= t;
+    return std::clamp((1.0 - std::pow(1.0 - chance, help)) * hurt, 0.01, kBestChance);
 }
 
-// The moment: how the shot is being taken.
-inline double Handling(const Conditions& c) {
-    double h = (1.1 - 0.35 * Moving(c.targetSpeed)) * OwnMove(c) * AimTime(c, c.aimSeconds);
-    if (c.crouched) h *= 1.2;
-    return h * Quality(c.sightedCone);
-}
-
-inline double RawDegrees(const Conditions& c) {
-    return BaseDegrees(c.type) * Widen(c) / (Training(c) * Handling(c));
-}
-inline double ConeDegrees(const Conditions& c) {
-    return std::clamp(RawDegrees(c), 0.2, 25.0);  // wide enough that a shotgun is no use far off
+// The chance to hit, 0 to 1.
+inline double Chance(const Conditions& c) {
+    return Combine(AtDistance(c),
+        {Skill(c), c.size, TargetMoving(c), OwnMove(c), Settling(c), Crouch(c), Quality(c.sightedCone)});
 }
 
 // What is helping or hurting just now, for the icons by the ring: only what is making a difference.
 struct Factor {
     const char* name;
     int sign;      // 1 helps, -1 hurts
-    double times;  // how much it tightens the circle, over doing without it
+    double times;  // the multiplier it stands for
     int delta = 0;  // points of hit chance, filled by Breakdown
 };
 inline std::vector<Factor> Factors(const Conditions& c) {
@@ -97,45 +111,57 @@ inline std::vector<Factor> Factors(const Conditions& c) {
         if (times > 1.04) out.push_back({name, 1, times});
         else if (times < 0.96) out.push_back({name, -1, times});
     };
-    add("target", 1.1 - 0.35 * Moving(c.targetSpeed));
+    add("target", TargetMoving(c));
     add("move", OwnMove(c));
-    // Settling counts against until it is nearly done.
-    const double settled = AimTime(c, c.aimSeconds) / AimTime(c, 0.9 * Settle(c));
-    out.push_back({"aim", c.aimSeconds >= 0.9 * Settle(c) ? 1 : -1, settled});
-    if (c.crouched) out.push_back({"crouch", 1, 1.2});
-    const double widen = Widen(c);
-    if (c.type == "marksman") {
-        const double overRifle = BaseDegrees("rifle") / (BaseDegrees("marksman") * widen);
-        if (c.meters >= 18.0) out.push_back({"scope", 1, overRifle});
-        else if (widen > 1.43) out.push_back({"scope", -1, overRifle});  // wider than a plain rifle this close
-    } else {
-        add("range", 1.0 / widen);
-    }
+    add("aim", Settling(c));
+    add("crouch", Crouch(c));
+    add("range", AtDistance(c) / SweetSpot(c.type).peak);  // only ever hurts: outside the span
     add("gun", Quality(c.sightedCone));
     return out;
 }
 
-// Splits the chance into a base, with none of the listed factors, and what each adds or takes away, so that the base
-// and the parts add up to the chance shown. What hurts is counted first, so help is not hidden under the ceiling.
-// `percent` turns a cone, in degrees before its limits, into a hit chance.
+// Splits the chance into a base, in the sweet spot with none of the listed factors, and what each adds or takes away,
+// so that the base and the parts add up to the chance shown. What hurts is counted first. `percent` turns a chance,
+// 0 to 1, into the number shown.
 template <class Percent>
-int Breakdown(double raw, std::vector<Factor>& factors, Percent percent) {
+int Breakdown(const Conditions& c, std::vector<Factor>& factors, Percent percent) {
+    if (factors.empty()) return static_cast<int>(percent(Chance(c)));
     std::vector<Factor*> order;
     for (const int sign : {-1, 1})
         for (auto& f : factors)
             if (f.sign == sign) order.push_back(&f);
-    const auto after = [&](std::size_t applied) {  // the chance with that many of them counted
-        double degrees = raw;
-        for (std::size_t i = applied; i < order.size(); ++i) degrees *= order[i]->times;
-        return static_cast<int>(percent(degrees));
+    Conditions now = c;  // each listed thing is taken away, then put back one by one; the rest stays in the base
+    bool inSpot = false;
+    for (const auto* f : order) {
+        const std::string_view name = f->name;
+        if (name == "target") now.targetSpeed = 0;
+        else if (name == "move") now.playerSpeed = 0;
+        else if (name == "aim") now.aimSeconds = 1000;
+        else if (name == "crouch") now.crouched = false;
+        else if (name == "gun") now.sightedCone = 0;
+        else if (name == "range") inSpot = true;
+    }
+    const auto value = [&] {
+        const double at = inSpot ? SweetSpot(now.type).peak : AtDistance(now);
+        return static_cast<int>(percent(Combine(at, {Skill(now), now.size, TargetMoving(now), OwnMove(now),
+            Settling(now), Crouch(now), Quality(now.sightedCone)})));
     };
-    const int base = after(0);
-    for (std::size_t i = 0; i < order.size(); ++i) order[i]->delta = after(i + 1) - after(i);
+    const int base = value();
+    int before = base;
+    for (auto* f : order) {
+        const std::string_view name = f->name;
+        if (name == "target") now.targetSpeed = c.targetSpeed;
+        else if (name == "move") now.playerSpeed = c.playerSpeed;
+        else if (name == "aim") now.aimSeconds = c.aimSeconds;
+        else if (name == "crouch") now.crouched = c.crouched;
+        else if (name == "gun") now.sightedCone = c.sightedCone;
+        else if (name == "range") inSpot = false;
+        const int after = value();
+        f->delta = after - before;
+        before = after;
+    }
     return base;
 }
-
-// No shot is certain.
-inline constexpr double kBestChance = 0.95;
 
 // The smallest circle allowed, so that even the best shot can miss.
 inline double LeastRadius(double target) { return target / kBestChance; }

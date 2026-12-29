@@ -1,22 +1,16 @@
 #include "PluginState.h"
 #include "Effects.h"
-#include <random>
 
 namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Perks;
 
-constexpr double kShotTravel = 1.0;   // seconds a shot already in the air still counts after the aim is let go
-constexpr double kOneShot = 0.12;     // pellets and double reports of one shot roll once
+constexpr double kShotTravel = 1.0;  // seconds a shot already in the air still counts
+constexpr std::uint16_t kGetRandomPercent = 77;
 
-struct {
-    std::uint32_t target = 0, weapon = 0;
-    Part part = Part::Torso;
-    std::array<int, kEffects> chances{};
-    double left = 0;
-} armed;
-double sinceRoll = 1.0;
-unsigned reports = 0;
+// The condition item of each roll, found in the loaded perk.
+std::array<RE::TESConditionItem*, std::size(kRolls)> found{};
+double left = 0;
 
 // Highest rank held, from the perk form of each rank in order.
 int Rank(RE::PlayerCharacter& player, std::initializer_list<std::uint32_t> forms) {
@@ -28,73 +22,50 @@ int Rank(RE::PlayerCharacter& player, std::initializer_list<std::uint32_t> forms
     return rank;
 }
 
-// The game's own spell, cast as a script would, so its conditions and effects apply unchanged.
-bool Cast(std::uint32_t spellID, RE::PlayerCharacter& player, RE::Actor& target) {
-    auto* spell = RE::TESForm::GetFormByID<RE::SpellItem>(spellID);
-    const auto game = RE::GameVM::GetSingleton();
-    const auto vm = game ? game->GetVM() : nullptr;
-    if (!spell || !vm) return false;
-    const auto handle = vm->GetObjectHandlePolicy().GetHandleForObject(
-        RE::BSScript::GetVMTypeID<RE::SpellItem>(), spell);
-    RE::BSScript::Variable bound;
-    RE::BSScript::PackVariable(bound, spell);  // gives the spell its script object
-    return vm->DispatchMethodCall(handle, "Spell", "Cast", nullptr,
-        static_cast<RE::TESObjectREFR*>(&player), static_cast<RE::TESObjectREFR*>(&target));
+bool Readable(const void* at, std::size_t bytes) {
+    const auto address = reinterpret_cast<std::uintptr_t>(at);
+    if (address < 0x10000 || (address & 7) != 0) return false;
+    MEMORY_BASIC_INFORMATION memory{};
+    if (!VirtualQuery(at, &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
+        (memory.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0)
+        return false;
+    return address + bytes <= reinterpret_cast<std::uintptr_t>(memory.BaseAddress) + memory.RegionSize;
 }
 
-bool Cripple(RE::Actor& target, unsigned limb) {
-    auto* values = RE::ActorValue::GetSingleton();
-    if (!values) return false;
-    RE::ActorValueInfo* condition = limb >= 0x1 && limb <= 0x5 ? values->perceptionCondition
-        : limb == 0x6 || limb == 0x7 ? values->leftAttackCondition
-        : limb == 0x8 || limb == 0x9 ? values->rightAttackCondition
-        : limb >= 0xA && limb <= 0xC ? values->leftMobiltyCondition
-        : limb >= 0xD && limb <= 0xF ? values->rightMobilityCondition : values->enduranceCondition;
-    if (!condition) return false;
-    const float left = target.GetActorValue(*condition);
-    if (left <= 0) return false;
-    target.ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *condition, -left);
-    return true;
+// Along a chain of condition items, the random roll with exactly this number.
+RE::TESConditionItem* InChain(void* start, int value) {
+    auto* item = static_cast<RE::TESConditionItem*>(start);
+    for (int i = 0; i < 16 && Readable(item, sizeof(RE::TESConditionItem)); ++i, item = item->next)
+        if (item->data.functionData.function.underlying() == kGetRandomPercent && !item->data.valueIsGlobal &&
+            item->data.value == static_cast<float>(value))
+            return item;
+    return nullptr;
 }
 
-void Landed(std::uint32_t targetID, std::uint32_t weaponID, unsigned limb) {
-    if (armed.left <= 0 || targetID != armed.target || weaponID != armed.weapon) return;
-    const bool struck = Struck(armed.part, limb);
-    if (reports < 60) {
-        ++reports;
-        spdlog::info("Perks: focused shot landed on limb {:X}{}", limb, struck ? "" : ", not the part aimed at");
-    }
-    if (!struck || sinceRoll < kOneShot) return;
-    sinceRoll = 0;
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    auto* target = RE::TESForm::GetFormByID<RE::Actor>(targetID);
-    if (!player || !target || target->IsDead(false)) return;
-    static std::mt19937 roll{std::random_device{}()};
-    std::uniform_int_distribution<int> percent(1, 100);
-    for (int i = 0; i < kEffects; ++i) {
-        if (armed.chances[i] <= 0 || percent(roll) > armed.chances[i]) continue;
-        const auto effect = static_cast<Effect>(i);
-        const bool done = effect == Effect::Cripple ? Cripple(*target, limb)
-            // PerkSniperPush, PerkDisarm, PerkStagger
-            : Cast(effect == Effect::Knockdown ? 0x1E325B : effect == Effect::Disarm ? 0x1D604B : 0x1D33D6,
-                  *player, *target);
-        spdlog::info("Perks: {} on {:08X} ({}%){}", Name(effect), targetID, armed.chances[i], done ? "" : " failed");
-    }
-}
-
-class HitWatch : public RE::BSTEventSink<RE::TESHitEvent> {
-    RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& event, RE::BSTEventSource<RE::TESHitEvent>*) override {
-        if (event.usesHitData && event.cause && event.cause->GetFormID() == 0x14 && event.target) {
-            const auto target = event.target->GetFormID();
-            const auto weapon = event.sourceFormID;
-            const auto limb = static_cast<unsigned>(event.hitData.damageLimb.underlying());
-            // Acted on from the game's own queue, not from inside the hit.
-            if (const auto* tasks = F4SE::GetTaskInterface())
-                tasks->AddTask([=] { Guard([=] { Landed(target, weapon, limb); }); });
+// The loader's layout of an entry's conditions is not described anywhere we have, so the entry is searched for them,
+// and only an exact match on function and number is ever taken.
+RE::TESConditionItem* FindRoll(const Roll& roll) {
+    static const REL::Relocation<std::uintptr_t> entryTable{ RE::VTABLE::BGSEntryPointPerkEntry[0] };
+    auto* perk = RE::TESForm::GetFormByID<RE::BGSPerk>(roll.perk);
+    if (!perk) return nullptr;
+    for (auto* entry : perk->perkEntries) {
+        auto* bytes = reinterpret_cast<std::uint8_t*>(entry);
+        if (!Readable(bytes, 0x40) || *reinterpret_cast<std::uintptr_t*>(bytes) != entryTable.address()) continue;
+        if (bytes[0x10] != roll.entry) continue;  // the entry point
+        for (std::size_t at = 0x18; at < 0x40; at += 8) {
+            void* pointer = *reinterpret_cast<void**>(bytes + at);
+            if (auto* item = InChain(pointer, roll.value)) return item;
+            if (!Readable(pointer, 4 * sizeof(void*))) continue;
+            for (int tab = 0; tab < 4; ++tab)
+                if (auto* item = InChain(static_cast<void**>(pointer)[tab], roll.value)) return item;
         }
-        return RE::BSEventNotifyControl::kContinue;
     }
-} hitWatch;
+    return nullptr;
+}
+
+void Set(std::size_t i, bool raised) {
+    if (found[i]) found[i]->data.value = static_cast<float>(kRolls[i].value + (raised ? kFocusBonus : 0));
+}
 }
 
 PerkState ReadPerks(RE::PlayerCharacter& player) {
@@ -107,7 +78,6 @@ PerkState ReadPerks(RE::PlayerCharacter& player) {
         for (auto& equipped : middleHigh->equippedItems) {
             auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
             if (!weapon || equipped.equipIndex.index != 0) continue;
-            out.weaponID = weapon->GetFormID();
             const auto note = [&](RE::BGSKeyword* keyword) {
                 auto& w = out.weapon;
                 switch (keyword ? keyword->GetFormID() : 0) {
@@ -148,23 +118,42 @@ void InstallEffects() {
     static bool installed = false;
     if (installed) return;
     installed = true;
-    if (auto* source = RE::TESHitEvent::GetEventSource()) {
-        source->RegisterSink(&hitWatch);
-        spdlog::info("Perks: watching hits");
+    int got = 0;
+    for (std::size_t i = 0; i < std::size(kRolls); ++i) {
+        found[i] = FindRoll(kRolls[i]);
+        if (found[i]) ++got;
+        else spdlog::warn("Perks: roll not found in perk {:X} (entry {}, {}), left as the game has it", kRolls[i].perk,
+            kRolls[i].entry, kRolls[i].value);
     }
+    spdlog::info("Perks: {} of {} rolls found", got, std::size(kRolls));
 }
 
-void ArmEffects(std::uint32_t target, std::uint32_t weapon, Part part, const std::array<int, kEffects>& chances) {
-    armed = {target, weapon, part, chances, kShotTravel};
+std::array<bool, kEffects> ArmEffects(const std::array<int, kEffects>& wanted, const Weapon&, const Ranks& ranks) {
+    std::array<bool, kEffects> done{};
+    bool any = false;
+    for (std::size_t i = 0; i < std::size(kRolls); ++i) {
+        const bool raise = Raise(kRolls[i], wanted, ranks);
+        Set(i, raise);
+        any = any || raise;
+        if (raise && found[i]) done[static_cast<int>(kRolls[i].effect)] = true;
+    }
+    static unsigned reports = 0;
+    static bool was = false;
+    if (any && !was && reports < 30) {
+        ++reports;
+        spdlog::info("Perks: aim held, rolls raised by {}", kFocusBonus);
+    }
+    was = any;
+    left = any ? kShotTravel : 0;
+    return done;
 }
 
 void EffectsStep(double dt) {
-    armed.left = std::max(0.0, armed.left - dt);
-    sinceRoll = std::min(1.0, sinceRoll + dt);
+    if (left > 0 && (left -= dt) <= 0) ResetEffects();
 }
 
 void ResetEffects() {
-    armed = {};
-    reports = 0;
+    for (std::size_t i = 0; i < std::size(kRolls); ++i) Set(i, false);
+    left = 0;
 }
 }

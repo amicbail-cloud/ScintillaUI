@@ -27,8 +27,26 @@ int main() {
     assert(Allowed(Effect::Stagger, Part::Leg) && !Allowed(Effect::Stagger, Part::Torso));
     for (auto p : {Part::Torso, Part::Head, Part::Arm, Part::Leg}) assert(Allowed(Effect::Cripple, p));
 
-    assert(RangeScale(pistol, {.gunslinger = 2}) == 1.25 && RangeScale(pistol, {.gunslinger = 5}) == 1.5);
-    assert(RangeScale(rifle, {.gunslinger = 5}) == 1.0);
+    assert(RangeBonus(pistol, {.gunslinger = 2}) == 0.25 && RangeBonus(pistol, {.gunslinger = 5}) == 0.5);
+    assert(RangeBonus(rifle, {.gunslinger = 5}) == 0.0 && std::abs(RangeBonus(rifle, {.rifleman = 5}) - 0.4) < 1e-9);
+    assert(std::abs(RangeBonus(commando, {.rifleman = 5, .commando = 2}) - 0.16) < 1e-9);
+
+    // Holding the aim adds 7 points to the game's own chance, and only where there is one.
+    assert(Focused(pistol, {.gunslinger = 5})[dis] == 15 && Focused(pistol, {.gunslinger = 4})[dis] == 13);
+    assert(Focused(pistol, {.gunslinger = 4})[cri] == 0 && Focused(scoped, {.sniper = 2})[kd] == 23);
+    assert(Focused(minigun, {.heavy = 4})[stg] == 18 && Focused(minigun, {.heavy = 5})[stg] == 21);
+
+    // Only the rolls behind what is wanted are raised, and only for the rank that rolls.
+    const auto raised = [](std::array<int, 4> wanted, const Ranks& ranks) {
+        int n = 0;
+        for (const auto& roll : kRolls) n += Raise(roll, wanted, ranks) ? 1 : 0;
+        return n;
+    };
+    assert(raised({}, {.gunslinger = 5}) == 0);
+    assert(raised({0, 15, 15, 0}, {.gunslinger = 5}) == 2 && raised({0, 0, 15, 0}, {.gunslinger = 5}) == 1);
+    assert(raised({0, 0, 0, 21}, {.heavy = 5}) == 1 && raised({0, 0, 0, 18}, {.heavy = 4}) == 2);
+    assert(raised({23, 0, 0, 0}, {.sniper = 3}) == 1);
+
     assert(MoveScale(commando, {.commando = 2}) == 0.9 && MoveScale(commando, {.commando = 5}) == 0.8);
     assert(MoveScale(rifle, {.steadyAim = 2}) == 0.6 && MoveScale(Weapon{.shotgun = true}, {.steadyAim = 2}) == 1.0);
     assert(SettleScale(scoped, {.sniper = 1}) == 0.5 && SettleScale(rifle, {.sniper = 3}) == 1.0);
@@ -55,7 +73,5 @@ int main() {
     focus.Step(8, Part::Leg, false, 0.1);
     assert(!focus.Ready());
 
-    assert(Struck(Part::Arm, 8) && !Struck(Part::Arm, 0) && Struck(Part::Leg, 0xA) && Struck(Part::Head, 1));
-    assert(Struck(Part::Torso, 0) && !Struck(Part::Torso, 6));
     std::puts("perk tests passed");
 }
