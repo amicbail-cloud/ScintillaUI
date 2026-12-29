@@ -7,6 +7,8 @@
 
 // The game casts a ray from the crosshair and asks what reference it hit. In third person that answer is replaced
 // with the nearest sensible thing by the character, unless the crosshair is already on something usable.
+// Where to hook, and the check that the calls are what we expect, follow Fusion Framework's CrosshairPick
+// (github.com/wushen233/fusion-framework-fo4, GPL-3.0).
 namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Select;

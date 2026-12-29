@@ -5,6 +5,7 @@
 
 // The character's skeleton is one flat array of bones, rebuilt from the animation on every update pass. After a pass,
 // the chosen bone and everything hanging off it are turned about that bone; before the next, they are put back.
+// Hooking the passes follows Fusion Framework's BoneTree (github.com/wushen233/fusion-framework-fo4, GPL-3.0).
 namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Pose;
