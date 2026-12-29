@@ -18,10 +18,9 @@ int headMode = 1;
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
 std::atomic<bool> limitHead{false}, limitNod{false};
-std::atomic<float> rise{0};      // how far from the crouch to standing the hips and legs are drawn, 0 to 1
-std::atomic<float> risen{0};     // the height that added
-std::atomic<float> feet{0};        // the height of the ground under the character
-std::atomic<int> standing{-1};   // how good a standing pose this moment would be to remember; -1 for none
+std::atomic<float> duck{0};       // how much of the crouch is still drawn over a character the game has standing
+std::atomic<float> dropped{0};    // how far that lowered the hips, negative
+std::atomic<bool> learn{false};   // this moment's pose is a settled crouch, worth remembering
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 
 // Main thread only.
@@ -141,13 +140,14 @@ int Find(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name) {
     return -1;
 }
 
-// Rising out of a crouch is drawn by taking the hips and legs towards how they were last seen standing. The arms,
-// gun and head hang from them as animated, so they stay as they were.
-constexpr int kRisers = 8;
+// Standing up to look over is the game's own stand, drawn only as far as the stick asks: the hips, legs and back are
+// held towards how they were in the crouch just before. The arms, gun and head hang from them as animated.
+constexpr int kRisers = 11;
+constexpr int kNeeded = 8;  // the rest are used if the skeleton has them
 const char* const kRiserNames[kRisers]{"COM", "Pelvis", "LLeg_Thigh", "LLeg_Calf", "LLeg_Foot", "RLeg_Thigh",
-    "RLeg_Calf", "RLeg_Foot"};
+    "RLeg_Calf", "RLeg_Foot", "SPINE1", "SPINE2", "Chest"};
 struct Rel { Mat turn; Vec at; };  // a bone as it sits on its parent
-struct Stance { Rel bone[kRisers]; int quality = -1; double height = 0; } upright;  // height: the hips above the feet
+struct Stance { Rel bone[kRisers]; bool has[kRisers]{}; bool known = false; } crouch;
 
 // A bone's rotation as one that carries its own directions into the world.
 Mat Into(const RE::NiTransform& world, bool transposed) {
@@ -167,15 +167,18 @@ Rel Relative(const RE::BSFlattenedBoneTree& tree, int bone, bool transposed) {
 // Which way round stored rotations go, and where the named bones are. False if the skeleton is not as expected.
 bool Frame(const RE::BSFlattenedBoneTree& tree, int (&index)[kRisers], bool& transposed) {
     static const RE::BSFixedString names[kRisers]{kRiserNames[0], kRiserNames[1], kRiserNames[2], kRiserNames[3],
-        kRiserNames[4], kRiserNames[5], kRiserNames[6], kRiserNames[7]};
+        kRiserNames[4], kRiserNames[5], kRiserNames[6], kRiserNames[7], kRiserNames[8], kRiserNames[9],
+        kRiserNames[10]};
     for (int k = 0; k < kRisers; ++k) {
         index[k] = -1;
         for (int i = 0; i < tree.boneCount; ++i)
             if (tree.bone[i].name == names[k]) { index[k] = i; break; }
         const int parent = index[k] < 0 ? -1 : tree.bone[index[k]].parent;
         if (parent < 0 || parent >= tree.boneCount) {
+            index[k] = -1;
+            if (k >= kNeeded) continue;
             static bool told = false;
-            if (!told) spdlog::warn("Pose: no {} bone, cannot rise out of the crouch", kRiserNames[k]);
+            if (!told) spdlog::warn("Pose: no {} bone, cannot draw the stand gradually", kRiserNames[k]);
             told = true;
             return false;
         }
@@ -187,29 +190,26 @@ bool Frame(const RE::BSFlattenedBoneTree& tree, int (&index)[kRisers], bool& tra
     return true;
 }
 
-void Remember(const RE::BSFlattenedBoneTree& tree, int quality) {
+void Remember(const RE::BSFlattenedBoneTree& tree) {
     int index[kRisers];
     bool transposed = false;
     if (!Frame(tree, index, transposed)) return;
-    // A pose with lower hips than one already seen is not standing, however still it is. Much higher hips always win.
-    const double height = tree.bone[index[0]].world.translate.z - feet.load();
-    const bool taller = height > upright.height + 8.0;
-    if (upright.quality >= 0 && !taller && (quality < upright.quality || height < upright.height - 3.0)) return;
-    for (int k = 0; k < kRisers; ++k) upright.bone[k] = Relative(tree, index[k], transposed);
-    if (quality > upright.quality || taller)
-        spdlog::info("Pose: standing pose learnt (quality {}, hips {:.0f} up)", quality, height);
-    upright.quality = quality;
-    upright.height = height;
+    for (int k = 0; k < kRisers; ++k) {
+        crouch.has[k] = index[k] >= 0;
+        if (crouch.has[k]) crouch.bone[k] = Relative(tree, index[k], transposed);
+    }
+    if (!crouch.known) spdlog::info("Pose: crouch pose learnt");
+    crouch.known = true;
 }
 
-// Returns how far up the hips went.
-double Rise(RE::BSFlattenedBoneTree& tree, double share) {
+// Returns how far the hips moved, down being negative.
+double Duck(RE::BSFlattenedBoneTree& tree, double share) {
     int index[kRisers];
     bool transposed = false;
-    if (upright.quality < 0 || !Frame(tree, index, transposed)) return 0;
+    if (!crouch.known || !Frame(tree, index, transposed)) return 0;
     const int root = index[0];
     const int count = tree.boneCount;
-    // Where each bone under the hips sits on its parent, as animated, with the named ones taken towards standing.
+    // Where each bone under the hips sits on its parent, as animated, with the named ones taken towards the crouch.
     std::vector<int> under;
     std::vector<Rel> rel;
     for (int i = 0; i < count; ++i) {
@@ -217,9 +217,9 @@ double Rise(RE::BSFlattenedBoneTree& tree, double share) {
         if (parent < 0 || parent >= count || !Under(tree, i, root)) continue;
         Rel r = Relative(tree, i, transposed);
         for (int k = 0; k < kRisers; ++k)
-            if (index[k] == i) {
-                r.turn = Blend(r.turn, upright.bone[k].turn, share);
-                r.at = r.at + (upright.bone[k].at - r.at) * share;
+            if (index[k] == i && crouch.has[k]) {
+                r.turn = Blend(r.turn, crouch.bone[k].turn, share);
+                r.at = r.at + (crouch.bone[k].at - r.at) * share;
             }
         under.push_back(i);
         rel.push_back(r);
@@ -247,7 +247,7 @@ double Rise(RE::BSFlattenedBoneTree& tree, double share) {
             moved = true;
         }
     }
-    return std::clamp<double>(tree.bone[root].world.translate.z - was, 0.0, 80.0);
+    return std::clamp<double>(tree.bone[root].world.translate.z - was, -80.0, 0.0);
 }
 
 // Carries the turned bones to the nodes that hang meshes and the weapon.
@@ -277,19 +277,9 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
     }
-    const double share = rise.load();
-    if (const int quality = standing.load(); quality >= 0) Remember(tree, quality);
-    risen = static_cast<float>(share > 0.005 ? Rise(tree, std::min(share, 1.0)) : 0.0);
-    // Once per push of the stick, what rising had to work with and what came of it.
-    static bool reported = false;
-    static int reports = 0;
-    if (share < 0.05) reported = false;
-    else if (share > 0.9 && !reported && reports < 30) {
-        reported = true;
-        ++reports;
-        spdlog::info("Pose: rising, standing pose quality {} (hips {:.0f} up), hips lifted {:.0f}", upright.quality,
-            upright.height, static_cast<double>(risen.load()));
-    }
+    const double share = duck.load();
+    if (learn.load()) Remember(tree);
+    dropped = static_cast<float>(share > 0.005 ? Duck(tree, std::min(share, 1.0)) : 0.0);
     double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
@@ -366,21 +356,26 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     playerModel = able ? player.Get3D() : nullptr;
     limitHead = headMode != 0;
     limitNod = headMode != 0 && !FacingForAction();  // aiming poses the head itself
-    rise = static_cast<float>(CurrentLean().rise);
+    // All of the crouch is drawn while the game stands them up, then as little as the stick asks. Once back down it
+    // is held a moment longer, over the game's own way down.
+    const auto cover = CurrentLean();
+    static double holding = 0, share = 0;
+    if (cover.up) {
+        holding = 0.6;
+        share = 1.0 - std::clamp(cover.rise, 0.0, 1.0);
+    } else {
+        holding = std::max(0.0, holding - dt);
+        share = holding > 0 ? std::min(1.0, holding / 0.25) : 0.0;
+    }
+    duck = static_cast<float>(able ? share : 0.0);
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
     const double moved = std::hypot(place.x - lastPlace.x, place.y - lastPlace.y);
-    feet = place.z;
-    // The game says "not crouched" as soon as the button is pressed, before the body has got up.
-    static double upFor = 0;
-    upFor = player.IsSneaking() ? 0.0 : upFor + dt;
-    {
-        // Aiming while standing still is the best pose to remember, then weapon out, then any standing still.
-        const bool still = able && have && moved < 0.5 && upFor > 0.8 && CurrentLean().rise == 0;
-        standing = !still ? -1 : FacingForAction() ? 2 : player.GetWeaponMagicDrawn() ? 1 : 0;
-    }
-
-    if (!able) risen = 0;
+    // The game says "crouched" as soon as the button is pressed, before the body has got down.
+    static double downFor = 0;
+    downFor = player.IsSneaking() ? downFor + dt : 0.0;
+    learn = able && have && moved < 0.5 && downFor > 0.6 && !cover.up && holding == 0;
+    if (!able) dropped = 0;
     Lean wantLean;
     Look wantLook;
     if (able && have && dt > 0 && moved < 200) {  // further than that is a teleport or a load
@@ -426,7 +421,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     lookPitch = static_cast<float>(look.pitch);
 }
 
-double RiseHeight() { return risen.load(); }
+double RiseHeight() { return dropped.load(); }
 
 void ResetPose() {
     playerModel = nullptr;
@@ -436,8 +431,8 @@ void ResetPose() {
     lean = {};
     look = {};
     have = false;
-    rise = 0;
-    risen = 0;
-    standing = -1;
+    duck = 0;
+    dropped = 0;
+    learn = false;
 }
 }

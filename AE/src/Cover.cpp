@@ -19,6 +19,7 @@ RE::NiMatrix3 gameTurn, ourTurn;
 int convention = -1;  // whether stored rotations are transposed; learnt from the character's own heading
 bool checked = false;
 Anchor anchor;
+bool stood = false;  // whether pushing up has stood them
 
 
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
@@ -108,6 +109,22 @@ bool Same(const RE::NiMatrix3& a, const RE::NiMatrix3& b) {
     return true;
 }
 
+void Stand(RE::PlayerCharacter& player, bool up) {
+    if (up == stood) return;
+    stood = up;
+    if (player.IsSneaking() == !up) return;  // the crouch button got there first
+    player.SetSneaking(!up);
+    // Setting it changes the state; the animation has to be told to move.
+    static const RE::BSFixedString rise{"sneakStop"}, duck{"sneakStart"};
+    const bool played = player.NotifyAnimationGraphImpl(up ? rise : duck);
+    static int said = 0;
+    if (said < 30) {
+        ++said;
+        spdlog::info("Cover: {} (crouched now: {}, animation {})", up ? "standing to look over" : "back down",
+            player.IsSneaking(), played ? "taken" : "refused");
+    }
+}
+
 // Puts the character back where the game had it, for whatever it has not already rewritten itself.
 void RestoreBody(const RE::NiAVObject* model) {
     if (moved && moved == model) {
@@ -140,6 +157,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
         HoldAim(false);
         anchored = false;
         anchor.Reset();
+        Stand(player, false);
         RestoreBody(player.Get3D());
         return;
     }
@@ -153,16 +171,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
     anchored = held;
     anchor.Step(held, pad.lx, pad.ly, player.IsSneaking(), dt);
-    static int said = 0;
-    static double highest = 0;
-    if (anchor.Rise() > highest) highest = anchor.Rise();
-    if (anchor.Rise() == 0 && highest > 0.2) {
-        if (said < 30) {
-            ++said;
-            spdlog::info("Cover: rose to {:.0f}% of standing (crouched: {})", highest * 100, player.IsSneaking());
-        }
-        highest = 0;
-    }
+    Stand(player, anchor.Up());
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
 
@@ -213,12 +222,12 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset(), RiseHeight(), anchor.Rise()}; }
+CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset(), RiseHeight(), anchor.Rise(), anchor.Up()}; }
 
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
-    anchored = fired = checked = false;
+    anchored = fired = checked = stood = false;
     moved = nullptr;
     shots = 0;
 }
