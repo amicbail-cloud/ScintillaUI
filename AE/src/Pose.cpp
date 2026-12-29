@@ -20,6 +20,7 @@ std::atomic<const RE::NiAVObject*> playerModel{nullptr};
 std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> rise{0};      // how far from the crouch to standing the hips and legs are drawn, 0 to 1
 std::atomic<float> risen{0};     // the height that added
+std::atomic<float> feet{0};        // the height of the ground under the character
 std::atomic<int> standing{-1};   // how good a standing pose this moment would be to remember; -1 for none
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 
@@ -146,7 +147,7 @@ constexpr int kRisers = 8;
 const char* const kRiserNames[kRisers]{"COM", "Pelvis", "LLeg_Thigh", "LLeg_Calf", "LLeg_Foot", "RLeg_Thigh",
     "RLeg_Calf", "RLeg_Foot"};
 struct Rel { Mat turn; Vec at; };  // a bone as it sits on its parent
-struct Stance { Rel bone[kRisers]; int quality = -1; } upright;
+struct Stance { Rel bone[kRisers]; int quality = -1; double height = 0; } upright;  // height: the hips above the feet
 
 // A bone's rotation as one that carries its own directions into the world.
 Mat Into(const RE::NiTransform& world, bool transposed) {
@@ -190,9 +191,15 @@ void Remember(const RE::BSFlattenedBoneTree& tree, int quality) {
     int index[kRisers];
     bool transposed = false;
     if (!Frame(tree, index, transposed)) return;
+    // A pose with lower hips than one already seen is not standing, however still it is. Much higher hips always win.
+    const double height = tree.bone[index[0]].world.translate.z - feet.load();
+    const bool taller = height > upright.height + 8.0;
+    if (upright.quality >= 0 && !taller && (quality < upright.quality || height < upright.height - 3.0)) return;
     for (int k = 0; k < kRisers; ++k) upright.bone[k] = Relative(tree, index[k], transposed);
-    if (quality > upright.quality) spdlog::info("Pose: standing pose learnt (quality {})", quality);
+    if (quality > upright.quality || taller)
+        spdlog::info("Pose: standing pose learnt (quality {}, hips {:.0f} up)", quality, height);
     upright.quality = quality;
+    upright.height = height;
 }
 
 // Returns how far up the hips went.
@@ -271,8 +278,18 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine2, half);
     }
     const double share = rise.load();
-    if (const int quality = standing.load(); quality >= 0 && quality >= upright.quality) Remember(tree, quality);
+    if (const int quality = standing.load(); quality >= 0) Remember(tree, quality);
     risen = static_cast<float>(share > 0.005 ? Rise(tree, std::min(share, 1.0)) : 0.0);
+    // Once per push of the stick, what rising had to work with and what came of it.
+    static bool reported = false;
+    static int reports = 0;
+    if (share < 0.05) reported = false;
+    else if (share > 0.9 && !reported && reports < 30) {
+        reported = true;
+        ++reports;
+        spdlog::info("Pose: rising, standing pose quality {} (hips {:.0f} up), hips lifted {:.0f}", upright.quality,
+            upright.height, static_cast<double>(risen.load()));
+    }
     double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
@@ -353,9 +370,13 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
     const double moved = std::hypot(place.x - lastPlace.x, place.y - lastPlace.y);
+    feet = place.z;
+    // The game says "not crouched" as soon as the button is pressed, before the body has got up.
+    static double upFor = 0;
+    upFor = player.IsSneaking() ? 0.0 : upFor + dt;
     {
         // Aiming while standing still is the best pose to remember, then weapon out, then any standing still.
-        const bool still = able && have && moved < 0.5 && !player.IsSneaking() && CurrentLean().rise == 0;
+        const bool still = able && have && moved < 0.5 && upFor > 0.8 && CurrentLean().rise == 0;
         standing = !still ? -1 : FacingForAction() ? 2 : player.GetWeaponMagicDrawn() ? 1 : 0;
     }
 
