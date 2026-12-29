@@ -82,5 +82,31 @@ int main() {
         c.sightedCone = 2.0;
         assert(sign(c, "gun") == -1);
     }
+    {
+        // Expanded icons: the base and each part add up to the chance shown, each with its arrow's sign.
+        using namespace Scintilla::Accuracy;
+        for (const char* type : {"rifle", "pistol", "marksman", "shotgun"})
+            for (double meters : {3.0, 15.0, 30.0, 80.0})
+                for (double speed : {0.0, 2.0, 4.0})
+                    for (double aim : {0.0, 5.0}) {
+                        Conditions c;
+                        c.type = type;
+                        c.meters = meters;
+                        c.targetSpeed = c.playerSpeed = speed;
+                        c.aimSeconds = aim;
+                        c.crouched = aim > 0;
+                        const auto percent = [&](double cone) {
+                            const double r = SpreadRadius(std::clamp(cone, 0.2, 25.0), meters * 70);
+                            return std::lround(HitChance(std::max(r, LeastRadius(28)), 28) * 100);
+                        };
+                        auto factors = Factors(c);
+                        int total = Breakdown(RawDegrees(c), factors, percent);
+                        for (const auto& f : factors) {
+                            assert(f.delta * f.sign >= 0);
+                            total += f.delta;
+                        }
+                        assert(total == percent(RawDegrees(c)));
+                    }
+    }
     std::puts("accuracy tests passed");
 }

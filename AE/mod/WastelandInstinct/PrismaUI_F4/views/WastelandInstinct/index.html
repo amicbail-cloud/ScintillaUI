@@ -51,6 +51,13 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .factor.helps { color: #7ee07a; }
 .factor.hurts { color: #ff6b5e; }
 .factor.plain { color: #fff; }
+/* Expanded: what each is worth, beside it. */
+.factor b { display: none; position: absolute; left: 50px; top: 8px; white-space: nowrap; font-size: 20px; font-weight: 600;
+  text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+.factor.worth b { display: block; }
+.factor.base { background: none; color: #fff; }
+.factor.base svg { display: none; }
+.factor.base b { display: block; left: 6px; }
 </style>
 </head>
 <body>
@@ -97,22 +104,34 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   function badge(name) {
     if (!badges[name]) {
       var node = document.createElement("div");
-      node.innerHTML = '<svg viewBox="0 0 34 34">' + shapes[name] + '<path class="tick"></path></svg>';
+      node.innerHTML = '<svg viewBox="0 0 34 34">' + (shapes[name] || "") + '<path class="tick"></path></svg><b></b>';
       stage.appendChild(node);
       badges[name] = node;
     }
     return badges[name];
   }
-  // Curving down from the top of the ring on its right, or in a row in the screen's top right corner.
+  // Curving down from the top of the ring on its right, or in a row in the screen's top right corner. Expanded, each
+  // has a line of its own so its number fits beside it, under the base chance.
   function showFactors(at, radius) {
     var list = at && at.f ? at.f : [], shown = {};
     var around = Math.max(108, Math.min(260, radius + 30));
+    var full = !!at && at.fb !== undefined && !!at.f;
+    if (full) list = [["base", 0, at.fb]].concat(list);
     for (var i = 0; i < list.length; i++) {
-      var name = list[i][0], good = list[i][1] > 0;
-      if (!shapes[name]) continue;
+      var name = list[i][0], good = list[i][1] > 0, base = name === "base";
+      if (!base && !shapes[name]) continue;
       var node = badge(name), x, y;
       shown[name] = true;
-      if (at.fp) {
+      if (full) {
+        if (at.fp) {
+          x = 1920 - 48 - 120;
+          y = 48 + i * 48;
+        } else {
+          var down = -around - 16 + i * 46;
+          x = at.x * 1920 + Math.sqrt(Math.max(around * around - down * down, around * around * .64));
+          y = at.y * stage.clientHeight + down - 21;
+        }
+      } else if (at.fp) {
         x = 1920 - 48 - 42 - (list.length - 1 - i) * 50;
         y = 48;
       } else {
@@ -120,8 +139,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
         x = at.x * 1920 + around * Math.sin(angle) - 21;
         y = at.y * stage.clientHeight - around * Math.cos(angle) - 21;
       }
-      node.className = "factor " + (at.fw ? "plain" : good ? "helps" : "hurts");
-      node.querySelector(".tick").setAttribute("d", good ? "M28 23l5 8h-10z" : "M28 33l5-8h-10z");
+      var worth = list[i][2] || 0;
+      node.className = "factor " + (base ? "base" : (at.fw ? "plain" : good ? "helps" : "hurts") + (full ? " worth" : ""));
+      node.querySelector(".tick").setAttribute("d", base ? "" : good ? "M28 23l5 8h-10z" : "M28 33l5-8h-10z");
+      node.querySelector("b").textContent = !full ? "" : base ? "Base " + worth + "%"
+        : (worth < 0 || (worth === 0 && !good) ? "-" : "+") + Math.abs(worth) + "%";
       node.style.left = x + "px";
       node.style.top = y + "px";
       node.style.opacity = 1;

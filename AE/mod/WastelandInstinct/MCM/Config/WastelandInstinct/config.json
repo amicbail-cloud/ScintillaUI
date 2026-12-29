@@ -115,8 +115,26 @@
           }
         },
         {
+          "id": "bAimReadout:Main",
+          "text": "Aim information",
+          "type": "switcher",
+          "help": "The hit chance and impact icons while locked on. Off hides them all; the ring and orb stay.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bAimPercent:Main",
+          "text": "Hit chance (%)",
+          "type": "switcher",
+          "help": "Your overall chance to hit, beside the ring.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "bAimIcons:Main",
-          "text": "Aim icons",
+          "text": "Impact icons",
           "type": "switcher",
           "help": "Small icons for what is helping or hurting your shot, in place of the distance word beside the percentage. An arrow up helps, an arrow down hurts.",
           "valueOptions": {
@@ -124,8 +142,17 @@
           }
         },
         {
+          "id": "bAimIconsExpanded:Main",
+          "text": "Impact icons: expanded",
+          "type": "switcher",
+          "help": "Shows your base chance, then how many points each icon adds or takes away. They add up to the hit chance. Needs impact icons on.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iAimIconsPlace:Main",
-          "text": "Aim icons placement",
+          "text": "Impact icons placement",
           "type": "dropdown",
           "help": "Curved around the top right of the ring, or in a row in the top right corner of the screen.",
           "valueOptions": {
@@ -138,7 +165,7 @@
         },
         {
           "id": "iAimIconsColour:Main",
-          "text": "Aim icons colour",
+          "text": "Impact icons colour",
           "type": "dropdown",
           "help": "Coloured is green for helping and red for hurting. White relies on the arrows.",
           "valueOptions": {

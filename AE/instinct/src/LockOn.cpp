@@ -73,6 +73,7 @@ Notice notice;
 double playerSpeed = 0;
 bool spread = true, showOdds = true, badModelLogged = false;
 bool icons = true, iconsCorner = false, iconsWhite = false;  // what is helping or hurting, by the ring or top right
+bool aimReadout = true, aimPercent = true, iconsExpanded = false;
 double spreadScale = 1.0;
 
 int hidden = 0;
@@ -215,7 +216,7 @@ double Perception(RE::PlayerCharacter& player) {
 // A head or a limb is a smaller thing to hit than the body.
 double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
 
-struct Odds { double chance = 0, radius = 0; const char* band = ""; std::vector<Scintilla::Accuracy::Factor> factors; };
+struct Odds { double chance = 0, radius = 0; const char* band = ""; std::vector<Scintilla::Accuracy::Factor> factors; int base = 0; };
 
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
     const Gun gun = ReadGun(player);
@@ -261,6 +262,11 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
     odds.band = Scintilla::Accuracy::RangeName(c.meters);
     odds.factors = Scintilla::Accuracy::Factors(c);
+    odds.base = Scintilla::Accuracy::Breakdown(Scintilla::Accuracy::RawDegrees(c), odds.factors, [&](double cone) {
+        const double r = std::max(Scintilla::Accuracy::SpreadRadius(std::clamp(cone, 0.2, 25.0) * spreadScale, distance),
+            Scintilla::Accuracy::LeastRadius(size));
+        return std::lround(Scintilla::Accuracy::HitChance(r, size, pellets) * 100);
+    });
 
     if (spread && gun.aim) {
         if (!saved.model) {
@@ -601,13 +607,14 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
             const auto at = [&](int i) { return m[i][0] * side.x + m[i][1] * side.y + m[i][2] * side.z + m[i][3]; };
             if (at(3) > 1e-4) extra = std::format(",\"r\":{:.4f}", std::abs((at(0) / at(3) + 1.0) / 2.0 - x));
         }
-        if (showOdds)
+        if (aimReadout && aimPercent && showOdds)
             extra += std::format(",\"hit\":{},\"band\":\"{}\"", static_cast<int>(std::lround(odds->chance * 100)), odds->band);
-        if (icons) {
+        if (aimReadout && icons) {
+            if (iconsExpanded) extra += std::format(",\"fb\":{}", odds->base);
             extra += std::format(",\"fp\":{},\"fw\":{},\"f\":[", iconsCorner ? 1 : 0, iconsWhite ? 1 : 0);
             const char* comma = "";
             for (const auto& f : odds->factors) {
-                extra += std::format("{}[\"{}\",{}]", comma, f.name, f.sign);
+                extra += std::format("{}[\"{}\",{},{}]", comma, f.name, f.sign, f.delta);
                 comma = ",";
             }
             extra += "]";
@@ -918,7 +925,10 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         choice("iLeanButton", 0));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     meleeWanted = choice("bLockOnMelee", 1) != 0;
+    aimReadout = choice("bAimReadout", 1) != 0;
+    aimPercent = choice("bAimPercent", 1) != 0;
     icons = choice("bAimIcons", 1) != 0;
+    iconsExpanded = choice("bAimIconsExpanded", 0) != 0;
     iconsCorner = choice("iAimIconsPlace", 0) == 1;
     iconsWhite = choice("iAimIconsColour", 0) == 1;
     ConfigurePose(choice("bLeanIntoTurns", 1) != 0, std::clamp(choice("iHeadTracking", 1), 0, 2));
