@@ -101,12 +101,12 @@ int main() {
     }
     {
         using enum PadButton;
-        const Binds usual = ResolveBinds(0, 6, 1);
-        CHECK(usual.lock == Aim && usual.lean == LeftBumper && usual.hold == Right && usual.swap == LeftStick);
+        const Binds usual = ResolveBinds(0, 1, 6);
+        CHECK(usual.lock == Aim && usual.lean == LeftBumper && usual.hold == LeftStick && usual.swap == Right);
         const Binds taken = ResolveBinds(1, 1, 6);      // lock on the bumper: leaning moves off it
         CHECK(taken.lock == LeftBumper && taken.lean != LeftBumper);
         const Binds old = ResolveBinds(0, 0, 1);        // the old saved choices: the bumper is the lean's now
-        CHECK(old.lean == LeftBumper && old.hold == Right && old.swap == LeftStick);
+        CHECK(old.lean == LeftBumper && old.hold == LeftStick && old.swap == Right);
         CHECK(Mask(Aim) == 0 && Mask(LeftBumper) == 0x0100 && Mask(Up) == 1);
         for (int l = 0; l < 8; ++l)
             for (int h = 0; h < 7; ++h)
