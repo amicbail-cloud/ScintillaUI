@@ -497,6 +497,9 @@
         {"text": "Movement", "type": "section"},
         {"id": "bFreeMovement:Main", "text": "Free movement with weapon out", "type": "switcher", "help": "In third person, run in any direction while the camera orbits freely. Aiming, locking on and attacking use the game's usual movement.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {"id": "iFreeMovementTurnSpeed:Main", "text": "Turning speed (%)", "type": "slider", "help": "How quickly your character turns to the way you push. Lower feels heavier.", "valueOptions": {"min": 50, "max": 200, "step": 10, "sourceType": "ModSettingInt"}},
+        {"id": "bLeanIntoTurns:Main", "text": "Lean into turns", "type": "switcher", "help": "The upper body leans into turns and as you speed up, while running freely.", "valueOptions": {"sourceType": "ModSettingBool"}},
+        {"id": "bHeadTracking:Main", "text": "Head follows the camera", "type": "switcher", "help": "In third person your character looks where the camera looks.", "valueOptions": {"sourceType": "ModSettingBool"}},
+        {"id": "bEasySelection:Main", "text": "Easier selection", "type": "switcher", "help": "In third person, offers the thing beside you even when the crosshair is not on it.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {
           "text": "Elemental effects",
           "type": "section"

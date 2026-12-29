@@ -64,10 +64,13 @@ struct Situation {
     bool enabled = false, thirdPerson = false, weaponOut = false;
     bool able = false;  // standing, alive and in control: not in a scripted animation or power armour
     bool aiming = false, locked = false, attacking = false;
+    bool holstering = false;  // the weapon is on its way back
 };
 
-inline Mode Decide(const Situation& s) {
+// While the weapon is being put away nothing changes hands: switching halfway made the view jump.
+inline Mode Decide(const Situation& s, Mode current = Mode::Off) {
     if (!s.enabled || !s.thirdPerson || !s.weaponOut || !s.able) return Mode::Off;
+    if (s.holstering) return current;
     return s.aiming || s.locked || s.attacking ? Mode::Strafe : Mode::Free;
 }
 

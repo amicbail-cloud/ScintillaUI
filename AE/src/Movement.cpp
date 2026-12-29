@@ -265,13 +265,14 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.enabled = wanted && controls;
     s.thirdPerson = state != nullptr;
     s.weaponOut = player.weaponState != RE::WEAPON_STATE::kSheathed;
+    s.holstering = player.weaponState == RE::WEAPON_STATE::kWantToSheathe || player.weaponState == RE::WEAPON_STATE::kSheathing;
     s.able = player.lifeState == 0 && player.interactingState == static_cast<RE::INTERACTING_STATE>(0) &&
         !player.IsSwimming() && !RE::PowerArmor::ActorInPowerArmor(player);
     s.aiming = pad.aim || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
 
-    const Mode next = Decide(s);
+    const Mode next = Decide(s, mode);
     if (next != mode) {
         if (next == Mode::Free) {
             if (const auto heading = CameraHeading()) {
@@ -303,6 +304,8 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
 }
 
 void MovementAfter() { Restore(); }
+bool MovingFreely() { return installed && mode == Mode::Free; }
+bool FacingForAction() { return mode == Mode::Strafe; }
 
 void ResetMovement() {
     Restore();

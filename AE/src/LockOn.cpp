@@ -1,6 +1,8 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Movement.h"
+#include "Pose.h"
+#include "Select.h"
 #include "LockOnCore.h"
 #include "AccuracyCore.h"
 #include "Live.h"
@@ -49,6 +51,14 @@ bool swapButton = false;                   // the swap shoulder button is down
 bool swapWas = false, lockingThirdPerson = false, wasLocking = false;
 Shoulder shoulder;
 double shoulderReport = 0;  // seconds until the log says where a swapped camera ended up
+
+// A held body part, kept for a moment after the target goes out of sight (a stagger or a duck behind cover).
+struct { std::uint32_t id = 0; Zone zone = Zone::Torso; int part = -1; double left = 0; } remembered;
+constexpr double kRememberPartSeconds = 4.0;
+
+// Shots taken at a locked target and how they went, so the shown chance can be checked against the game.
+struct { std::uint32_t id = 0; double chance = 0, health = 0, wait = 0; } shot;
+struct { int fired = 0, hit = 0; double expected = 0; bool firing = false; } tally;
 
 // The player's own spread is kept while it is overridden, and put back when the lock lets go.
 struct {
@@ -286,11 +296,13 @@ void DisableAutoAim() {
 }
 
 // True while the aim button has the gun up, whatever it is bound to on mouse or controller.
-// Reloading with the button held must not drop the lock.
+// Reloading or firing with the button held must not drop the lock: a shot takes the gun out of its aiming state for
+// a moment, so once it has been aiming, the button itself keeps it going.
 bool Aiming(RE::PlayerCharacter& player) {
     const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
     return gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted
-        || (wasAiming && gun == RE::GUN_STATE::kReloading);
+        || (wasAiming && (gun == RE::GUN_STATE::kReloading || Scintilla::Live::ReadPadAim().aim
+            || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0));
 }
 
 RE::ThirdPersonState* ThirdPerson() {
@@ -402,7 +414,7 @@ bool Invisible(const RE::TESObjectREFR& ref) {
 
 // One ray on the line-of-sight layer. Only scenery blocks it: the player's own body, other actors and invisible volumes
 // are stepped past, never taken as proof of a clear view.
-bool Clear(RE::PlayerCharacter& player, RE::Actor& target, const Point& from, const Point& to, std::string* why) {
+bool Clear(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const Point& from, const Point& to, std::string* why) {
     auto* cell = player.GetParentCell();
     if (!cell) return true;
     const double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
@@ -501,6 +513,35 @@ void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     const char* used = "no model";
     if (auto* actor = RE::TESForm::GetFormByID<RE::Actor>(id)) AimPoint(*actor, &used);
     spdlog::info("Lock-on: target {:08X} (aim point {})", id, used);
+    if (remembered.left > 0 && remembered.id == id) {
+        modifier = held.committed = true;
+        held.zone = remembered.zone;
+        held.part = remembered.part;
+        spdlog::info("Lock-on: still aiming at the {}", ZoneName(held.zone));
+    }
+    remembered.left = 0;
+}
+
+// Each pull of the trigger is noted with the chance shown, then scored by whether the target lost health.
+void CountShots(RE::PlayerCharacter& player, RE::Actor& target, double chance, double dt) {
+    auto* values = RE::ActorValue::GetSingleton();
+    if (!values || !values->health) return;
+    const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
+    const bool firing = gun == RE::GUN_STATE::kFire || gun == RE::GUN_STATE::kFireSighted;
+    const double health = target.GetActorValue(*values->health);
+    if (shot.id && (shot.id != held.id || (shot.wait -= dt) <= 0)) {
+        if (shot.id == held.id) {
+            const bool hit = health < shot.health - 0.5;
+            ++tally.fired;
+            tally.hit += hit ? 1 : 0;
+            tally.expected += shot.chance;
+            spdlog::info("Lock-on: shot at {:.0f}% {} (so far {} of {} hit, {:.1f} expected)", shot.chance * 100,
+                hit ? "hit" : "missed", tally.hit, tally.fired, tally.expected);
+        }
+        shot.id = 0;
+    }
+    if (firing && !tally.firing && !shot.id) shot = {held.id, chance, health, 0.6};
+    tally.firing = firing;
 }
 
 void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<Odds>& odds) {
@@ -546,7 +587,11 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool locking = binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0;
     const bool pressed = locking && !wasLocking;
     wasLocking = locking;
-    if (!locking) Release("aim released");
+    if (!locking) {
+        Release("aim released");
+        remembered.left = 0;
+    } else
+        remembered.left = std::max(0.0, remembered.left - dt);
     // One press holds the target under the lock, the next lets it go.
     const bool holdDown = (pad.buttons & Mask(binds.hold)) != 0 || (GetAsyncKeyState('Q') & 0x8000) != 0;
     if (holdDown && !holdWasDown && held.id) modifier = !modifier;
@@ -620,7 +665,11 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     if (!point) { Release("no model"); return; }
 
     held.unseen = Visible(player, *target, eye, *point) ? 0.0 : held.unseen + dt;
-    if (held.unseen > kLostSightSeconds) { Release("out of sight"); return; }
+    if (held.unseen > kLostSightSeconds) {
+        if (held.committed) remembered = {held.id, held.zone, held.part, kRememberPartSeconds};
+        Release("out of sight");
+        return;
+    }
     if (std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z) > Reach() * 1.2) { Release("out of range"); return; }
 
     // Anything that moved the view since last frame was the player pushing the mouse or stick.
@@ -698,7 +747,9 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share, -1.5, 1.5);
     player.data.angle.z = static_cast<float>(held.yaw);
     player.data.angle.x = static_cast<float>(held.pitch);
-    ShowMarker(*camera, *point, Judge(player, *target, *point, dt));
+    const auto odds = Judge(player, *target, *point, dt);
+    if (odds) CountShots(player, *target, odds->chance, dt);
+    ShowMarker(*camera, *point, odds);
 }
 
 // The chosen shoulder is applied once the game has placed its third-person camera: the camera's node is moved straight
@@ -747,6 +798,11 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     original(player, delta);
     MovementAfter();
     if (player) Guard([&] {
+        const bool menu = BlockingMenu();
+        PoseStep(*player, delta, menu);
+        SelectStep(*player, delta, menu);
+    });
+    if (player) Guard([&] {
         lockingThirdPerson = false;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
         unsigned wanted = 0;
@@ -759,6 +815,10 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         BlockControls(wanted | (blocked & padButtons));
     });
 }
+}
+
+bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
+    return Clear(player, target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
 }
 
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
@@ -780,6 +840,8 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     };
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 0), choice("iLockOnSwapButton", 1));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
+    ConfigurePose(choice("bLeanIntoTurns", 1) != 0, choice("bHeadTracking", 1) != 0);
+    ConfigureSelect(choice("bEasySelection", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}", static_cast<int>(binds.lock), static_cast<int>(binds.hold),
         static_cast<int>(binds.swap));
 }
@@ -793,6 +855,8 @@ void InstallLockOn() {
     REL::Relocation<std::uintptr_t> camera{ RE::VTABLE::ThirdPersonState[0] };
     cameraOriginal = camera.write_vfunc(0xB, CameraUpdate);  // TESCameraState::Update
     InstallMovement();  // after the shoulder swap, so it runs around it
+    InstallPose();
+    InstallSelect();
     ReadSettings();
     if (enabled && noAutoAim) DisableAutoAim();
     spdlog::info("Lock-on: ready");
@@ -801,6 +865,10 @@ void InstallLockOn() {
 void ResetLockOn() {
     Release("load");
     ResetMovement();
+    ResetPose();
+    ResetSelect();
+    remembered.left = 0;
+    shot.id = 0;
     lockingThirdPerson = false;
     BlockControls(0);
     modifier = false;

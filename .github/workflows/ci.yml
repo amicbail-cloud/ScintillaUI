@@ -34,6 +34,7 @@ jobs:
           g++ -std=c++23 -Isrc tests/lockon_tests.cpp -o /tmp/lockon_tests && /tmp/lockon_tests
           g++ -std=c++23 -Isrc tests/accuracy_tests.cpp -o /tmp/accuracy_tests && /tmp/accuracy_tests
           g++ -std=c++23 -Isrc tests/movement_tests.cpp -o /tmp/movement_tests && /tmp/movement_tests
+          g++ -std=c++23 -Isrc tests/pose_tests.cpp -o /tmp/pose_tests && /tmp/pose_tests
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q
 

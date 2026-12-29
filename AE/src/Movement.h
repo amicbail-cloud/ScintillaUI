@@ -12,4 +12,6 @@ void InstallMovement();
 void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool menu);
 void MovementAfter();
 void ResetMovement();
+bool MovingFreely();     // the camera orbits and the character faces where they run
+bool FacingForAction();  // aiming, locked or attacking with a weapon out
 }
