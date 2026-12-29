@@ -10,7 +10,7 @@ includes=[lib/'include',shared/'include',Path(a.spdlog)/'include',Path(a.json)/'
 flags=['/nologo','/std:c++latest','/EHsc','/permissive-','/bigobj','/Zc:enumTypes','/Zc:preprocessor','/O2','/MD','/utf-8','/DNOMINMAX','/DWIN32_LEAN_AND_MEAN','/DSPDLOG_USE_STD_FORMAT','/DSPDLOG_WCHAR_TO_UTF8_SUPPORT','/DSPDLOG_COMPILED_LIB']+['/I"'+str(i)+'"' for i in includes]
 commands=['@echo off',f'call "{a.vcvars}" >nul','if errorlevel 1 exit /b %errorlevel%']
 objects=[]
-for name,sources,pch in [('shared',list((shared/'src').rglob('*.cpp')),shared/'src/REX/PCH.h'),('commonlib',list((lib/'src').rglob('*.cpp')),lib/'include/F4SE/Impl/PCH.h'),('plugin',[root/'src'/f'{n}.cpp' for n in ['Plugin','PluginSettings','PluginEvents','PluginView','PluginTest','Live','Mods','Mines','Pipboy','EngineQuests','EngineProbe','QuickLootFirst','TransferView','SlowTime','LockOn','Movement','Pose','Select','Cover','TestTools']]+[root/'ae/AeRuntime.cpp'],None)]:
+for name,sources,pch in [('shared',list((shared/'src').rglob('*.cpp')),shared/'src/REX/PCH.h'),('commonlib',list((lib/'src').rglob('*.cpp')),lib/'include/F4SE/Impl/PCH.h'),('plugin',[root/'src'/f'{n}.cpp' for n in ['Plugin','PluginSettings','PluginEvents','PluginView','PluginTest','Live','Mods','Mines','Pipboy','EngineQuests','EngineProbe','QuickLootFirst','TransferView','SlowTime','TestTools']]+[root/'ae/AeRuntime.cpp'],None)]:
  sources=[s for s in sources if s.stem.lower()!='pch']
  d=out/name;d.mkdir(exist_ok=True)
  assert len({s.stem for s in sources})==len(sources),'duplicate object basenames'
@@ -41,6 +41,15 @@ commands += [f'cl @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
 rsp=core_dir/'archive.rsp';rsp.write_text(f'/NOLOGO /OUT:"{core}" "{core_dir}/Core.obj" "{core_dir}/ModData.obj"')
 commands += [f'lib @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
 rsp=out/'link.rsp';rsp.write_text(' '.join(['/NOLOGO','/DLL','/OPT:REF','/OPT:ICF',f'/OUT:"{out}/ScintillaUI.dll"']+[f'"{f}"' for f in objects]+[f'"{core}"',f'"{Path(a.spdlog)}/lib/spdlog.lib"']+[n+'.lib' for n in ['Advapi32','Bcrypt','D3d11','D3dcompiler','Dbghelp','Dxgi','Ole32','OleAut32','Shell32','User32','Version','Winmm','Ws2_32']]))
+commands += [f'link @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
+# Wasteland Instinct: the third person overhaul, its own plugin on the same libraries. Its folder comes first, so its
+# headers are the ones found.
+wi=out/'instinct';wi.mkdir(exist_ok=True)
+sources=sorted((root/'instinct/src').glob('*.cpp'))
+rsp=wi/'compile.rsp';rsp.write_text(' '.join([f'/I"{root}/instinct/src"']+[x for x in flags if x!=f'/I"{root}/src"']+['/DSCINTILLA_AE=1','/MP4','/c']+[f'"{s}"' for s in sources]+[f'/Fo"{wi}/"']))
+commands += [f'cl @"{rsp}"','if errorlevel 1 exit /b %errorlevel%']
+libs=[o for o in objects if o.suffix=='.lib']
+rsp=wi/'link.rsp';rsp.write_text(' '.join(['/NOLOGO','/DLL','/OPT:REF','/OPT:ICF',f'/OUT:"{out}/WastelandInstinct.dll"']+[f'"{wi}/{s.stem}.obj"' for s in sources]+[f'"{f}"' for f in libs]+[f'"{Path(a.spdlog)}/lib/spdlog.lib"']+[n+'.lib' for n in ['Advapi32','Bcrypt','D3d11','D3dcompiler','Dbghelp','Dxgi','Ole32','OleAut32','Shell32','User32','Version','Winmm','Ws2_32']]))
 commands += [f'link @"{rsp}"','exit /b %errorlevel%']
 bat=out/'build.cmd';bat.write_text('\n'.join(commands)+'\n')
 with (out/'build.log').open('w') as log:r=subprocess.run(['cmd','/d','/c',str(bat)],cwd=root,stdout=log,stderr=subprocess.STDOUT)

@@ -1,0 +1,254 @@
+{
+  "modName": "WastelandInstinct",
+  "displayName": "Wasteland Instinct",
+  "minMcmVersion": 2,
+  "content": [
+    {
+      "type": "text",
+      "text": "Wasteland Instinct"
+    },
+    {
+      "type": "text",
+      "text": "A third person overhaul. Settings are in the pages under Wasteland Instinct in the list."
+    }
+  ],
+  "pages": [
+    {
+      "pageDisplayName": "Dynamic Aiming and Focus",
+      "content": [
+        {
+          "type": "section",
+          "text": "Dynamic Aiming and Focus"
+        },
+        {
+          "id": "iLockOnButton:Main",
+          "text": "Lock-on button",
+          "type": "dropdown",
+          "help": "Controller button you hold to lock on. Aim is the usual. Any other leaves aiming free, and its normal action is off while your weapon is out in third person.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Aim (LT)",
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        },
+        {
+          "id": "iLockOnHoldButton:Main",
+          "text": "Hold target button",
+          "type": "dropdown",
+          "help": "Press to stay on one target and pick body parts with the right stick; press again to let go. If another lock-on job has this button, a free one is used.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        },
+        {
+          "id": "bLockOnMelee:Main",
+          "text": "Melee lock-on",
+          "type": "switcher",
+          "help": "With fists or a melee weapon, hold the block button to lock the enemy in front, up to 6 metres. The lock stays while you swing. Flick the right stick to switch.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iLockOnConeSeeThrough:Main",
+          "text": "Spread circle see-through (%)",
+          "type": "slider",
+          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 80 is the standard look.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnOrbSeeThrough:Main",
+          "text": "Target orb see-through (%)",
+          "type": "slider",
+          "help": "How see-through the orb on the aimed body part is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnRingSeeThrough:Main",
+          "text": "Lock ring see-through (%)",
+          "type": "slider",
+          "help": "How see-through the ring around the orb is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnTextSeeThrough:Main",
+          "text": "Hit chance text see-through (%)",
+          "type": "slider",
+          "help": "How see-through the hit chance, distance and body part text is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Fluid Movement and Camera",
+      "content": [
+        {
+          "type": "section",
+          "text": "Fluid Movement and Camera"
+        },
+        {
+          "id": "bFreeMovement:Main",
+          "text": "Free movement with weapon out",
+          "type": "switcher",
+          "help": "In third person, run in any direction while the camera orbits freely. Aiming, locking on and attacking use the game's usual movement.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iFreeMovementTurnSpeed:Main",
+          "text": "Turning speed (%)",
+          "type": "slider",
+          "help": "How quickly your character turns to the way you push. Lower feels heavier.",
+          "valueOptions": {
+            "min": 50,
+            "max": 200,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnSwapButton:Main",
+          "text": "Swap shoulder button",
+          "type": "dropdown",
+          "help": "Press while aiming or locked on to move the camera to the other shoulder. If another lock-on job has this button, a free one is used.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Cover System",
+      "content": [
+        {
+          "type": "section",
+          "text": "Cover System"
+        },
+        {
+          "id": "bCoverLean:Main",
+          "text": "Lean mode",
+          "type": "switcher",
+          "help": "In third person, with a weapon out, hold the lean button to aim, stay put and lean with the left stick. The further you push, the further you lean. Push up while crouched to rise and look over.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iLeanButton:Main",
+          "text": "Lean button",
+          "type": "dropdown",
+          "help": "Hold to lean in third person. Its usual action, VATS on the bumper, is off in third person.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left bumper",
+              "Left stick click",
+              "Right stick click",
+              "D-pad up",
+              "D-pad down",
+              "D-pad left",
+              "D-pad right"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Head Tracking and Presence",
+      "content": [
+        {
+          "type": "section",
+          "text": "Head Tracking and Presence"
+        },
+        {
+          "id": "iHeadTracking:Main",
+          "text": "Head tracking",
+          "type": "dropdown",
+          "help": "Third person. Targeted: your character looks where the camera looks, at the thing the prompt names, and at people talking to you. Curious: also glances at bodies, creatures, good weapons and caps as you pass.",
+          "valueOptions": {
+            "options": [
+              "Off",
+              "Targeted",
+              "Curious"
+            ],
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "bLeanIntoTurns:Main",
+          "text": "Lean into turns",
+          "type": "switcher",
+          "help": "The upper body leans into turns and as you speed up, while running freely.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Better Third Person Selection",
+      "content": [
+        {
+          "type": "section",
+          "text": "Better Third Person Selection"
+        },
+        {
+          "id": "bEasySelection:Main",
+          "text": "Easier selection",
+          "type": "switcher",
+          "help": "In third person, offers the thing beside you even when the crosshair is not on it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    }
+  ]
+}

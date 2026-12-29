@@ -1,0 +1,96 @@
+#include "PluginState.h"
+#include "Live.h"
+
+namespace Scintilla::Live {
+namespace {
+std::atomic<bool> aimHeld{false};
+struct Equipped { RE::TESObjectWEAP* weapon = nullptr; RE::TESObjectWEAP::InstanceData* instance = nullptr; };
+
+struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; BYTE lt = 0, rt = 0; double lx = 0, ly = 0; };
+[[maybe_unused]] PadReading ReadPad() {
+    struct Pad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+    struct State { DWORD packet; Pad pad; };
+    using Fn = DWORD(WINAPI*)(DWORD, State*);
+    static Fn read = [] {
+        for (const char* dll : {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"}) {
+            if (HMODULE module = LoadLibraryA(dll)) {
+                if (FARPROC fn = GetProcAddress(module, "XInputGetState")) return reinterpret_cast<Fn>(reinterpret_cast<void*>(fn));
+            }
+        }
+        return static_cast<Fn>(nullptr);
+    }();
+    PadReading best;
+    if (!read) return best;
+    for (DWORD index = 0; index < 4; ++index) {
+        State state{};
+        if (read(index, &state) != 0) continue;
+        best.connected = true;
+        best.buttons |= state.pad.buttons;
+        best.lt = std::max(best.lt, state.pad.lt);
+        best.rt = std::max(best.rt, state.pad.rt);
+        const double x = state.pad.rx / 32767.0, y = state.pad.ry / 32767.0;
+        if (std::hypot(x, y) > std::hypot(best.x, best.y)) { best.x = x; best.y = y; }
+        const double lx = state.pad.lx / 32767.0, ly = state.pad.ly / 32767.0;
+        if (std::hypot(lx, ly) > std::hypot(best.lx, best.ly)) { best.lx = lx; best.ly = ly; }
+    }
+    return best;
+}
+bool HasKeyword(const RE::BGSKeywordForm& form, std::initializer_list<std::string_view> names) {
+    bool found = false;
+    form.ForEachKeyword([&](RE::BGSKeyword* keyword) {
+        const std::string_view id = keyword ? keyword->GetFormEditorID() : "";
+        for (auto name : names) if (id == name) { found = true; return RE::BSContainer::ForEachResult::kStop; }
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    return found;
+}
+
+// Mods change a gun's role, so its instance data is read first.
+const char* ReticleType(const Equipped& eq) {
+    if (!eq.weapon || eq.weapon->weaponData.type.get() != RE::WEAPON_TYPE::kGun) return "melee";
+    const RE::TESObjectWEAP::InstanceData& data = eq.instance ? *eq.instance : eq.weapon->weaponData;
+    const auto has = [&](std::initializer_list<std::string_view> names) {
+        return (data.keywords && HasKeyword(*data.keywords, names)) || HasKeyword(*eq.weapon, names);
+    };
+    if (has({"WeaponTypeMissileLauncher", "WeaponTypeFatman"})) return "launcher";
+    if (has({"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMinigun"})) return "heavy";
+    if (has({"WeaponTypeShotgun"})) return "shotgun";
+    if (data.flags.all(RE::WEAPON_FLAGS::kHasScope) || has({"HasScope", "WeaponTypeSniper"})) return "marksman";
+    if (data.flags.all(RE::WEAPON_FLAGS::kAutomatic) || has({"WeaponTypeAutomatic"})) return "automatic";
+    if (has({"WeaponTypePistol"})) return "pistol";
+    return "rifle";
+}
+}
+
+void SetAimHeld(bool on) { aimHeld = on; }
+
+PadAim ReadPadAim() {
+    const PadReading pad = ReadPad();
+    // LT aims; RT fires and the right bumper swings or throws.
+    return {pad.x, pad.y, pad.buttons, pad.lt > 30 || aimHeld.load(), pad.rt > 30 || (pad.buttons & 0x0200) != 0,
+        pad.lx, pad.ly};
+}
+
+std::string_view WeaponType() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* process = player ? player->currentProcess : nullptr;
+    auto* middleHigh = process ? process->middleHigh : nullptr;
+    if (!middleHigh) return "melee";
+    Equipped held;
+    {
+        RE::BSAutoLock lock{middleHigh->equippedItemsLock};
+        for (auto& equipped : middleHigh->equippedItems) {
+            auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+            if (!weapon || equipped.equipIndex.index != 0) continue;
+            held = {weapon, static_cast<RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get())};
+            break;
+        }
+    }
+    return ReticleType(held);
+}
+
+NativeHudSnapshot LatestNativeHud() {
+    const auto* ui = RE::UI::GetSingleton();
+    return {!ui || !ui->GetMenuOpen(RE::BSFixedString("HUDMenu"))};
+}
+}

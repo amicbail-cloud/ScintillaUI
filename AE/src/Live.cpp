@@ -270,10 +270,6 @@ bool IsAds() {
     return gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
 }
 
-std::string_view WeaponType() {
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    return player ? ReticleType(ReadEquipped(*player)) : "melee";
-}
 
 bool IsSneaking() {
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -2429,15 +2425,6 @@ void ScheduleNativeHud() {
 }
 }
 
-namespace { std::atomic<bool> aimHeld{false}; }
-void SetAimHeld(bool on) { aimHeld = on; }
-
-PadAim ReadPadAim() {
-    const PadReading pad = ReadPad();
-    // LT aims; RT fires and the right bumper swings or throws.
-    return {pad.x, pad.y, pad.buttons, pad.lt > 30 || aimHeld.load(), pad.rt > 30 || (pad.buttons & 0x0200) != 0,
-        pad.lx, pad.ly};
-}
 
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }
 void RequestNativeHud(NativeHudRequest request) {

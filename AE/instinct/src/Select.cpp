@@ -199,7 +199,7 @@ void InstallSelect() {
         spdlog::error("Select: the game's code is not as expected, left alone");
         return;
     }
-    static REL::Trampoline trampoline{ "ScintillaUI_Select" };
+    static REL::Trampoline trampoline{ "WastelandInstinct_Select" };
     trampoline.create(64, reinterpret_cast<void*>(activate));
     activateOriginal = sightOriginal = reinterpret_cast<Find>(find);
     activateOriginal = reinterpret_cast<Find>(trampoline.write_call<5>(activate, &Activate));

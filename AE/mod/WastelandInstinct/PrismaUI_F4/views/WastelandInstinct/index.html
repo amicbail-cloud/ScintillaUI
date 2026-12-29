@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wasteland Instinct</title>
+<style>
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent;
+  font-family: "Segoe UI", sans-serif; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; transform-origin: 0 0; }
+#lockMark { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 50; }
+#lockMark .outer { opacity: .7; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box;
+  border-radius: 50%; border: 2px solid transparent; border-top-color: rgba(255,250,235,.95); border-bottom-color: rgba(255,250,235,.95);
+  filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); animation: lockIn .22s ease-out; }
+@keyframes lockIn { from { transform: scale(2.4) rotate(-90deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+/* The spread circle. A dark line under a light one keeps it readable without shadows, which the game's HUD
+   renderer draws as black discs. */
+#lockMark .spread { position: absolute; display: none; overflow: visible; }
+#lockMark .spread path { fill: none; stroke-linecap: round; }
+#lockMark .spread .under { stroke: rgba(0,0,0,.6); stroke-width: 4; }
+#lockMark .spread .line { stroke: #eaf6ff; stroke-width: 2; }
+#lockMark .spread .under.dots { stroke-width: 6; }
+#lockMark .spread .line.dots { stroke-width: 4; }
+/* The orb on the body part aimed at: white, or pale blue once the bumper holds the target, when the ring closes
+   and the marks turn amber. */
+#lockMark .orb { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; text-decoration: none;
+  border-radius: 50%; background: radial-gradient(circle, #fff 0, #fff 24%, rgba(255,255,255,.6) 42%, rgba(255,255,255,0) 70%);
+  animation: orbPulse 1.1s ease-in-out infinite alternate; }
+#lockMark .orb i { display: none; position: absolute; left: 0; top: 0; width: 24px; height: 24px; animation: orbTurn 1.6s linear infinite; }
+#lockMark .orb i::after { content: ""; position: absolute; left: 9px; top: -3px; width: 6px; height: 6px; border-radius: 50%;
+  background: radial-gradient(circle, #e8f8ff 0, rgba(150,212,255,.8) 45%, rgba(150,212,255,0) 75%); }
+#lockMark .orb i + i { animation-duration: 2.3s; animation-direction: reverse; }
+#lockMark.held .orb { background: radial-gradient(circle, #fff 0, #d8f2ff 22%, rgba(150,212,255,.75) 42%, rgba(150,212,255,0) 70%); }
+#lockMark.held .orb i { display: block; }
+#lockMark.held .outer { border-color: #ffb347; }
+#lockMark.held .spread .line { stroke: #ffb347; }
+#lockMark.limb .orb { left: -9px; top: -9px; width: 18px; height: 18px; }
+#lockMark.limb .orb i { width: 18px; height: 18px; }
+#lockMark.limb .orb i::after { left: 6px; }
+#lockMark.limb .outer { left: -13px; top: -13px; width: 26px; height: 26px; }
+@keyframes orbPulse { from { transform: scale(.85); } to { transform: scale(1.15); } }
+@keyframes orbTurn { to { transform: rotate(360deg); } }
+#lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;
+  text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+(function() {
+  // The stage is 1920 wide and as tall as the screen's shape makes it, so a share of it is a share of the screen.
+  var stage = document.getElementById("stage");
+  function fit() {
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return;
+    stage.style.height = h * 1920 / w + "px";
+    stage.style.transform = "scale(" + w / 1920 + ")";
+  }
+  window.addEventListener("resize", fit);
+  fit();
+
+  // Lock-on marker. x and y are fractions of the screen; null hides it. Sent every frame while locked.
+  var lockMark = null;
+  // The spread circle: four arcs with a tick at each quarter and a dot in each gap, drawn at the size on screen.
+  function conePath(r) {
+    var arcs = "", ticks = "", dots = "", c = Math.PI / 180, tick = Math.min(9, r * .22);
+    var at = function(deg, rad) { return (rad * Math.cos(deg * c)).toFixed(1) + " " + (rad * Math.sin(deg * c)).toFixed(1); };
+    for (var i = 0; i < 4; i++) {
+      var mid = i * 90;
+      arcs += "M" + at(mid - 33, r) + "A" + r + " " + r + " 0 0 1 " + at(mid + 33, r);
+      ticks += "M" + at(mid, r) + "L" + at(mid, r - tick);
+      dots += "M" + at(mid + 45, r) + "l.01 0";
+    }
+    return [arcs + ticks, dots];
+  }
+  window.hudLock = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!lockMark) {
+      lockMark = document.createElement("div");
+      lockMark.id = "lockMark";
+      lockMark.innerHTML = '<svg class="spread" viewBox="-10 -10 20 20"><path class="under"></path><path class="line"></path>'
+        + '<path class="under dots"></path><path class="line dots"></path></svg>'
+        + '<u class="outer"></u><s class="orb"><i></i><i></i></s><b class="odds"></b>';
+      document.getElementById("stage").appendChild(lockMark);
+    }
+    lockMark.style.display = at ? "block" : "none";
+    if (!at) return;
+    // On the head or a limb the orb draws in a little, to sit over the smaller part.
+    lockMark.setAttribute("class", at.held ? (at.part && at.part !== "torso" ? "held limb" : "held") : "");
+    lockMark.style.left = at.x * 100 + "%";
+    lockMark.style.top = at.y * 100 + "%";
+    // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
+    var radius = at.r ? Math.round(Math.min(600, Math.max(8, at.r * 1920))) : 0;
+    var cone = lockMark.children[0], outer = lockMark.children[1], orb = lockMark.children[2], odds = lockMark.children[3];
+    cone.style.display = radius ? "block" : "none";
+    if (radius && cone._r !== radius) {
+      cone._r = radius;
+      var half = radius + 6, paths = conePath(radius), list = cone.childNodes;
+      cone.setAttribute("viewBox", -half + " " + -half + " " + half * 2 + " " + half * 2);
+      cone.style.width = cone.style.height = half * 2 + "px";
+      cone.style.left = cone.style.top = -half + "px";
+      for (var i = 0; i < 4; i++) list[i].setAttribute("d", paths[i < 2 ? 0 : 1]);
+    }
+    // How solid each part is, 1 to 0, from the menu sliders.
+    var solid = function(node, value, usual) { node.style.opacity = value === undefined ? usual : value; };
+    solid(cone, at.a, .2);
+    solid(outer, at.ra, .7);
+    solid(orb, at.oa, 1);
+    solid(odds, at.ta, 1);
+    odds.style.display = at.hit === undefined ? "none" : "block";
+    if (at.hit === undefined) return;
+    odds.textContent = at.hit + "% " + at.band + (at.part ? " " + at.part : "");
+    var corner = Math.max(20, radius * 0.71) + 6;
+    odds.style.left = corner + "px";
+    odds.style.top = -corner - 20 + "px";
+  };
+
+})();
+</script>
+</body>
+</html>

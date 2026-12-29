@@ -85,7 +85,7 @@ double turnSpeed = 9.0;
 void ReadSettings() {
     if (settingsRead) return;
     settingsRead = true;
-    const auto ini = ReadIni("Data/F4SE/Plugins/ScintillaUI.ini");
+    const auto ini = ReadIni("Data/F4SE/Plugins/WastelandInstinct.ini");
     if (const auto it = ini.find("bLockOn"); it != ini.end()) enabled = it->second != 0;
     if (const auto it = ini.find("bLockOnLineOfSight"); it != ini.end()) lineOfSight = it->second != 0;
     if (const auto it = ini.find("bNoAutoAim"); it != ini.end()) noAutoAim = it->second != 0;
@@ -276,7 +276,7 @@ void BlockControls(unsigned wanted, bool still) {
     if (!manager) return;
     if (!layer) {
         auto* made = new RE::BSTSmartPointer<RE::BSInputEnableLayer>();
-        if (!manager->AllocateNewLayer(*made, "ScintillaUI lock-on") || !*made) { delete made; return; }
+        if (!manager->AllocateNewLayer(*made, "Wasteland Instinct lock-on") || !*made) { delete made; return; }
         layer = made;
         spdlog::info("Lock-on: input layer {}", (*layer)->layerID);
     }
@@ -638,7 +638,11 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     auto* state = ThirdPerson();
     auto* camera = RE::Main::WorldRootCamera();
     if (!state || !camera) { Release("not in third person"); return; }
-    if (BlockingMenu()) return;
+    if (BlockingMenu()) {
+        if (markerShown) Marker("null");
+        markerShown = false;
+        return;
+    }
 
     // While aiming or locking, the swap button moves the camera to the other shoulder.
     lockingThirdPerson = aiming || locking;

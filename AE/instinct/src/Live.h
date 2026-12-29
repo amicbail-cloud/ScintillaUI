@@ -1,0 +1,12 @@
+#pragma once
+#include <string_view>
+
+// What the plugin reads straight from the controller and the equipped weapon.
+namespace Scintilla::Live {
+struct PadAim { double x = 0, y = 0; unsigned buttons = 0; bool aim = false, attack = false; double lx = 0, ly = 0; };
+void SetAimHeld(bool on);  // the plugin is aiming for the player, as if the left trigger were held
+PadAim ReadPadAim();  // the sticks and the buttons held, straight from the controller
+std::string_view WeaponType();  // the kind of gun held, or "melee"
+struct NativeHudSnapshot { bool hidden = false; };
+NativeHudSnapshot LatestNativeHud();  // whether the game's own HUD is put away
+}

@@ -1,6 +1,5 @@
 #include "PluginState.h"
 #include "TestTools.h"
-#include "LockOn.h"
 
 namespace Scintilla::Plugin {
 Scintilla::Ini ReadIni(const std::filesystem::path& path) {
@@ -18,7 +17,6 @@ void SendSettings() {
                                             key ? key->code : 0, key ? key->modifiers : 0);
     }
     ConfigureTestTools(defaults, overrides);
-    ConfigureLockOn(defaults, overrides);
     dropMarkers = settings.value("legendaryDropMarkers", true);
     dialogueBox = settings.value("dialogueBox", true);
     favouritesWheel = settings.value("favouritesWheel", true);

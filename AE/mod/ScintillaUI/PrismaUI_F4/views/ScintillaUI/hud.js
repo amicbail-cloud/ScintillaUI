@@ -3695,62 +3695,6 @@
   }
   window.hudUpdate = hudUpdate;
 
-  // Lock-on marker. x and y are fractions of the screen; null hides it. Sent every frame while locked.
-  var lockMark = null;
-  // The spread circle: four arcs with a tick at each quarter and a dot in each gap, drawn at the size on screen.
-  function conePath(r) {
-    var arcs = "", ticks = "", dots = "", c = Math.PI / 180, tick = Math.min(9, r * .22);
-    var at = function(deg, rad) { return (rad * Math.cos(deg * c)).toFixed(1) + " " + (rad * Math.sin(deg * c)).toFixed(1); };
-    for (var i = 0; i < 4; i++) {
-      var mid = i * 90;
-      arcs += "M" + at(mid - 33, r) + "A" + r + " " + r + " 0 0 1 " + at(mid + 33, r);
-      ticks += "M" + at(mid, r) + "L" + at(mid, r - tick);
-      dots += "M" + at(mid + 45, r) + "l.01 0";
-    }
-    return [arcs + ticks, dots];
-  }
-  window.hudLock = function(data) {
-    var at = typeof data === "string" ? JSON.parse(data) : data;
-    if (!lockMark) {
-      lockMark = document.createElement("div");
-      lockMark.id = "lockMark";
-      lockMark.innerHTML = '<svg class="spread" viewBox="-10 -10 20 20"><path class="under"></path><path class="line"></path>'
-        + '<path class="under dots"></path><path class="line dots"></path></svg>'
-        + '<u class="outer"></u><s class="orb"><i></i><i></i></s><b class="odds"></b>';
-      document.getElementById("stage").appendChild(lockMark);
-    }
-    lockMark.style.display = at ? "block" : "none";
-    if (!at) return;
-    // On the head or a limb the orb draws in a little, to sit over the smaller part.
-    lockMark.setAttribute("class", at.held ? (at.part && at.part !== "torso" ? "held limb" : "held") : "");
-    lockMark.style.left = at.x * 100 + "%";
-    lockMark.style.top = at.y * 100 + "%";
-    // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
-    var radius = at.r ? Math.round(Math.min(600, Math.max(8, at.r * 1920))) : 0;
-    var cone = lockMark.children[0], outer = lockMark.children[1], orb = lockMark.children[2], odds = lockMark.children[3];
-    cone.style.display = radius ? "block" : "none";
-    if (radius && cone._r !== radius) {
-      cone._r = radius;
-      var half = radius + 6, paths = conePath(radius), list = cone.childNodes;
-      cone.setAttribute("viewBox", -half + " " + -half + " " + half * 2 + " " + half * 2);
-      cone.style.width = cone.style.height = half * 2 + "px";
-      cone.style.left = cone.style.top = -half + "px";
-      for (var i = 0; i < 4; i++) list[i].setAttribute("d", paths[i < 2 ? 0 : 1]);
-    }
-    // How solid each part is, 1 to 0, from the menu sliders.
-    var solid = function(node, value, usual) { node.style.opacity = value === undefined ? usual : value; };
-    solid(cone, at.a, .2);
-    solid(outer, at.ra, .7);
-    solid(orb, at.oa, 1);
-    solid(odds, at.ta, 1);
-    odds.style.display = at.hit === undefined ? "none" : "block";
-    if (at.hit === undefined) return;
-    odds.textContent = at.hit + "% " + at.band + (at.part ? " " + at.part : "");
-    var corner = Math.max(20, radius * 0.71) + 6;
-    odds.style.left = corner + "px";
-    odds.style.top = -corner - 20 + "px";
-  };
-
   // Plays a short scripted scene. For a browser or the F12 console; live game data takes over again afterwards
   var demoTimers = [];
   window.runHudDemo = function() {

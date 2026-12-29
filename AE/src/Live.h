@@ -32,7 +32,6 @@ Json ReadSlow(Raw& raw);
 Json ReadContext(Raw& raw);
 bool IsAds();
 bool IsSneaking();
-std::string_view WeaponType();  // the HUD's name for what the player holds
 Json ReadEffects(std::string& key, float maxSeconds);
 // Harmful effects that have just landed on the player, for the bar effects.
 Json ReadStruck();
@@ -90,9 +89,6 @@ struct NativeHudRequest {
     bool favouritesList = false;
 };
 NativeHudSnapshot LatestNativeHud();
-struct PadAim { double x = 0, y = 0; unsigned buttons = 0; bool aim = false, attack = false; double lx = 0, ly = 0; };
-void SetAimHeld(bool on);  // the plugin is aiming for the player, as if the left trigger were held
-PadAim ReadPadAim();  // the right stick and the buttons held, straight from the controller
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
 void SetNativeHudLoading(bool loading);
