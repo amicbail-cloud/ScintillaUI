@@ -396,11 +396,48 @@ std::optional<Point> AimPoint(RE::Actor& actor, const char** used = nullptr) {
     return Point{centre.x, centre.y, centre.z};
 }
 
-// Where to aim for a part: its bone, except that the head's is lifted into the head.
+// A bone by name, whether or not the skeleton has a node of its own for it: most live only in the flattened array.
+std::optional<Point> Joint(RE::NiAVObject& object, const RE::BSFixedString& name, int depth = 0) {
+    static const REL::Relocation<std::uintptr_t> tree{ RE::VTABLE::BSFlattenedBoneTree[0] };
+    if (object.name == name) {
+        const auto& at = object.world.translate;
+        return Point{at.x, at.y, at.z};
+    }
+    if (*reinterpret_cast<const std::uintptr_t*>(&object) == tree.address()) {
+        const auto& bones = static_cast<RE::BSFlattenedBoneTree&>(object);
+        for (int i = 0; bones.bone && i < bones.boneCount && i < 1024; ++i)
+            if (bones.bone[i].name == name) {
+                const auto& at = bones.bone[i].world.translate;
+                return Point{at.x, at.y, at.z};
+            }
+    }
+    if (auto* node = object.IsNode(); node && depth < 12)
+        for (auto& child : node->children)
+            if (child)
+                if (auto found = Joint(*child, name, depth + 1)) return found;
+    return std::nullopt;
+}
+
+// An arm is aimed at its elbow and a leg at its knee. Nothing for a part, or a creature, without those joints.
+std::optional<Point> PartJoint(RE::Actor& actor, int type) {
+    using Part = RE::BGSBodyPartData::PartType;
+    const auto any = [&](std::initializer_list<int> types) { return std::ranges::find(types, type) != types.end(); };
+    const char* name = any({Part::LeftArm1, Part::LeftArm2}) ? "LArm_ForeArm1"
+        : any({Part::RightArm1, Part::RightArm2}) ? "RArm_ForeArm1"
+        : any({Part::LeftLeg1, Part::LeftLeg2, Part::LeftLeg3}) ? "LLeg_Calf"
+        : any({Part::RightLeg1, Part::RightLeg2, Part::RightLeg3}) ? "RLeg_Calf" : nullptr;
+    auto* model = actor.Get3D();
+    if (!name || !model) return std::nullopt;
+    return Joint(*model, RE::BSFixedString{name});
+}
+
+// Where to aim for a part: its elbow or knee, else its bone, with the head's lifted into the head.
 std::optional<Point> PartPoint(RE::Actor& actor, int type) {
     auto point = Bone(actor, type);
     using Part = RE::BGSBodyPartData::PartType;
-    if (!point || (type != static_cast<int>(Part::Head1) && type != static_cast<int>(Part::Head2))) return point;
+    if (!point) return point;
+    if (auto joint = PartJoint(actor, type)) return joint;
+    if ((type != static_cast<int>(Part::Head1) && type != static_cast<int>(Part::Head2))) return point;
     const auto torso = Bone(actor, Part::Torso) ? Bone(actor, Part::Torso) : Bone(actor, Part::COM);
     if (torso && Upright(*torso, *point)) point->z += kHeadLift;
     return point;
@@ -769,7 +806,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
             if (const auto part = PartFor(*target, next, right, eye)) {
                 held.zone = next;
                 held.part = *part;
-                spdlog::info("Lock-on: aiming at the {} (part {})", ZoneName(next), *part);
+                spdlog::info("Lock-on: aiming at the {} (part {}, {})", ZoneName(next), *part,
+                    PartJoint(*target, *part) ? "elbow or knee" : "its bone");
             } else
                 spdlog::info("Lock-on: this creature has no {} to aim at", ZoneName(next));
         }
