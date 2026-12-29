@@ -37,6 +37,7 @@ jobs:
           g++ -std=c++23 -Iinstinct/src tests/pose_tests.cpp -o /tmp/pose_tests && /tmp/pose_tests
           g++ -std=c++23 -Iinstinct/src tests/cover_tests.cpp -o /tmp/cover_tests && /tmp/cover_tests
           g++ -std=c++23 -Iinstinct/src tests/head_tests.cpp -o /tmp/head_tests && /tmp/head_tests
+          g++ -std=c++23 -Iinstinct/src tests/perks_tests.cpp -o /tmp/perks_tests && /tmp/perks_tests
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q
 

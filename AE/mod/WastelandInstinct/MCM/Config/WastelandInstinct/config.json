@@ -21,6 +21,15 @@
           "text": "Dynamic Aiming and Focus"
         },
         {
+          "id": "bSectionAiming:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Lock-on, melee lock, accuracy and aim information. Off leaves aiming as the game does it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iLockOnButton:Main",
           "text": "Lock-on button",
           "type": "dropdown",
@@ -186,6 +195,15 @@
           "text": "Fluid Movement and Camera"
         },
         {
+          "id": "bSectionMovement:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Free movement, shoulder swap and third person scopes. Off leaves movement and camera as the game does them.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "bFreeMovement:Main",
           "text": "Free movement with weapon out",
           "type": "switcher",
@@ -243,6 +261,15 @@
           "text": "Cover System"
         },
         {
+          "id": "bSectionCover:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Lean mode and everything with it. Off gives the lean button back.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "bCoverLean:Main",
           "text": "Lean mode",
           "type": "switcher",
@@ -279,6 +306,15 @@
           "text": "Head Tracking and Presence"
         },
         {
+          "id": "bSectionHead:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Head tracking and leaning into turns.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iHeadTracking:Main",
           "text": "Head tracking",
           "type": "dropdown",
@@ -311,13 +347,62 @@
           "text": "Better Third Person Selection"
         },
         {
-          "id": "bEasySelection:Main",
-          "text": "Easier selection",
+          "id": "bSectionSelect:Main",
+          "text": "Turn this section on",
           "type": "switcher",
-          "help": "In third person, offers the thing beside you even when the crosshair is not on it.",
+          "help": "Easier selection in third person.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "id": "bEasySelection:Main",
+          "text": "Easier selection",
+          "type": "switcher",
+          "help": "In third person, offers the thing beside you even when the crosshair is not on it. After you pick something up, the next closest is offered until you look or move elsewhere.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Perk Adaptation",
+      "content": [
+        {
+          "type": "section",
+          "text": "Perk Adaptation"
+        },
+        {
+          "id": "bSectionPerks:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Carries your weapon perks into the lock-on aim. Off leaves them to the game alone. Perks themselves are never changed.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkAccuracy:Main",
+          "text": "Perk accuracy",
+          "type": "switcher",
+          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkEffects:Main",
+          "text": "Focused aim effects",
+          "type": "switcher",
+          "help": "Hold your aim on one part for 3 seconds with the right perk and a hit there can knock down (torso), disarm (arm), stagger (leg) or cripple (any part). The game's own perk rolls still happen as well.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Needs the lock-on from Dynamic Aiming and Focus."
         }
       ]
     }

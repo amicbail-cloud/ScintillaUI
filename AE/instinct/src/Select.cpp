@@ -5,6 +5,7 @@
 #include "SelectCore.h"
 #include "HeadCore.h"
 #include "Mods.h"
+#include "Live.h"
 #include <REL/Trampoline.h>
 
 // The game casts a ray from the crosshair and asks what reference it hit. In third person that answer is replaced
@@ -24,6 +25,9 @@ double wait = 0;
 RE::ObjectRefHandle offered;  // what to answer with; empty for none
 RE::ObjectRefHandle shown;    // what the last answer was, which is what the prompt names
 std::uint32_t offeredID = 0;
+RE::ObjectRefHandle named;    // what the prompt named at the last step, to see it being picked up
+std::uint32_t namedID = 0;
+Gather gather;
 bool active = false, overrode = false;
 bool watching = false;  // what the prompt names is noted, whether or not the pick is being changed
 
@@ -218,14 +222,32 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.lifeState == 0 && !RE::PowerArmor::ActorInPowerArmor(player);
     active = watching && wanted;
     if (!watching) shown = {};
-    if (!active) { offered = {}; offeredID = 0; return; }
-    if ((wait -= delta) > 0) return;
-    wait = kLookSeconds;
+    if (!active) { offered = {}; offeredID = 0; named = {}; namedID = 0; gather.on = false; return; }
 
     const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
     if (!(std::hypot(x, y) > 1e-5)) return;
     const double heading = std::atan2(-y, x);
     const auto& at = player.data.location;
+
+    // Checked every frame: something named a moment ago that is now gone has been picked up.
+    const auto pad = Scintilla::Live::ReadPadAim();
+    gather.Step(heading, at.x, at.y, std::max(std::hypot(pad.x, pad.y), std::hypot(pad.lx, pad.ly)));
+    if (namedID) {
+        const auto before = named.get();
+        if (!before || before->IsDisabled() || before->IsDeleted() || !before->Get3D()) {
+            gather.Taken(heading, at.x, at.y);
+            offered = {};
+            offeredID = 0;
+            wait = 0;
+        }
+    }
+    const auto naming = shown.get();
+    named = shown;
+    namedID = naming && !naming->IsDisabled() && !naming->IsDeleted() ? naming->GetFormID() : 0;
+
+    if ((wait -= delta) > 0) return;
+    wait = kLookSeconds;
+
     const RE::NiPoint3 head{at.x, at.y, at.z + 105.0F};
 
     std::vector<Candidate> found;
@@ -247,7 +269,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     // Best first; the first one that can be seen is the one offered.
     std::uint32_t chosen = 0;
     while (!found.empty()) {
-        const auto id = Pick(found, offeredID);
+        const auto id = Pick(found, offeredID, gather.on);
         if (!id) break;
         std::size_t i = 0;
         while (i < found.size() && found[i].id != id) ++i;
@@ -353,6 +375,9 @@ void ResetSelect() {
     shown = {};
     offered = {};
     offeredID = 0;
+    named = {};
+    namedID = 0;
+    gather.on = false;
     active = overrode = watching = false;
     reports = 0;
     glance.Reset();

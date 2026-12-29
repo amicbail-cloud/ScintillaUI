@@ -39,7 +39,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #lockMark.limb .outer { left: -13px; top: -13px; width: 26px; height: 26px; }
 @keyframes orbPulse { from { transform: scale(.85); } to { transform: scale(1.15); } }
 @keyframes orbTurn { to { transform: rotate(360deg); } }
-#lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;
+#lockMark .odds { position: absolute; display: none; white-space: pre; font-size: 22px; font-weight: 600; color: #fff;
   text-shadow: 0 0 3px #000, 0 1px 4px #000; }
 /* What is helping or hurting the shot. Each has an arrow as well as its colour, so white still says which. */
 .factor { position: absolute; width: 42px; height: 42px; border-radius: 50%; background: rgba(0,0,0,.55);
@@ -58,6 +58,9 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .factor.base { background: none; color: #fff; }
 .factor.base svg { display: none; }
 .factor.base b { display: block; left: 6px; }
+/* A perk effect on offer, to the left of the ring, with its chance. */
+.factor.offer { color: #ffb347; }
+.factor.offer b { display: block; left: auto; right: 48px; }
 </style>
 </head>
 <body>
@@ -98,8 +101,39 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     crouch: '<circle class="solid" cx="18" cy="9" r="2.8"/><path d="M17 13l-4 8 8 1v6M13 21l-4 6h-2M17 14l4 4h5"/>',
     range: '<path d="M7 21L21 7l6 6-14 14zM12 16l3 3M16 12l2 2M20 8"/>',
     scope: '<circle cx="17" cy="17" r="8"/><path d="M17 6v7M17 21v7M6 17h7M21 17h7"/>',
-    gun: '<path d="M22 8a6 6 0 0 0-7 8l-7 7a2.5 2.5 0 0 0 3.5 3.5l7-7a6 6 0 0 0 8-7l-4 4-4-1-1-4z"/>'
+    gun: '<path d="M22 8a6 6 0 0 0-7 8l-7 7a2.5 2.5 0 0 0 3.5 3.5l7-7a6 6 0 0 0 8-7l-4 4-4-1-1-4z"/>',
+    perk: '<path class="solid" d="M17 6l3.2 6.8 7.3.9-5.4 5 1.4 7.3-6.5-3.7-6.5 3.7 1.4-7.3-5.4-5 7.3-.9z"/>'
   };
+  // What a hit could bring about now that the aim has been held: knocked down, disarmed, crippled, staggered.
+  var effects = {
+    knockdown: '<circle class="solid" cx="9" cy="21" r="2.8"/><path d="M12 22l9 1 5-6M21 23l7 3M6 28h23M16 9l4 6M23 8l1 6"/>',
+    disarm: '<path d="M7 25l6-6 4 2M17 21l-3 6M19 8h10v4h-6l-1 4h-3zM14 13l-4-2M16 9l-2-4"/>',
+    cripple: '<path d="M11 6l5 9-3 3 4 3-2 8M19 6l5 9-2 14M14 18l4-1"/>',
+    stagger: '<circle class="solid" cx="21" cy="8" r="2.8"/><path d="M20 12l-4 9 6 3 1 6M16 21l-6 8M19 14l-7 1M20 13l6 6M6 12h4M5 17h3"/>'
+  };
+  var offers = {};
+  function showEffects(at, radius) {
+    var list = at && at.fx ? at.fx : [], shown = {};
+    var around = Math.max(108, Math.min(260, radius + 30));
+    for (var i = 0; i < list.length; i++) {
+      var name = list[i][0];
+      if (!effects[name]) continue;
+      var node = offers[name];
+      if (!node) {
+        node = offers[name] = document.createElement("div");
+        node.className = "factor offer";
+        node.innerHTML = '<svg viewBox="0 0 34 34">' + effects[name] + '</svg><b></b>';
+        stage.appendChild(node);
+      }
+      shown[name] = true;
+      var angle = -(30 + i * 30) * Math.PI / 180;
+      node.querySelector("b").textContent = list[i][1] + "%";
+      node.style.left = at.x * 1920 + around * Math.sin(angle) - 21 + "px";
+      node.style.top = at.y * stage.clientHeight - around * Math.cos(angle) - 21 + "px";
+      node.style.opacity = 1;
+    }
+    for (var key in offers) if (!shown[key]) offers[key].style.opacity = 0;
+  }
   var badges = {};
   function badge(name) {
     if (!badges[name]) {
@@ -173,6 +207,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
     var radius = at.r ? Math.round(Math.min(600, Math.max(8, at.r * 1920))) : 0;
     showFactors(at, radius);
+    showEffects(at, radius);
     var cone = lockMark.children[0], outer = lockMark.children[1], orb = lockMark.children[2], odds = lockMark.children[3];
     cone.style.display = radius ? "block" : "none";
     if (radius && cone._r !== radius) {
@@ -189,10 +224,12 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     solid(outer, at.ra, .7);
     solid(orb, at.oa, 1);
     solid(odds, at.ta, 1);
-    odds.style.display = at.hit === undefined ? "none" : "block";
-    if (at.hit === undefined) return;
+    // With Awareness the target's armour is read out too, with or without the percentage.
+    odds.style.display = at.hit === undefined && !at.res ? "none" : "block";
+    if (at.hit === undefined && !at.res) return;
     // The icons take the place of the word for the distance.
-    odds.textContent = at.hit + "%" + (at.f ? "" : " " + at.band) + (at.part ? " " + at.part : "");
+    odds.textContent = (at.hit === undefined ? "" : at.hit + "%" + (at.f ? "" : " " + at.band) + (at.part ? " " + at.part : ""))
+      + (at.res ? (at.hit === undefined ? "" : "\n") + at.res : "");
     var corner = Math.max(20, radius * 0.71) + 6;
     odds.style.left = corner + "px";
     odds.style.top = -corner - 20 + "px";

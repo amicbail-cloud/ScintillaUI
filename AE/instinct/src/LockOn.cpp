@@ -7,6 +7,7 @@
 #include "Scope.h"
 #include "LockOnCore.h"
 #include "AccuracyCore.h"
+#include "Effects.h"
 #include "Live.h"
 
 // Third-person target lock, held on the normal aim button. A hook on the player's per-frame update turns the character until the
@@ -43,6 +44,7 @@ struct Held {
     Point offset;                          // from the torso to where the aim is, gliding
     PartFlick parts;
     Flick pitchFlick;
+    Scintilla::Perks::Focus focus;         // how long the aim has stayed on one part
 } held;
 bool modifier = false;                     // the bumper, or the VATS key on a keyboard
 bool holdWasDown = false;
@@ -99,6 +101,9 @@ void ReadSettings() {
     if (const auto it = ini.find("iLockOnSpreadPercent"); it != ini.end()) spreadScale = std::clamp(it->second, 10, 500) / 100.0;
     spdlog::info("Lock-on: {} (range {:.0f} m)", enabled ? "on" : "off", range / kUnitsPerMeter);
 }
+
+// The MCM's section switches.
+bool aimingOn = true, movementOn = true, perkAccuracy = true, perkEffects = true;
 
 // Scoped weapons lock on twice as far (100 m unless changed in the ini).
 bool meleeWanted = true, meleeNow = false;
@@ -216,7 +221,19 @@ double Perception(RE::PlayerCharacter& player) {
 // A head or a limb is a smaller thing to hit than the body.
 double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
 
-struct Odds { double chance = 0, radius = 0; const char* band = ""; std::vector<Scintilla::Accuracy::Factor> factors; int base = 0; };
+struct Odds {
+    double chance = 0, radius = 0;
+    const char* band = "";
+    std::vector<Scintilla::Accuracy::Factor> factors;
+    int base = 0;
+    std::array<int, Scintilla::Perks::kEffects> offers{};  // perk effects a shot could bring now, in percent
+    std::string resists;                                   // the target's armour, with Awareness
+};
+
+Scintilla::Perks::Part AimedPart(Zone zone) {
+    using Part = Scintilla::Perks::Part;
+    return zone == Zone::Head ? Part::Head : zone == Zone::Legs ? Part::Leg : zone == Zone::Torso ? Part::Torso : Part::Arm;
+}
 
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
     const Gun gun = ReadGun(player);
@@ -248,6 +265,17 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
         c.sightedCone = own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier;
     }
 
+    const PerkState perks = ReadPerks(player);
+    Scintilla::Perks::Weapon hand = perks.weapon;
+    hand.hasScope = hand.hasScope || c.type == "marksman";
+    const auto aimedPart = AimedPart(held.zone);
+    held.focus.Step(held.id, aimedPart, wasAiming && held.unseen == 0, dt);
+    if (perkAccuracy) {
+        c.rangeScale = Scintilla::Perks::RangeScale(hand, perks.ranks);
+        c.moveScale = Scintilla::Perks::MoveScale(hand, perks.ranks);
+        c.settleScale = Scintilla::Perks::SettleScale(hand, perks.ranks);
+    }
+
     auto* model = target.Get3D();
     const double size = (model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0) * ZoneSize(held.zone);
     Odds odds;
@@ -267,6 +295,38 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
             Scintilla::Accuracy::LeastRadius(size));
         return std::lround(Scintilla::Accuracy::HitChance(r, size, pellets) * 100);
     });
+
+    // Points a perk adds tighten the circle to match, so the shots really do land that much more often.
+    if (perkAccuracy)
+        if (const double bonus = Scintilla::Perks::Bonus(hand, perks.ranks, aimedPart, held.focus.Ready(), odds.chance);
+            bonus > 0) {
+            const double before = odds.chance;
+            odds.radius = std::max(Scintilla::Accuracy::CircleFor(before + bonus, size, pellets),
+                Scintilla::Accuracy::LeastRadius(size));
+            degrees = std::atan2(odds.radius, std::max(distance, 1.0)) * 180.0 / std::numbers::pi;
+            odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
+            if (const int gained = static_cast<int>(std::lround(odds.chance * 100) - std::lround(before * 100)); gained > 0)
+                odds.factors.push_back({"perk", 1, 1.0, gained});
+        }
+
+    if (perkEffects && held.focus.Ready() && perks.weaponID) {
+        const auto chances = Scintilla::Perks::Chances(hand, perks.ranks);
+        bool any = false;
+        for (int i = 0; i < Scintilla::Perks::kEffects; ++i)
+            if (Scintilla::Perks::Allowed(static_cast<Scintilla::Perks::Effect>(i), aimedPart) && chances[i] > 0) {
+                odds.offers[i] = chances[i];
+                any = true;
+            }
+        if (any) ArmEffects(held.id, perks.weaponID, aimedPart, odds.offers);
+    } else if (wasAiming)
+        ArmEffects(0, 0, aimedPart, {});  // still aiming, but not yet steady on this part
+
+    // Awareness shows what the target's armour turns aside.
+    if (perkAccuracy && perks.ranks.awareness > 0)
+        if (auto* values = RE::ActorValue::GetSingleton();
+            values && values->damageResistance && values->energyResistance)
+            odds.resists = std::format("DR {:.0f} ER {:.0f}", target.GetActorValue(*values->damageResistance),
+                target.GetActorValue(*values->energyResistance));
 
     if (spread && gun.aim) {
         if (!saved.model) {
@@ -322,18 +382,23 @@ void Release(const char* why) {
     markerShown = false;
 }
 
-// The game's own auto-aim bends shots towards enemies, which would fight the lock and its accuracy.
-void DisableAutoAim() {
+// The game's own auto-aim bends shots towards enemies, which would fight the lock and its accuracy. With the aiming
+// section off it is put back as it was.
+void SetAutoAim(bool games) {
     auto* settings = RE::GameSettingCollection::GetSingleton();
     if (!settings) return;
-    constexpr std::pair<const char*, float> values[] = {
+    constexpr std::pair<const char*, float> ours[] = {
         {"fAutoAimScreenPercentage", -1.0F},
         {"fAutoAimMaxDegrees", 0.0F},
         {"fAutoAimMaxDegrees3rdPerson", 0.0F},
     };
-    for (const auto& [name, value] : values) {
-        if (auto* setting = settings->GetSetting(name)) setting->SetFloat(value);
-        else spdlog::warn("Lock-on: game setting {} not found", name);
+    static std::array<std::optional<float>, std::size(ours)> theirs;
+    for (std::size_t i = 0; i < std::size(ours); ++i) {
+        const auto& [name, value] = ours[i];
+        auto* setting = settings->GetSetting(name);
+        if (!setting) { spdlog::warn("Lock-on: game setting {} not found", name); continue; }
+        if (!theirs[i]) theirs[i] = setting->GetFloat();
+        setting->SetFloat(games ? *theirs[i] : value);
     }
 }
 
@@ -656,6 +721,18 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
             }
             extra += "]";
         }
+        if (aimReadout) {
+            extra += ",\"fx\":[";
+            const char* comma = "";
+            for (int i = 0; i < Scintilla::Perks::kEffects; ++i)
+                if (odds->offers[i] > 0) {
+                    extra += std::format("{}[\"{}\",{}]", comma,
+                        Scintilla::Perks::Name(static_cast<Scintilla::Perks::Effect>(i)), odds->offers[i]);
+                    comma = ",";
+                }
+            extra += "]";
+            if (!odds->resists.empty()) extra += std::format(",\"res\":\"{}\"", odds->resists);
+        }
     }
     extra += std::format(",\"a\":{:.2f},\"oa\":{:.2f},\"ra\":{:.2f},\"ta\":{:.2f}", coneOpacity, orbOpacity, ringOpacity, textOpacity);
     if (held.committed) extra += std::format(",\"held\":true,\"part\":\"{}\"", ZoneName(held.zone));
@@ -665,6 +742,7 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
 
 void Frame(RE::PlayerCharacter& player, double dt) {
     ReadSettings();
+    EffectsStep(dt);
     shoulder.Step(dt);
     if (!enabled || !session || !options.live) { Release("off"); return; }
 
@@ -686,8 +764,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool guard = melee && meleeWanted && (pad.aim || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
     if (guard || (melee && held.id && pad.attack)) meleeLinger = kMeleeLinger;
     else meleeLinger = melee && meleeWanted ? std::max(0.0, meleeLinger - dt) : 0.0;
-    const bool locking = melee ? meleeLinger > 0
-        : binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0;
+    const bool locking = aimingOn && (melee ? meleeLinger > 0
+        : binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0);
     const bool pressed = locking && !wasLocking;
     wasLocking = locking;
     if (!locking) {
@@ -717,7 +795,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const double across = std::hypot(ahead.x, ahead.y);
     const double side = across > 0 ? ((camera->world.translate.x - player.data.location.x) * ahead.x +
                                       (camera->world.translate.y - player.data.location.y) * ahead.y) / across : 0;
-    if (lockingThirdPerson && swapButton && !swapWas) {
+    if (movementOn && lockingThirdPerson && swapButton && !swapWas) {
         shoulder.Toggle();
         shoulderReport = 1.0;
         spdlog::info("Lock-on: shoulder {} (camera was {:.1f} to the right)",
@@ -925,10 +1003,10 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
         unsigned wanted = 0;
         // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
-        if (enabled && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
+        if (enabled && aimingOn && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
             wanted |= Mask(binds.lock);
         if (held.id && !meleeNow) wanted |= Mask(binds.hold);
-        if (lockingThirdPerson) wanted |= Mask(binds.swap);
+        if (movementOn && lockingThirdPerson) wanted |= Mask(binds.swap);
         if (ScopedAim()) wanted |= Mask(PadButton::Up);
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
@@ -961,7 +1039,17 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     };
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
         choice("iLeanButton", 0));
-    ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
+    // Each MCM page has a switch that turns its whole section off.
+    aimingOn = choice("bSectionAiming", 1) != 0;
+    movementOn = choice("bSectionMovement", 1) != 0;
+    const bool coverOn = choice("bSectionCover", 1) != 0, headOn = choice("bSectionHead", 1) != 0;
+    const bool selectOn = choice("bSectionSelect", 1) != 0, perksOn = choice("bSectionPerks", 1) != 0;
+    perkAccuracy = perksOn && choice("bPerkAccuracy", 1) != 0;
+    perkEffects = perksOn && choice("bPerkEffects", 1) != 0;
+    if (!movementOn && shoulder.Swapped()) shoulder.Toggle();
+    ReadSettings();
+    if (enabled && noAutoAim) SetAutoAim(!aimingOn);
+    ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     meleeWanted = choice("bLockOnMelee", 1) != 0;
     aimReadout = choice("bAimReadout", 1) != 0;
     aimPercent = choice("bAimPercent", 1) != 0;
@@ -969,10 +1057,11 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     iconsExpanded = choice("bAimIconsExpanded", 0) != 0;
     iconsCorner = choice("iAimIconsPlace", 0) == 1;
     iconsWhite = choice("iAimIconsColour", 0) == 1;
-    ConfigurePose(choice("bLeanIntoTurns", 1) != 0, std::clamp(choice("iHeadTracking", 1), 0, 2));
-    ConfigureSelect(choice("bEasySelection", 1) != 0);
-    ConfigureCover(choice("bCoverLean", 1) != 0);
-    ConfigureScope(choice("bScopeThirdPerson", 1) != 0);
+    ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
+        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0);
+    ConfigureSelect(selectOn && choice("bEasySelection", 1) != 0);
+    ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
+    ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),
         static_cast<int>(binds.hold), static_cast<int>(binds.swap), static_cast<int>(binds.lean));
 }
@@ -988,8 +1077,8 @@ void InstallLockOn() {
     InstallMovement();  // after the shoulder swap, so it runs around it
     InstallPose();
     InstallSelect();
+    InstallEffects();
     ReadSettings();
-    if (enabled && noAutoAim) DisableAutoAim();
     spdlog::info("Lock-on: ready");
 }
 
@@ -1000,6 +1089,7 @@ void ResetLockOn() {
     ResetCover();
     ResetSelect();
     ResetScope();
+    ResetEffects();
     remembered.left = 0;
     shot.id = 0;
     lockingThirdPerson = false;

@@ -20,6 +20,9 @@ struct Conditions {
     double perception = 5;
     int level = 1;
     double sightedCone = 0;  // the gun's own spread down the sights, degrees; 0 if unknown
+    double rangeScale = 1;   // perks: distance counts for less
+    double moveScale = 1;    // perks: less is lost by moving
+    double settleScale = 1;  // perks: the aim settles sooner
 };
 
 // The name shown beside the chance.
@@ -53,26 +56,29 @@ inline double SettleSeconds(int perkRank) { return 3.0 - 0.3 * std::clamp(perkRa
 
 // 0 when still, 1 at a run.
 inline double Moving(double speed) { return std::clamp((speed - 0.3) / 3.2, 0.0, 1.0); }
-inline double AimTime(double seconds, int perkRank) { return 1.0 + 0.5 * std::clamp(seconds / SettleSeconds(perkRank), 0.0, 1.0); }
+inline double Settle(const Conditions& c) { return SettleSeconds(c.perkRank) * c.settleScale; }
+inline double AimTime(const Conditions& c, double seconds) { return 1.0 + 0.5 * std::clamp(seconds / Settle(c), 0.0, 1.0); }
+inline double OwnMove(const Conditions& c) { return 1.1 - 0.45 * c.moveScale * Moving(c.playerSpeed); }
+inline double Widen(const Conditions& c) { return RangeWiden(c.type, c.meters / c.rangeScale); }
 inline double Quality(double sightedCone) {
     return sightedCone > 0 ? std::clamp(std::sqrt(0.6 / sightedCone), 0.75, 1.3) : 1.0;
 }
 
-// Progression: what the character has become. About 3.6 from a new one to a veteran with the weapon's perk.
+// Progression: what the character has become. Perks add only what the game gives them (PerkCore.h).
 inline double Training(const Conditions& c) {
-    return (1.0 + 0.25 * std::clamp(c.perkRank, 0, 5)) * (1.0 + 0.008 * std::clamp(c.level - 1, 0, 49))
+    return (1.0 + 0.008 * std::clamp(c.level - 1, 0, 49))
         * (1.0 + 0.04 * (std::clamp(c.perception, 1.0, 15.0) - 5.0));
 }
 
 // The moment: how the shot is being taken.
 inline double Handling(const Conditions& c) {
-    double h = (1.1 - 0.35 * Moving(c.targetSpeed)) * (1.1 - 0.45 * Moving(c.playerSpeed)) * AimTime(c.aimSeconds, c.perkRank);
+    double h = (1.1 - 0.35 * Moving(c.targetSpeed)) * OwnMove(c) * AimTime(c, c.aimSeconds);
     if (c.crouched) h *= 1.2;
     return h * Quality(c.sightedCone);
 }
 
 inline double RawDegrees(const Conditions& c) {
-    return BaseDegrees(c.type) * RangeWiden(c.type, c.meters) / (Training(c) * Handling(c));
+    return BaseDegrees(c.type) * Widen(c) / (Training(c) * Handling(c));
 }
 inline double ConeDegrees(const Conditions& c) {
     return std::clamp(RawDegrees(c), 0.2, 25.0);  // wide enough that a shotgun is no use far off
@@ -92,12 +98,12 @@ inline std::vector<Factor> Factors(const Conditions& c) {
         else if (times < 0.96) out.push_back({name, -1, times});
     };
     add("target", 1.1 - 0.35 * Moving(c.targetSpeed));
-    add("move", 1.1 - 0.45 * Moving(c.playerSpeed));
+    add("move", OwnMove(c));
     // Settling counts against until it is nearly done.
-    const double settled = AimTime(c.aimSeconds, c.perkRank) / AimTime(0.9 * SettleSeconds(c.perkRank), c.perkRank);
-    out.push_back({"aim", c.aimSeconds >= 0.9 * SettleSeconds(c.perkRank) ? 1 : -1, settled});
+    const double settled = AimTime(c, c.aimSeconds) / AimTime(c, 0.9 * Settle(c));
+    out.push_back({"aim", c.aimSeconds >= 0.9 * Settle(c) ? 1 : -1, settled});
     if (c.crouched) out.push_back({"crouch", 1, 1.2});
-    const double widen = RangeWiden(c.type, c.meters);
+    const double widen = Widen(c);
     if (c.type == "marksman") {
         const double overRifle = BaseDegrees("rifle") / (BaseDegrees("marksman") * widen);
         if (c.meters >= 18.0) out.push_back({"scope", 1, overRifle});
@@ -137,6 +143,13 @@ inline double LeastRadius(double target) { return target / kBestChance; }
 // The radius of the circle where the shots land, at this distance.
 inline double SpreadRadius(double degrees, double distance) {
     return std::max(distance, 1.0) * std::tan(degrees * std::numbers::pi / 180.0);
+}
+
+// The circle that gives a wanted chance: the other way round from HitChance.
+inline double CircleFor(double chance, double target, int pellets = 1) {
+    const double wanted = std::clamp(chance, 0.01, kBestChance);
+    const double share = 1.0 - std::pow(1.0 - wanted, 1.0 / std::max(pellets, 1));
+    return target / share;
 }
 
 // Chance that at least one of the shot's pellets lands on a target of radius `target` inside that circle.

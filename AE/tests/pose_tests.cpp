@@ -48,6 +48,25 @@ int main() {
 
     using Scintilla::Select::Candidate;
     using Scintilla::Select::Pick;
+    {
+        // After a pickup: the closest thing all round, until the camera, the player or a stick moves.
+        const Candidate behind{1, 3.0, 40, 0}, ahead{2, 0.1, 120, 0};
+        const Candidate both[] = {behind, ahead};
+        CHECK(Pick(both, 0) == 2 && Pick(both, 0, true) == 1);
+        Scintilla::Select::Gather gather;
+        gather.Taken(1.0, 0, 0);
+        gather.Step(1.01, 5, 0, 0.1);
+        CHECK(gather.on);
+        gather.Step(1.2, 0, 0, 0);
+        CHECK(!gather.on);
+        gather.Taken(1.0, 0, 0);
+        gather.Step(1.0, 40, 0, 0);
+        CHECK(!gather.on);
+        gather.Taken(1.0, 0, 0);
+        gather.Step(1.0, 0, 0, 0.6);
+        CHECK(!gather.on);
+    }
+
     std::vector<Candidate> things{{1, 0.1, 100, 0}, {2, 0.1, 60, 0}};
     CHECK(Pick(things, 0) == 2);
     things = {{1, 0.1, 80, 0}, {2, 0.1, 60, 0}};

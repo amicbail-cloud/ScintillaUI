@@ -37,7 +37,8 @@ int main() {
     auto far = gun("pistol", 18); far.crouched = true; far.aimSeconds = 3;
     CHECK(chance(far) < 0.5);
     auto veteran = far; veteran.perkRank = 5; veteran.level = 50; veteran.perception = 9;
-    CHECK(chance(veteran) > 0.9);
+    CHECK(chance(veteran) > chance(far) && chance(veteran) < 0.9);  // perks no longer add accuracy of their own
+    auto handy = far; handy.rangeScale = 1.5; CHECK(chance(handy) > chance(far));
 
     const Conditions c = gun("pistol", 18);
     auto with = [&](auto change) { Conditions d = c; change(d); return ConeDegrees(d); };
@@ -46,12 +47,16 @@ int main() {
     CHECK(with([](auto& d) { d.playerSpeed = 4; }) > base);
     CHECK(with([](auto& d) { d.crouched = true; }) < base);
     CHECK(with([](auto& d) { d.aimSeconds = 3; }) < base);
-    CHECK(with([](auto& d) { d.perkRank = 3; }) < base);
+    CHECK(with([](auto& d) { d.perkRank = 3; }) == base);  // rank only settles the aim sooner
     CHECK(with([](auto& d) { d.perception = 9; }) < base);
     CHECK(with([](auto& d) { d.level = 20; }) < base);
     CHECK(with([](auto& d) { d.sightedCone = 3; }) > base);
     CHECK(SettleSeconds(5) < SettleSeconds(0));
     CHECK(chance(c) < 0.3);
+    CHECK(with([](auto& d) { d.aimSeconds = 1; d.settleScale = 0.5; }) < with([](auto& d) { d.aimSeconds = 1; }));
+    CHECK(with([](auto& d) { d.playerSpeed = 4; d.moveScale = 0.6; }) < with([](auto& d) { d.playerSpeed = 4; }));
+    CHECK(with([](auto& d) { d.rangeScale = 1.25; }) < base);
+    for (const int pellets : {1, 8}) CHECK(std::abs(HitChance(CircleFor(0.4, 28, pellets), 28, pellets) - 0.4) < 1e-9);
     CHECK(std::string_view(RangeName(3)) == "very close" && std::string_view(RangeName(40)) == "long");
     {
         // The icons: only what is making a difference, and which way.
