@@ -38,6 +38,18 @@ int main() {
     CHECK(std::abs(HeadTurn(2.0, 0) - (kMostHeadTurn - 2.0)) < 1e-9);
     CHECK(std::abs(HeadTurn(-2.0, 0) - (2.0 - kMostHeadTurn)) < 1e-9);
     CHECK(HeadTurn(0.8, 0) == 0);
+    CHECK(HeadNod(0, 0) == 0 && std::abs(HeadNod(0.7, 0) - (kHeadDown - 0.7)) < 1e-9);
+    CHECK(std::abs(HeadNod(0.2, 0.25) - 0.05) < 1e-9);
+    {
+        // A bent leg stretched: the bones keep their length and the foot gets where it was asked to.
+        const Vec hip{0, 0, 40}, knee{20, 0, 25}, foot{5, 0, 5}, target{5, 0, -5};
+        const Vec k = Knee(hip, knee, foot, target);
+        CHECK(std::abs(Length(k - hip) - Length(knee - hip)) < 1e-6);
+        CHECK(std::abs(Length(target - k) - Length(foot - knee)) < 1e-6);
+        CHECK(k.x > 0);
+        const Vec turned = Apply(Between(knee - hip, k - hip), knee - hip);
+        CHECK(Length(turned - (k - hip)) < 1e-6);
+    }
 
     using Scintilla::Select::Candidate;
     using Scintilla::Select::Pick;

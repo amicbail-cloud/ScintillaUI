@@ -518,7 +518,7 @@
         {"id": "bLeanIntoTurns:Main", "text": "Lean into turns", "type": "switcher", "help": "The upper body leans into turns and as you speed up, while running freely.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {"id": "iHeadTracking:Main", "text": "Head tracking", "type": "dropdown", "help": "Third person. Targeted: your character looks where the camera looks, at the thing the prompt names, and at people talking to you. Curious: also glances at bodies, creatures, good weapons and caps as you pass.", "valueOptions": {"options": ["Off", "Targeted", "Curious"], "sourceType": "ModSettingInt"}},
         {"id": "bEasySelection:Main", "text": "Easier selection", "type": "switcher", "help": "In third person, offers the thing beside you even when the crosshair is not on it.", "valueOptions": {"sourceType": "ModSettingBool"}},
-        {"id": "bCoverLean:Main", "text": "Lean mode", "type": "switcher", "help": "In third person, with a weapon out, hold the lean button to aim, stay put and lean with the left stick. The further you push, the further you lean. Push up while crouched to stand and look over.", "valueOptions": {"sourceType": "ModSettingBool"}},
+        {"id": "bCoverLean:Main", "text": "Lean mode", "type": "switcher", "help": "In third person, with a weapon out, hold the lean button to aim, stay put and lean with the left stick. The further you push, the further you lean. Push up while crouched to rise and look over.", "valueOptions": {"sourceType": "ModSettingBool"}},
         {
           "text": "Elemental effects",
           "type": "section"

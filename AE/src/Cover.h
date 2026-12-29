@@ -15,6 +15,7 @@ struct CoverLean {
 void ConfigureCover(bool enabled);
 void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held);  // once per player update
 bool Anchored();
+bool StickHeldBack();  // the game is not being shown the left stick while anchored
 bool LeanEnabled();
 CoverLean CurrentLean();
 void ShiftBody();  // after the camera update each frame: moves and tilts the drawn character

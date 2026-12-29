@@ -2,6 +2,7 @@
 #include "Pose.h"
 #include "Movement.h"
 #include "Select.h"
+#include "Cover.h"
 #include "PoseCore.h"
 
 // The character's skeleton is one flat array of bones, rebuilt from the animation on every update pass. After a pass,
@@ -16,7 +17,8 @@ int headMode = 1;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
-std::atomic<bool> limitHead{false};
+std::atomic<bool> limitHead{false}, limitNod{false};
+std::atomic<float> rise{0};  // how far the whole character has been lifted out of the crouch
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 
 // Main thread only.
@@ -99,7 +101,8 @@ void Turn(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, const Ma
 
 // How far the head is turned from the body as it stands. Which of the bone's own axes is its face is learnt from
 // play: over many updates it is the one that points the way the body does.
-std::optional<double> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, double heading) {
+struct Facing { double turn = 0, nod = 0; };
+std::optional<Facing> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, double heading) {
     static double score[3]{};
     static int seen = 0;
     int bone = -1;
@@ -125,7 +128,35 @@ std::optional<double> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::
     const double sign = score[face] < 0 ? -1.0 : 1.0;
     const double x = sign * world[0][face], y = sign * world[1][face];
     if (std::hypot(x, y) < 0.2) return std::nullopt;  // looking straight up or down says nothing
-    return std::atan2(x * across.x + y * across.y, x * ahead.x + y * ahead.y);
+    return Facing{std::atan2(x * across.x + y * across.y, x * ahead.x + y * ahead.y),
+        std::atan2(-sign * world[2][face], std::hypot(x, y))};
+}
+
+int Find(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name) {
+    for (int i = 0; i < tree.boneCount; ++i)
+        if (tree.bone[i].name == name) return i;
+    return -1;
+}
+
+// The character has been lifted; this stretches a crouched leg so its foot stays where it was on the ground.
+void Plant(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& thigh, const RE::BSFixedString& calf,
+    const RE::BSFixedString& foot, double lifted) {
+    const int t = Find(tree, thigh), c = Find(tree, calf), f = Find(tree, foot);
+    if (t < 0 || c < 0 || f < 0 || !Under(tree, c, t) || !Under(tree, f, c)) {
+        static bool told = false;
+        if (!told) spdlog::warn("Pose: leg bones not found as expected, feet will lift when rising");
+        told = true;
+        return;
+    }
+    const auto at = [&](int i) { return Read(tree.bone[i].world.translate); };
+    const Vec hip = at(t), knee = at(c), ankle = at(f);
+    const Vec target = ankle - Vec{0, 0, lifted};
+    const Vec bend = Knee(hip, knee, ankle, target);
+    const Mat upper = Between(knee - hip, bend - hip);
+    Turn(tree, thigh, upper);
+    const Mat lower = Between(at(f) - at(c), target - at(c));
+    Turn(tree, calf, lower);
+    Turn(tree, foot, Transpose(Multiply(lower, upper)));  // the foot stays flat
 }
 
 // Carries the turned bones to the nodes that hang meshes and the weapon.
@@ -155,12 +186,21 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
     }
-    double turn = y;
+    if (const double lifted = rise.load(); lifted > 0.5) {
+        static const RE::BSFixedString lt{"LLeg_Thigh"}, lc{"LLeg_Calf"}, lf{"LLeg_Foot"}, rt{"RLeg_Thigh"},
+            rc{"RLeg_Calf"}, rf{"RLeg_Foot"};
+        Plant(tree, lt, lc, lf, lifted);
+        Plant(tree, rt, rc, rf, lifted);
+    }
+    double turn = y, nod = v;
     if (limitHead.load())
-        if (const auto facing = HeadFacing(tree, head, heading)) turn = HeadTurn(*facing, y);
-    if (std::abs(turn) > 0.002 || std::abs(v) > 0.002) {
+        if (const auto facing = HeadFacing(tree, head, heading)) {
+            turn = HeadTurn(facing->turn, y);
+            if (limitNod.load()) nod = HeadNod(facing->nod, v);
+        }
+    if (std::abs(turn) > 0.002 || std::abs(nod) > 0.002) {
         const auto part = [&](double share) {
-            return Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -v * share));
+            return Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -nod * share));
         };
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
@@ -224,6 +264,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
     limitHead = headMode != 0;
+    limitNod = headMode != 0 && !FacingForAction();  // aiming poses the head itself
+    rise = static_cast<float>(CurrentLean().lift);
 
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
@@ -281,5 +323,6 @@ void ResetPose() {
     lean = {};
     look = {};
     have = false;
+    rise = 0;
 }
 }

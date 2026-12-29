@@ -829,7 +829,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
-        BlockControls(wanted | (blocked & padButtons), Anchored());
+        BlockControls(wanted | (blocked & padButtons), Anchored() && !StickHeldBack());
     });
 }
 }
