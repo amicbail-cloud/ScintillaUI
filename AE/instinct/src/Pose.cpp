@@ -222,27 +222,6 @@ void World(RE::NiAVObject* node, RE::NiUpdateData* data) {
     if (node && node == heldGun.load(std::memory_order_relaxed)) Guard([&] { PutGun(*node); });
 }
 
-void HoldGun(const RE::BSFlattenedBoneTree& tree) {
-    static const RE::BSFixedString weapon{"Weapon"};
-    auto* model = const_cast<RE::NiAVObject*>(playerModel.load());
-    const int w = Find(tree, weapon);
-    auto* gun = model && w >= 0 ? model->GetObjectByName(weapon) : nullptr;
-    const int parent = w < 0 ? -1 : tree.bone[w].parent;
-    if (!gun || parent < 0 || parent >= tree.boneCount) {
-        heldGun = nullptr;
-        return;
-    }
-    const auto& above = tree.bone[parent].world;
-    const bool transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale,
-        Read(tree.bone[w].local.translate), Read(tree.bone[w].world.translate));
-    {
-        std::scoped_lock lock{gunGuard};
-        gunOnBody = Relative(model->world, tree.bone[w].world, transposed);
-        gunTransposed = transposed;
-    }
-    heldGun = gun;
-}
-
 // Which way round stored rotations go, and where the named bones are. A top bone is one with no other named bone above
 // it: it is held against the whole character, so the height is kept whatever the skeleton hangs it from. False if the
 // legs are not there.
@@ -274,6 +253,11 @@ bool Frame(const RE::BSFlattenedBoneTree& tree, Layout& out) {
     return true;
 }
 
+// How the gun sits in the hand, from a settled crouch. While the stand is drawn the gun is placed from this and the
+// posed hand, never from where the gun was last found: that may be where this put it, and it would drift further
+// each time.
+struct Grip { Rel rel; bool known = false; } grip;
+
 void Remember(const RE::BSFlattenedBoneTree& tree, const RE::NiTransform& body) {
     Layout layout;
     if (!Frame(tree, layout)) return;
@@ -284,6 +268,17 @@ void Remember(const RE::BSFlattenedBoneTree& tree, const RE::NiTransform& body) 
         if (crouch.has[k])
             crouch.bone[k] = Relative(layout.top[k] ? body : tree.bone[parent].world, tree.bone[i].world,
                 layout.transposed);
+    }
+    static const RE::BSFixedString weapon{"Weapon"};
+    if (const int w = Find(tree, weapon); w >= 0) {
+        const int hand = tree.bone[w].parent;
+        if (hand >= 0 && hand < tree.boneCount) {
+            const Rel r = Relative(tree.bone[hand].world, tree.bone[w].world, layout.transposed);
+            if (Length(r.at) < 30.0) {  // further than that is not in the hand
+                if (!grip.known) spdlog::info("Pose: grip learnt, gun {:.1f} from the hand", Length(r.at));
+                grip = {r, true};
+            }
+        }
     }
     if (!crouch.known) spdlog::info("Pose: crouch pose learnt");
     crouch.known = true;
@@ -398,6 +393,38 @@ void CarryGun(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
             if (child) child->Update(data);
 }
 
+void HoldGun(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
+    static const RE::BSFixedString weapon{"Weapon"};
+    auto* model = const_cast<RE::NiAVObject*>(playerModel.load());
+    const int w = Find(tree, weapon);
+    auto* gun = model && w >= 0 ? model->GetObjectByName(weapon) : nullptr;
+    const int parent = w < 0 ? -1 : tree.bone[w].parent;
+    Layout layout;
+    if (!grip.known || !gun || parent < 0 || parent >= tree.boneCount || !Frame(tree, layout)) {
+        heldGun = nullptr;
+        return;
+    }
+    const auto& hand = tree.bone[parent].world;
+    const Mat frame = Into(hand, layout.transposed);
+    const Mat turn = Multiply(frame, grip.rel.turn);
+    const Vec at = Read(hand.translate) + Apply(frame, grip.rel.at) * (hand.scale > 0 ? hand.scale : 1.0);
+    auto& world = tree.bone[w].world;
+    const RE::NiTransform was = world;
+    Write(layout.transposed ? Transpose(turn) : turn, world.rotate);
+    world.translate = {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(at.z)};
+    changed.push_back({w, was, world});
+    {
+        std::scoped_lock lock{gunGuard};
+        gunOnBody = Relative(model->world, world, layout.transposed);
+        gunTransposed = layout.transposed;
+    }
+    heldGun = gun;
+    gun->world = world;
+    if (auto* node = gun->IsNode())
+        for (auto& child : node->children)
+            if (child) child->Update(data);
+}
+
 void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     if (!tree.bone || tree.boneCount <= 0 || tree.boneCount > 1024) return;
     changed.clear();
@@ -439,7 +466,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         CarryGun(tree, data);
     }
     if (share > 0.005)
-        HoldGun(tree);
+        HoldGun(tree, data);
     else
         heldGun = nullptr;
 }

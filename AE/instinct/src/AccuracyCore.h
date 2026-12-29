@@ -6,6 +6,7 @@
 #include <cmath>
 #include <numbers>
 #include <string_view>
+#include <vector>
 
 namespace Scintilla::Accuracy {
 
@@ -72,6 +73,30 @@ inline double Handling(const Conditions& c) {
 
 inline double ConeDegrees(const Conditions& c) {
     return std::clamp(BaseDegrees(c.type) * RangeWiden(c.type, c.meters) / (Training(c) * Handling(c)), 0.2, 25.0);  // wide enough that a shotgun is no use far off
+}
+
+// What is helping or hurting just now, for the icons by the ring: only what is making a difference.
+struct Factor { const char* name; int sign; };  // 1 helps, -1 hurts
+inline std::vector<Factor> Factors(const Conditions& c) {
+    std::vector<Factor> out;
+    const auto add = [&](const char* name, double times) {
+        if (times > 1.04) out.push_back({name, 1});
+        else if (times < 0.96) out.push_back({name, -1});
+    };
+    add("target", 1.1 - 0.35 * Moving(c.targetSpeed));
+    add("move", 1.1 - 0.45 * Moving(c.playerSpeed));
+    // Settling counts against until it is nearly done.
+    out.push_back({"aim", c.aimSeconds >= 0.9 * SettleSeconds(c.perkRank) ? 1 : -1});
+    if (c.crouched) out.push_back({"crouch", 1});
+    const double widen = RangeWiden(c.type, c.meters);
+    if (c.type == "marksman") {
+        if (c.meters >= 18.0) out.push_back({"scope", 1});
+        else if (widen > 1.43) out.push_back({"scope", -1});  // wider than a plain rifle this close
+    } else {
+        add("range", 1.0 / widen);
+    }
+    add("gun", Quality(c.sightedCone));
+    return out;
 }
 
 // No shot is certain.

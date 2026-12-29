@@ -72,6 +72,7 @@ Point playerWas;
 Notice notice;
 double playerSpeed = 0;
 bool spread = true, showOdds = true, badModelLogged = false;
+bool icons = true, iconsCorner = false, iconsWhite = false;  // what is helping or hurting, by the ring or top right
 double spreadScale = 1.0;
 
 int hidden = 0;
@@ -214,7 +215,7 @@ double Perception(RE::PlayerCharacter& player) {
 // A head or a limb is a smaller thing to hit than the body.
 double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
 
-struct Odds { double chance = 0, radius = 0; const char* band = ""; };
+struct Odds { double chance = 0, radius = 0; const char* band = ""; std::vector<Scintilla::Accuracy::Factor> factors; };
 
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
     const Gun gun = ReadGun(player);
@@ -259,6 +260,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     }
     odds.chance = Scintilla::Accuracy::HitChance(odds.radius, size, pellets);
     odds.band = Scintilla::Accuracy::RangeName(c.meters);
+    odds.factors = Scintilla::Accuracy::Factors(c);
 
     if (spread && gun.aim) {
         if (!saved.model) {
@@ -601,6 +603,15 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
         }
         if (showOdds)
             extra += std::format(",\"hit\":{},\"band\":\"{}\"", static_cast<int>(std::lround(odds->chance * 100)), odds->band);
+        if (icons) {
+            extra += std::format(",\"fp\":{},\"fw\":{},\"f\":[", iconsCorner ? 1 : 0, iconsWhite ? 1 : 0);
+            const char* comma = "";
+            for (const auto& f : odds->factors) {
+                extra += std::format("{}[\"{}\",{}]", comma, f.name, f.sign);
+                comma = ",";
+            }
+            extra += "]";
+        }
     }
     extra += std::format(",\"a\":{:.2f},\"oa\":{:.2f},\"ra\":{:.2f},\"ta\":{:.2f}", coneOpacity, orbOpacity, ringOpacity, textOpacity);
     if (held.committed) extra += std::format(",\"held\":true,\"part\":\"{}\"", ZoneName(held.zone));
@@ -911,6 +922,9 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         choice("iLeanButton", 0));
     ConfigureMovement(choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     meleeWanted = choice("bLockOnMelee", 1) != 0;
+    icons = choice("bAimIcons", 1) != 0;
+    iconsCorner = choice("iAimIconsPlace", 0) == 1;
+    iconsWhite = choice("iAimIconsColour", 0) == 1;
     ConfigurePose(choice("bLeanIntoTurns", 1) != 0, std::clamp(choice("iHeadTracking", 1), 0, 2));
     ConfigureSelect(choice("bEasySelection", 1) != 0);
     ConfigureCover(choice("bCoverLean", 1) != 0);

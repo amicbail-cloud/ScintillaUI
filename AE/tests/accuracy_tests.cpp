@@ -1,3 +1,4 @@
+#include <cassert>
 #include "../src/AccuracyCore.h"
 #include <cstdio>
 #include <cstdlib>
@@ -52,5 +53,34 @@ int main() {
     CHECK(SettleSeconds(5) < SettleSeconds(0));
     CHECK(chance(c) < 0.3);
     CHECK(std::string_view(RangeName(3)) == "very close" && std::string_view(RangeName(40)) == "long");
+    {
+        // The icons: only what is making a difference, and which way.
+        const auto sign = [](const Scintilla::Accuracy::Conditions& c, std::string_view name) {
+            for (const auto& f : Scintilla::Accuracy::Factors(c))
+                if (name == f.name) return f.sign;
+            return 0;
+        };
+        Scintilla::Accuracy::Conditions c;
+        c.meters = 25;
+        c.aimSeconds = 5;
+        assert(sign(c, "target") == 1 && sign(c, "move") == 1 && sign(c, "aim") == 1);
+        assert(sign(c, "crouch") == 0 && sign(c, "range") == 0 && sign(c, "scope") == 0 && sign(c, "gun") == 0);
+        c.targetSpeed = c.playerSpeed = 4;
+        c.aimSeconds = 0;
+        c.crouched = true;
+        c.meters = 80;
+        assert(sign(c, "target") == -1 && sign(c, "move") == -1 && sign(c, "aim") == -1);
+        assert(sign(c, "crouch") == 1 && sign(c, "range") == -1);
+        c.type = "marksman";
+        assert(sign(c, "scope") == 1 && sign(c, "range") == 0);
+        c.meters = 5;
+        assert(sign(c, "scope") == -1);
+        c.meters = 15;
+        assert(sign(c, "scope") == 0);
+        c.sightedCone = 0.3;
+        assert(sign(c, "gun") == 1);
+        c.sightedCone = 2.0;
+        assert(sign(c, "gun") == -1);
+    }
     std::puts("accuracy tests passed");
 }

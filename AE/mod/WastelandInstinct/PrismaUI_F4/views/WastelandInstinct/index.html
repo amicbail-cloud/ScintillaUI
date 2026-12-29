@@ -41,6 +41,16 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 @keyframes orbTurn { to { transform: rotate(360deg); } }
 #lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;
   text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+/* What is helping or hurting the shot. Each has an arrow as well as its colour, so white still says which. */
+.factor { position: absolute; width: 42px; height: 42px; border-radius: 50%; background: rgba(0,0,0,.55);
+  opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; }
+.factor svg { position: absolute; left: 0; top: 0; width: 42px; height: 42px; overflow: visible; fill: none;
+  stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.factor svg .solid { fill: currentColor; stroke: none; }
+.factor svg .tick { fill: currentColor; stroke: #000; stroke-width: 1.5; }
+.factor.helps { color: #7ee07a; }
+.factor.hurts { color: #ff6b5e; }
+.factor.plain { color: #fff; }
 </style>
 </head>
 <body>
@@ -72,6 +82,53 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     }
     return [arcs + ticks, dots];
   }
+  // Drawn on a 34 square, shown a little larger.
+  var shapes = {
+    target: '<circle class="solid" cx="20" cy="9" r="2.6"/><path d="M18 13l-3 7 5 3-1 6M15 20l-3 5H8M18 14l-6 2v4M18 14l3 5h5"/>',
+    move: '<ellipse class="solid" cx="12" cy="13" rx="3" ry="5"/><circle class="solid" cx="12" cy="21" r="2"/>'
+      + '<ellipse class="solid" cx="22" cy="18" rx="3" ry="5"/><circle class="solid" cx="22" cy="26" r="2"/>',
+    aim: '<path d="M11 8h12M11 26h12M13 8c0 5 4 6 4 9s-4 4-4 9M21 8c0 5-4 6-4 9s4 4 4 9"/>',
+    crouch: '<circle class="solid" cx="18" cy="9" r="2.8"/><path d="M17 13l-4 8 8 1v6M13 21l-4 6h-2M17 14l4 4h5"/>',
+    range: '<path d="M7 21L21 7l6 6-14 14zM12 16l3 3M16 12l2 2M20 8"/>',
+    scope: '<circle cx="17" cy="17" r="8"/><path d="M17 6v7M17 21v7M6 17h7M21 17h7"/>',
+    gun: '<path d="M22 8a6 6 0 0 0-7 8l-7 7a2.5 2.5 0 0 0 3.5 3.5l7-7a6 6 0 0 0 8-7l-4 4-4-1-1-4z"/>'
+  };
+  var badges = {};
+  function badge(name) {
+    if (!badges[name]) {
+      var node = document.createElement("div");
+      node.innerHTML = '<svg viewBox="0 0 34 34">' + shapes[name] + '<path class="tick"></path></svg>';
+      stage.appendChild(node);
+      badges[name] = node;
+    }
+    return badges[name];
+  }
+  // Curving down from the top of the ring on its right, or in a row in the screen's top right corner.
+  function showFactors(at, radius) {
+    var list = at && at.f ? at.f : [], shown = {};
+    var around = Math.max(108, Math.min(260, radius + 30));
+    for (var i = 0; i < list.length; i++) {
+      var name = list[i][0], good = list[i][1] > 0;
+      if (!shapes[name]) continue;
+      var node = badge(name), x, y;
+      shown[name] = true;
+      if (at.fp) {
+        x = 1920 - 48 - 42 - (list.length - 1 - i) * 50;
+        y = 48;
+      } else {
+        var angle = (6 + i * 24) * Math.PI / 180;
+        x = at.x * 1920 + around * Math.sin(angle) - 21;
+        y = at.y * stage.clientHeight - around * Math.cos(angle) - 21;
+      }
+      node.className = "factor " + (at.fw ? "plain" : good ? "helps" : "hurts");
+      node.querySelector(".tick").setAttribute("d", good ? "M28 23l5 8h-10z" : "M28 33l5-8h-10z");
+      node.style.left = x + "px";
+      node.style.top = y + "px";
+      node.style.opacity = 1;
+    }
+    for (var other in badges) if (!shown[other]) badges[other].style.opacity = 0;
+  }
+
   window.hudLock = function(data) {
     var at = typeof data === "string" ? JSON.parse(data) : data;
     if (!lockMark) {
@@ -83,13 +140,17 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       document.getElementById("stage").appendChild(lockMark);
     }
     lockMark.style.display = at ? "block" : "none";
-    if (!at) return;
+    if (!at) {
+      showFactors(null, 0);
+      return;
+    }
     // On the head or a limb the orb draws in a little, to sit over the smaller part.
     lockMark.setAttribute("class", at.held ? (at.part && at.part !== "torso" ? "held limb" : "held") : "");
     lockMark.style.left = at.x * 100 + "%";
     lockMark.style.top = at.y * 100 + "%";
     // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
     var radius = at.r ? Math.round(Math.min(600, Math.max(8, at.r * 1920))) : 0;
+    showFactors(at, radius);
     var cone = lockMark.children[0], outer = lockMark.children[1], orb = lockMark.children[2], odds = lockMark.children[3];
     cone.style.display = radius ? "block" : "none";
     if (radius && cone._r !== radius) {
@@ -108,10 +169,16 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     solid(odds, at.ta, 1);
     odds.style.display = at.hit === undefined ? "none" : "block";
     if (at.hit === undefined) return;
-    odds.textContent = at.hit + "% " + at.band + (at.part ? " " + at.part : "");
+    // The icons take the place of the word for the distance.
+    odds.textContent = at.hit + "%" + (at.f ? "" : " " + at.band) + (at.part ? " " + at.part : "");
     var corner = Math.max(20, radius * 0.71) + 6;
     odds.style.left = corner + "px";
     odds.style.top = -corner - 20 + "px";
+    // Under the ring when the icons have its right side.
+    if (at.f && !at.fp) {
+      odds.style.left = "-28px";
+      odds.style.top = Math.max(26, radius) + 12 + "px";
+    }
   };
 
 })();
