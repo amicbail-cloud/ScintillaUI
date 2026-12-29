@@ -38,7 +38,7 @@ inline const char* RangeName(double meters) {
 
 // For a new character: the span in metres, the chance inside it at a person's body, how much is lost right up close,
 // and how steeply it falls away beyond.
-struct Spot { double near, far, peak, closeLoss, falloff; };
+struct Spot { double from, to, peak, closeLoss, falloff; };  // not near/far: Windows claims those words
 inline Spot SweetSpot(std::string_view type) {
     if (type == "shotgun") return {0, 8, 0.85, 0.0, 1.8};
     if (type == "pistol") return {3, 15, 0.70, 0.0, 1.4};
@@ -57,9 +57,9 @@ inline double Widening(const Conditions& c) {
 // The chance at this distance before anything about the character or the moment.
 inline double AtDistance(const Conditions& c) {
     const Spot spot = SweetSpot(c.type);
-    const double wide = Widening(c), near = spot.near / wide, far = spot.far * wide;
-    if (c.meters > far) return spot.peak * std::pow(far / c.meters, spot.falloff);
-    if (c.meters < near) return spot.peak * (1.0 - spot.closeLoss * (near - std::max(c.meters, 0.0)) / near);
+    const double wide = Widening(c), from = spot.from / wide, to = spot.to * wide;
+    if (c.meters > to) return spot.peak * std::pow(to / c.meters, spot.falloff);
+    if (c.meters < from) return spot.peak * (1.0 - spot.closeLoss * (from - std::max(c.meters, 0.0)) / from);
     return spot.peak;
 }
 
