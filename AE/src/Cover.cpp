@@ -16,7 +16,7 @@ RE::NiPoint3 heldPlace;
 // The drawn character as the game had it, and as it was left, so a move is never stacked on a move.
 RE::NiAVObject* moved = nullptr;
 RE::NiPoint3 gameAt, ourAt;
-RE::NiMatrix3 gameTurn;
+RE::NiMatrix3 gameTurn, ourTurn;
 int convention = -1;  // whether stored rotations are transposed; learnt from the character's own heading
 bool checked = false;
 Peek peek;
@@ -57,7 +57,7 @@ void ShowEdge(const RE::NiCamera& camera, const RE::PlayerCharacter& player, dou
 void NoteShot(RE::PlayerCharacter& player, double heading, bool attacking) {
     if (attacking && !fired && leaning && shots < 60) {
         ++shots;
-        const auto* model = player.Get3D();
+        auto* model = player.Get3D();
         if (const auto* node = model ? model->GetObjectByName("ProjectileNode") : nullptr) {
             const auto& a = player.data.location;
             const auto& b = node->world.translate;
@@ -69,11 +69,18 @@ void NoteShot(RE::PlayerCharacter& player, double heading, bool attacking) {
     fired = attacking;
 }
 
-// Puts the character back where the game had it, if it is still where it was left.
+bool Same(const RE::NiMatrix3& a, const RE::NiMatrix3& b) {
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            if (a.entry[i][j] != b.entry[i][j]) return false;
+    return true;
+}
+
+// Puts the character back where the game had it, for whatever it has not already rewritten itself.
 void RestoreBody(const RE::NiAVObject* model) {
-    if (moved && moved == model && moved->local.translate == ourAt) {
-        moved->local.translate = gameAt;
-        moved->local.rotate = gameTurn;
+    if (moved && moved == model) {
+        if (moved->local.translate == ourAt) moved->local.translate = gameAt;
+        if (Same(moved->local.rotate, ourTurn)) moved->local.rotate = gameTurn;
         RE::NiUpdateData update;
         moved->Update(update);
     }
@@ -159,7 +166,8 @@ void ShiftBody() {
     if (!model) { moved = nullptr; return; }
     const double heading = player->data.angle.z, s = std::sin(heading);
     const bool ours = moved == model && model->local.translate == ourAt;
-    const RE::NiMatrix3 plain = ours ? gameTurn : model->local.rotate;
+    // The game may rewrite either one without the other.
+    const RE::NiMatrix3 plain = moved == model && Same(model->local.rotate, ourTurn) ? gameTurn : model->local.rotate;
     if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
     const double blend = peek.Blend();
     if (blend <= 0) {
@@ -188,6 +196,7 @@ void ShiftBody() {
     model->local.rotate = gameTurn;
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) model->local.rotate.entry[i][j] = static_cast<float>(turned[i][j]);
+    ourTurn = model->local.rotate;
     moved = model;
     RE::NiUpdateData update;
     model->Update(update);

@@ -56,8 +56,8 @@ std::optional<Corner> Find(Ray&& ray, const Point& chest, double heading) {
             }
             // A real edge: open a good way past it (not a crack), a face of even depth up to it (not a wall that
             // bends away), and the same lower down (not a ledge or a hole).
-            const auto near = depth(side * (clear - 4), 0), in = depth(side * (clear - 16), 0);
-            const bool edge = near && in && std::abs(*near - *in) <= kFlat && !depth(side * (clear + 8), 0) &&
+            const auto face = depth(side * (clear - 4), 0), back = depth(side * (clear - 16), 0);
+            const bool edge = face && back && std::abs(*face - *back) <= kFlat && !depth(side * (clear + 8), 0) &&
                 !depth(side * (clear + 22), 0) && depth(side * (clear - 10), kLower) &&
                 !depth(side * (clear + 10), kLower);
             const double lean = Needed(side, clear);
