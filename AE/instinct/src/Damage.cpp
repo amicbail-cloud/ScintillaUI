@@ -7,7 +7,7 @@
 namespace Scintilla::Plugin {
 namespace {
 std::atomic<bool> numbers{true};
-int sizePercent = 50;
+int sizePercent = 33;
 ULONGLONG showingUntil = 0;
 constexpr ULONGLONG kShownMs = 1800;  // a little longer than the page takes to fade one out
 
@@ -32,9 +32,13 @@ void Draw(const Scintilla::Damage::Pending& hit) {
 class HitWatch : public RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& event, RE::BSTEventSource<RE::TESHitEvent>*) override {
         try {
-            if (event.usesHitData && event.target && event.cause.get() == RE::PlayerCharacter::GetSingleton() &&
-                event.hitData.totalDamage > 0)
-                TallyHit(event.target->GetFormID());
+            // The first few hits of any kind are noted: if none show while ScintillaUI draws numbers, this plugin is
+            // not being told about hits at all.
+            static std::atomic<int> seen{0};
+            if (seen.fetch_add(1) < 10)
+                spdlog::info("Damage: hit event, by player {}, hit data {}, total {:.1f}",
+                    event.cause.get() == RE::PlayerCharacter::GetSingleton(), event.usesHitData,
+                    event.usesHitData ? event.hitData.totalDamage : 0.0F);
             if (numbers)
                 if (const auto hit = Scintilla::Damage::Read(event)) Later([copy = *hit] { Draw(copy); });
         } catch (...) {}
@@ -50,6 +54,7 @@ void InstallDamage() {
         hits->RegisterSink(&hitWatch);
         hooked = true;
     }
+    spdlog::info("Damage: {}", hooked ? "watching hits" : "the game's hit events were not found");
 }
 
 void ConfigureDamage(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
@@ -59,7 +64,7 @@ void ConfigureDamage(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         return fallback;
     };
     numbers = choice("bDamageNumbers", 1) != 0;
-    sizePercent = std::clamp(choice("iDamageNumberSize", 50), 50, 200);
+    sizePercent = std::clamp(choice("iDamageNumberSize", 33), 33, 200);
 }
 
 bool DamageShowing() { return showingUntil != 0 && GetTickCount64() < showingUntil; }

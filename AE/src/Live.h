@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <array>
 #include "Core.h"
 #include "Pipboy.h"
@@ -89,6 +90,8 @@ struct NativeHudRequest {
     bool favouritesList = false;
 };
 NativeHudSnapshot LatestNativeHud();
+// Just above the thing under the crosshair, as shares of the screen; third person only. Main thread.
+std::optional<std::array<double, 2>> PromptPlace();
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
 void SetNativeHudLoading(bool loading);

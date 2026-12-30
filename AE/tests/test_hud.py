@@ -261,6 +261,24 @@ class HudTests(unittest.TestCase):
         self.send({"reset": True, "snapshot": True, "combat": False})
         self.assertTrue(hidden("#party"), "Reset discards previous wake states")
 
+    def test_item_prompt_floats_over_the_thing_and_goes_back_to_the_middle(self):
+        box = lambda: self.page.locator("#hint").evaluate("e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.bottom, r.top]; }")
+        self.send({"snapshot": True, "prompt": {"name": "TIN CAN", "keys": [{"key": "gp:A", "text": "TAKE"}]}})
+        centred = box()
+        self.send({"promptAt": [0.3, 0.7]})
+        x, bottom, _ = box()
+        self.assertAlmostEqual(x, 0.3 * 1920, delta=3)
+        self.assertAlmostEqual(bottom, 0.7 * 1080, delta=3)
+        self.send({"promptAt": [0.62, 0.55]})
+        x, bottom, _ = box()
+        self.assertAlmostEqual(x, 0.62 * 1920, delta=3, msg="Follows the thing without the prompt being sent again")
+        self.assertAlmostEqual(bottom, 0.55 * 1080, delta=3)
+        self.send({"prompt": {"name": "A MUCH LONGER NAME FOR A THING", "keys": [{"key": "gp:A", "text": "TAKE"}]}})
+        self.assertAlmostEqual(box()[0], 0.62 * 1920, delta=3, msg="A new name stays centred over it")
+        self.send({"promptAt": None, "prompt": {"name": "TIN CAN", "keys": [{"key": "gp:A", "text": "TAKE"}]}})
+        for now, was in zip(box(), centred):
+            self.assertAlmostEqual(now, was, delta=1)
+
     def test_third_person_aim_crosshair_default_and_optional_hiding(self):
         self.send({"snapshot": True, "context": {"menus": [], "ads": True, "thirdPerson": True}})
         hidden = lambda: self.page.locator("#cross").evaluate("e => !!e.closest('.ctx-hide')")

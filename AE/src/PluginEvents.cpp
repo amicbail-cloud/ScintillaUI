@@ -8,7 +8,7 @@ namespace Scintilla::Plugin {
 std::atomic<std::uint32_t> lastHitId{0};
 std::atomic<std::int64_t> lastHitAt{0};
 std::atomic<bool> damageNumbers{true};
-std::atomic<int> damageNumberSize{100};
+std::atomic<int> damageNumberSize{33};
 namespace {
 std::atomic<std::uint32_t> hitCount{0}, hurtCount{0}, hurtBy{0};
 std::uint32_t hitShown = 0, hurtShown = 0;
@@ -241,6 +241,10 @@ void HudTextFields(Json& current, Json& message, const Scintilla::Live::HudText&
         }
         current["prompt"] = std::move(p);
     } else current["prompt"] = nullptr;
+    current["promptAt"] = nullptr;
+    if (floatingPrompt && t.rolloverShown)
+        if (const auto at = Scintilla::Live::PromptPlace())
+            current["promptAt"] = Json::array({std::round((*at)[0] * 1000) / 1000, std::round((*at)[1] * 1000) / 1000});
     current["subtitle"] = t.subtitleShown ? Json{{"who", t.who}, {"line", t.line}, {"ms", 60000}} : Json(nullptr);
     current["message"] = t.tutorialShown ? Json{{"text", t.tutorial}, {"ms", 60000}} : Json(nullptr);
     std::vector<std::string> fresh;

@@ -7,6 +7,7 @@
 #include "Cover.h"
 #include "Scope.h"
 #include "LockOnCore.h"
+#include "TallyCore.h"
 #include "AccuracyCore.h"
 #include "Effects.h"
 #include "Situation.h"
@@ -66,9 +67,9 @@ double shoulderReport = 0;  // seconds until the log says where a swapped camera
 struct { std::uint32_t id = 0; Zone zone = Zone::Torso; int part = -1; double left = 0; } remembered;
 constexpr double kRememberPartSeconds = 4.0;
 
-// Shots taken at a locked target and how they went, so the shown chance can be checked against the game.
-struct { std::uint32_t id = 0; double chance = 0, health = 0, wait = 0; } shot;
-struct { int fired = 0, hit = 0; double expected = 0; bool firing = false; } tally;
+// Rounds fired at a locked target and whether they landed, so the shown chance can be checked against the game.
+Scintilla::Tally::Hits tally;
+unsigned tallyLines = 0;
 
 // The player's own spread is kept while it is overridden, and put back when the lock lets go.
 struct {
@@ -245,10 +246,21 @@ Scintilla::Perks::Part AimedPart(Zone zone) {
 }
 
 // The number shown, checked against what happens: rounds fired with the lock on, and the hits that followed.
-std::atomic<std::uint32_t> tallyTarget{0}, tallyHits{0};
-std::atomic<ULONGLONG> tallyUntil{0};
-unsigned tallyShots = 0, tallyLines = 0;
-double tallyShown = 0;
+void LogResults(const std::vector<Scintilla::Tally::Result>& results) {
+    for (const auto& r : results)
+        if (++tallyLines <= 600)
+            spdlog::info("Tally: {:.0f}% {} (so far {} of {} hit, {:.1f} expected)", r.chance * 100,
+                r.hit ? "hit" : "missed", tally.hit, tally.fired, tally.expected);
+}
+
+// Watched every frame, locked or not: a round can land after the lock has let go or its target has died.
+void TallyStep(double dt) {
+    const std::uint32_t id = tally.Waiting() ? tally.Target() : held.id;
+    auto* actor = id ? RE::TESForm::GetFormByID<RE::Actor>(id) : nullptr;
+    auto* values = RE::ActorValue::GetSingleton();
+    if (!actor || !values || !values->health) return;
+    LogResults(tally.Watch(id, actor->GetActorValue(*values->health), actor->IsDead(false), dt));
+}
 
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
     const Gun gun = ReadGun(player);
@@ -383,16 +395,13 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
                 target.GetActorValue(*values->energyResistance));
 
     if (shots > 0) {
-        tallyTarget = held.id;
-        tallyUntil = GetTickCount64() + 1500;
-        tallyShots += shots;
-        tallyShown += odds.chance * shots;
-        if (++tallyLines <= 500)
-            // "found" is the cone the gun holds before it is written again: if it is not what was asked, the game changed it.
-            spdlog::info("Tally: {} fired at {:.0f}% ({}, {:.1f} m, cone asked {:.2f} found {:.2f}, target size {:.0f}); "
-                "before this shot {} hits from {} rounds, {:.0f}% shown on average", shots, odds.chance * 100, c.type,
-                c.meters, spread ? degrees : -1.0, gun.aim ? gun.aim->fireConeSize : -1.0F, size, tallyHits.load(),
-                tallyShots - shots, 100.0 * tallyShown / tallyShots);
+        LogResults(tally.Fired(held.id, shots, odds.chance));
+        if (tallyLines <= 600)
+            // "data holds" is the gun's cone before it is written again: if it is not what was last asked, the game
+            // changed it, and the spread shown is not the spread used.
+            spdlog::info("Shot: {} at {:.0f}% ({}, {:.1f} m, cone asked {:.2f}, data holds {:.2f}, target size {:.0f})",
+                shots, odds.chance * 100, c.type, c.meters, spread ? degrees : -1.0,
+                gun.aim ? gun.aim->aimModelData.aimModelMinConeDegrees : -1.0F, size);
     }
 
     if (spread && gun.aim) {
@@ -735,28 +744,6 @@ void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     remembered.left = 0;
 }
 
-// Each pull of the trigger is noted with the chance shown, then scored by whether the target lost health.
-void CountShots(RE::PlayerCharacter& player, RE::Actor& target, double chance, double dt) {
-    auto* values = RE::ActorValue::GetSingleton();
-    if (!values || !values->health) return;
-    const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
-    const bool firing = gun == RE::GUN_STATE::kFire || gun == RE::GUN_STATE::kFireSighted;
-    const double health = target.GetActorValue(*values->health);
-    if (shot.id && (shot.id != held.id || (shot.wait -= dt) <= 0)) {
-        if (shot.id == held.id) {
-            const bool hit = health < shot.health - 0.5;
-            ++tally.fired;
-            tally.hit += hit ? 1 : 0;
-            tally.expected += shot.chance;
-            spdlog::info("Lock-on: shot at {:.0f}% {} (so far {} of {} hit, {:.1f} expected)", shot.chance * 100,
-                hit ? "hit" : "missed", tally.hit, tally.fired, tally.expected);
-        }
-        shot.id = 0;
-    }
-    if (firing && !tally.firing && !shot.id) shot = {held.id, chance, health, 0.6};
-    tally.firing = firing;
-}
-
 void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<Odds>& odds) {
     const auto& m = camera.worldToCam;
     const auto row = [&](int i) { return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3]; };
@@ -1016,7 +1003,6 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     player.data.angle.x = static_cast<float>(held.pitch);
     // A swing has no spread or hit chance to show.
     const auto odds = melee ? std::nullopt : Judge(player, *target, *point, dt);
-    if (odds) CountShots(player, *target, odds->chance, dt);
     ShowMarker(*camera, *point, odds);
 }
 
@@ -1082,6 +1068,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     if (player) Guard([&] {
         ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
         lockingThirdPerson = false;
+        TallyStep(std::clamp<double>(delta, 0.0, 0.1));
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
         unsigned wanted = 0;
         // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
@@ -1101,9 +1088,6 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 
 bool MarkerShowing() { return markerShown; }
 
-void TallyHit(std::uint32_t target) {
-    if (target == tallyTarget.load() && GetTickCount64() <= tallyUntil.load()) ++tallyHits;
-}
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
     return Clear(player, &target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
@@ -1189,7 +1173,7 @@ void ResetLockOn() {
     breathing = false;
     tapFor = 0;
     remembered.left = 0;
-    shot.id = 0;
+    tally = {};
     lockingThirdPerson = false;
     BlockControls(0, false);
     modifier = false;

@@ -988,11 +988,11 @@
           "id": "iDamageNumberSize:Main",
           "text": "Damage number size (%)",
           "type": "slider",
-          "help": "How large the damage numbers are. 50 is the default.",
+          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
           "valueOptions": {
-            "min": 50,
+            "min": 33,
             "max": 200,
-            "step": 10,
+            "step": 1,
             "sourceType": "ModSettingInt"
           }
         }
@@ -1069,6 +1069,15 @@
         {
           "text": "Transfer screen",
           "type": "section"
+        },
+        {
+          "id": "bFloatingPrompt:Main",
+          "text": "Name floats over the item (third person)",
+          "type": "switcher",
+          "help": "The name and button for what you are looking at sit just above the thing itself, instead of the middle of the screen.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
         },
         {
           "id": "bItemInfo:Main",

@@ -444,11 +444,11 @@
           "id": "iDamageNumberSize:Main",
           "text": "Damage number size (%)",
           "type": "slider",
-          "help": "How large the damage numbers are. 50 is the default.",
+          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
           "valueOptions": {
-            "min": 50,
+            "min": 33,
             "max": 200,
-            "step": 10,
+            "step": 1,
             "sourceType": "ModSettingInt"
           }
         }

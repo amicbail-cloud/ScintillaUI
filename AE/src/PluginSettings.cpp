@@ -21,8 +21,9 @@ void SendSettings() {
         // "Use the defaults" sets aside the player's own choices, as it does for the rest of the settings.
         const Scintilla::Ini none;
         const auto& own = Scintilla::Setting(defaults, overrides, "bUseDefaults", 0, 1) ? none : overrides;
+        floatingPrompt = Scintilla::Setting(defaults, own, "bFloatingPrompt", 1, 1) != 0;
         damageNumbers = Scintilla::Setting(defaults, own, "bDamageNumbers", 1, 1) != 0;
-        damageNumberSize = std::max(50, Scintilla::Setting(defaults, own, "iDamageNumberSize", 50, 200));
+        damageNumberSize = std::max(33, Scintilla::Setting(defaults, own, "iDamageNumberSize", 33, 200));
     }
     dropMarkers = settings.value("legendaryDropMarkers", true);
     dialogueBox = settings.value("dialogueBox", true);

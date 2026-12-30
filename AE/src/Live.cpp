@@ -2,6 +2,7 @@
 #include "Mods.h"
 #include "Transfer.h"
 #include "UiMailbox.h"
+#include "DamageCore.h"
 #include <format>
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <chrono>
 #include <map>
+#include <mutex>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -1447,9 +1449,15 @@ void LogFloatingNodes(RE::Scaleform::GFx::Movie* movie) {
 namespace {
 // The game can leave its prompt's text in place after you look away, so ask what the crosshair is on.
 std::atomic_bool pickSeen{ false }, pickEmpty{ false };
+std::mutex pickGuard;
+RE::ObjectRefHandle picked;
 class PickWatch final : public RE::BSTEventSink<RE::PickRefUpdateEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::PickRefUpdateEvent& a_event, RE::BSTEventSource<RE::PickRefUpdateEvent>*) override {
         const bool empty = !a_event.pickRef;
+        {
+            std::scoped_lock lock{ pickGuard };
+            picked = a_event.pickRef;
+        }
         if (!empty) pickSeen = true;
         if (pickEmpty.exchange(empty) != empty) {
             static int logged = 0;
@@ -2427,6 +2435,36 @@ void ScheduleNativeHud() {
 
 
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }
+
+std::optional<std::array<double, 2>> PromptPlace()
+{
+#if defined(SCINTILLA_AE)
+    auto* pc = RE::PlayerCamera::GetSingleton();
+    if (!pc || !pc->currentState || pc->currentState->id.get() != RE::CameraStates::k3rdPerson) return std::nullopt;
+    RE::ObjectRefHandle handle;
+    {
+        std::scoped_lock lock{ pickGuard };
+        handle = picked;
+    }
+    const auto ref = handle.get();
+    auto* model = ref ? ref->Get3D() : nullptr;
+    auto* camera = RE::Main::WorldRootCamera();
+    if (!model || !camera) return std::nullopt;
+    const auto& bound = model->worldBound;
+    // Doors and people are tall: the box goes a little above their middle, not above their top.
+    const double above = bound.center.z + std::min(static_cast<double>(bound.fRadius), 40.0) + 4.0;
+    const auto at = Scintilla::Damage::Project(camera->worldToCam, bound.center.x, bound.center.y, above);
+    if (!at) return std::nullopt;
+    static int logged = 0;
+    if (logged < 6) {
+        ++logged;
+        spdlog::info("Prompt: floating at {:.2f}, {:.2f} over {:08X}", at->x, at->y, ref->GetFormID());
+    }
+    return std::array<double, 2>{ std::clamp(at->x, 0.12, 0.88), std::clamp(at->y, 0.2, 0.85) };
+#else
+    return std::nullopt;
+#endif
+}
 void RequestNativeHud(NativeHudRequest request) {
 #if defined(SCINTILLA_AE)
     request.hideText &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");

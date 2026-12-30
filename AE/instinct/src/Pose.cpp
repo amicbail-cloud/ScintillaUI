@@ -18,6 +18,8 @@ int headMode = 1;
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
 std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
+std::atomic<float> feet{0};
+std::atomic<bool> upright{false}, itemNamed{false};  // for the note below
 
 // Main thread only.
 Lean lean;
@@ -150,6 +152,27 @@ void Settle(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         }
 }
 
+// The character has been seen to stoop at things on the floor. This notes when the animation itself brings the head
+// low while standing at ease, and what was going on, before anything here touches a bone.
+void NoteStoop(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& head) {
+    static bool low = false, typical = false;
+    static int notes = 0, standing = 0;
+    const int bone = upright.load() ? Find(tree, head) : -1;
+    if (bone < 0) { low = false; return; }
+    const double height = tree.bone[bone].world.translate.z - feet.load();
+    if (!typical && ++standing == 200) {
+        typical = true;
+        spdlog::info("Pose: head stands {:.0f} above the feet", height);
+    }
+    const bool now = height < (low ? 100.0 : 92.0);
+    if (now && !low && notes < 30) {
+        ++notes;
+        spdlog::info("Pose: stooped, head {:.0f} above the feet, item named {}, head tracking {}, head turn {:.2f} "
+            "down {:.2f}", height, itemNamed.load(), headMode, lookYaw.load(), lookPitch.load());
+    }
+    low = now;
+}
+
 void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     if (!tree.bone || tree.boneCount <= 0 || tree.boneCount > 1024) return;
     changed.clear();
@@ -157,6 +180,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     const double heading = bodyYaw.load();
     const double r = roll.load(), p = pitch.load(), y = lookYaw.load(), v = lookPitch.load();
     static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"}, neck{"Neck"}, head{"HEAD"};
+    NoteStoop(tree, head);
     if (std::abs(r) > 0.002 || std::abs(p) > 0.002) {
         // Half from each of the two lower spine bones, so the back curves rather than hinges.
         const Mat half = Multiply(AboutAxis(Forward(heading), r / 2), AboutAxis(Right(heading), -p / 2));
@@ -281,6 +305,9 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     look.yaw = Approach(look.yaw, wantLook.yaw, 8.0, dt);
     look.pitch = Approach(look.pitch, wantLook.pitch, 8.0, dt);
     bodyYaw = static_cast<float>(yaw);
+    feet = static_cast<float>(place.z);
+    upright = able && !player.IsSneaking() && !FacingForAction();
+    itemNamed = SelectedPoint(player).has_value();
     roll = static_cast<float>(lean.roll);
     pitch = static_cast<float>(lean.pitch);
     lookYaw = static_cast<float>(look.yaw);

@@ -55,6 +55,6 @@ std::optional<Screen> Project(const Matrix& m, double x, double y, double z) {
 // What the page is sent for one number.
 inline std::string Message(const Screen& at, int amount, std::string_view look, bool critical, int sizePercent) {
     return std::format("{{\"x\":{:.4f},\"y\":{:.4f},\"n\":{},\"fx\":\"{}\",\"crit\":{},\"s\":{}}}",
-        at.x, at.y, amount, look, critical ? 1 : 0, std::clamp(sizePercent, 50, 200));
+        at.x, at.y, amount, look, critical ? 1 : 0, std::clamp(sizePercent, 33, 200));
 }
 }

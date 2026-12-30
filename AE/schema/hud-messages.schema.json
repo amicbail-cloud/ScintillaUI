@@ -1482,6 +1482,23 @@
         }
       ]
     },
+    "promptAt": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
     "prompt": {
       "oneOf": [
         {

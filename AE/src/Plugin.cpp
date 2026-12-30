@@ -10,6 +10,7 @@ PluginOptions options;
 std::string effectsKey;
 float maxEffectSeconds = 2 * 3600.0F;
 bool dropMarkers = true;
+bool floatingPrompt = true;
 bool dialogueBox = true;
 bool favouritesWheel = true;
 bool nameEffects = true, packIcons = true;

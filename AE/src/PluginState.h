@@ -66,6 +66,7 @@ extern std::map<std::string, float> affinitySeen;
 extern std::string effectsKey;
 extern float maxEffectSeconds;
 extern bool dropMarkers;
+extern bool floatingPrompt;
 extern bool dialogueBox;
 extern bool favouritesWheel;
 extern bool favouritesList, questHideUnstarted;

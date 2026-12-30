@@ -1534,7 +1534,19 @@
 
   window.ScintillaIcon = packIcon;
 
-  var promptTimer = 0;
+  var promptTimer = 0, promptAt = null;
+  // In third person the box can sit just above the thing itself: promptAt is that point, as shares of the screen.
+  // Without one it stays where the style sheet puts it.
+  function placePrompt() {
+    var h = $("hint");
+    h.style.left = h.style.top = "";
+    if (!promptAt || h.hidden) return;
+    var r = h.getBoundingClientRect(), s = h.offsetWidth ? r.width / h.offsetWidth : 0;
+    if (!s) return;
+    var left = h.offsetLeft, top = h.offsetTop;
+    h.style.left = left + (promptAt[0] * window.innerWidth - (r.left + r.width / 2)) / s + "px";
+    h.style.top = top + (promptAt[1] * window.innerHeight - r.bottom) / s + "px";
+  }
   function setPrompt(p) {
     var h = $("hint");
     clearTimeout(promptTimer);
@@ -1556,6 +1568,7 @@
       h.classList.remove("multi", "crime");
     }
     h.hidden = false;
+    placePrompt();
   }
 
   // Quick loot. Rows sit on a shallow arc (a circle of radius LOOT.r): the chosen row is level with the crosshair and nearest
@@ -3661,7 +3674,9 @@
     }
     if (d.targetMutated) targetMutated(d.targetMutated);
     if (d.loot !== undefined) showLoot(d.loot);
+    if (d.promptAt !== undefined) promptAt = d.promptAt;
     if (d.prompt !== undefined) setPrompt(d.prompt);
+    else if (d.promptAt !== undefined) placePrompt();
     if (d.stealth) setStealth(d.stealth);
     if (d.context) setContext(d.context);
     if (d.survival) setSurvival(d.survival);
