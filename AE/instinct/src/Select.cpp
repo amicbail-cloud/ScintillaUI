@@ -22,7 +22,7 @@ constexpr std::uint64_t kUpdatePickRef = 2219554, kFindReferenceFor3D = 2201082;
 constexpr std::ptrdiff_t kActivateCall = 0xA9F, kSightCall = 0x1995;  // the two calls inside ViewCaster::UpdatePickRef
 constexpr double kLookSeconds = 0.1;
 
-SelectOptions options;
+SelectOptions picking;
 bool installed = false;
 double wait = 0;
 RE::ObjectRefHandle offered;  // what to answer with; empty for none
@@ -112,15 +112,15 @@ bool Worth(RE::TESObjectREFR& ref) {
     if (!base) return false;
     using Form = RE::ENUM_FORM_ID;
     switch (base->GetFormType()) {
-        case Form::kCONT: return !options.skipEmpty || Holds(ref);
+        case Form::kCONT: return !picking.skipEmpty || Holds(ref);
         case Form::kNPC_: {
             auto* actor = ref.As<RE::Actor>();
-            return !options.skipEmpty || !actor || !actor->IsDead(false) || Holds(ref);
+            return !picking.skipEmpty || !actor || !actor->IsDead(false) || Holds(ref);
         }
-        case Form::kFURN: return !options.skipClutter || !Seat(*static_cast<RE::TESFurniture*>(base), ref);
+        case Form::kFURN: return !picking.skipClutter || !Seat(*static_cast<RE::TESFurniture*>(base), ref);
         case Form::kMISC: {
             auto* misc = static_cast<RE::TESObjectMISC*>(base);
-            return !options.skipClutter || misc->GetFormValue() > 0 || (misc->componentData && !misc->componentData->empty());
+            return !picking.skipClutter || misc->GetFormValue() > 0 || (misc->componentData && !misc->componentData->empty());
         }
         default: return true;
     }
@@ -154,7 +154,7 @@ void Label(RE::PlayerCharacter& player, const RE::NiCamera* view) {
     static const bool other = GetModuleHandleW(L"ScintillaUI.dll") != nullptr;
     if (other) return;
     const auto ref = shown.get();
-    if (options.floatName && watching && view && ref && ref->Get3D() && InReach(player, *ref)) {
+    if (picking.floatName && watching && view && ref && ref->Get3D() && InReach(player, *ref)) {
         auto* base = ref->GetObjectReference();
         auto* actor = ref->As<RE::Actor>();
         // A container or a body brings up the loot list, which stays where it is.
@@ -293,9 +293,9 @@ std::optional<Scintilla::Head::Kind> Interesting(RE::PlayerCharacter& player, RE
 }
 
 void ConfigureSelect(const SelectOptions& chosen) {
-    options = chosen;
+    picking = chosen;
     spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x})",
-        options.enabled ? "on" : "off", options.skipEmpty, options.skipClutter, options.floatName, options.next);
+        picking.enabled ? "on" : "off", picking.skipEmpty, picking.skipClutter, picking.floatName, picking.next);
 }
 
 void InstallSelect() {
@@ -326,15 +326,15 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     watching = !menu && camera && view && camera->currentState &&
         camera->currentState->id.get() == RE::CameraStates::k3rdPerson && !FacingForAction() && !Busy() &&
         player.lifeState == 0 && !RE::PowerArmor::ActorInPowerArmor(player);
-    active = watching && options.enabled;
+    active = watching && picking.enabled;
     if (!watching) shown = {};
     Label(player, view);
     const auto pad = Scintilla::Live::ReadPadAim();
-    const bool stepPressed = options.next && (pad.buttons & options.next) != 0 && (wasButtons & options.next) == 0;
+    const bool stepPressed = picking.next && (pad.buttons & picking.next) != 0 && (wasButtons & picking.next) == 0;
     wasButtons = pad.buttons;
     if (!active) {
         offered = {}; offeredID = 0; named = {}; namedID = 0; gather.on = false; pin.id = 0;
-        Borrow(options.next, false, pad.buttons);
+        Borrow(picking.next, false, pad.buttons);
         return;
     }
 
@@ -417,7 +417,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     int inSight = 0;
     for (std::size_t i = 0; i < order.size() && inSight < 2; ++i)
         if (seen(order[i])) ++inSight;
-    Borrow(options.next, options.next && (inSight >= 2 || pin.id), pad.buttons);
+    Borrow(picking.next, picking.next && (inSight >= 2 || pin.id), pad.buttons);
 
     std::uint32_t chosen = 0;
     if (pin.id) {
@@ -535,7 +535,7 @@ void ResetSelect() {
     active = overrode = watching = false;
     pin.id = 0;
     wasButtons = 0;
-    Borrow(options.next, false, 0);
+    Borrow(picking.next, false, 0);
     FloatName(std::nullopt);
     reports = 0;
     glance.Reset();
