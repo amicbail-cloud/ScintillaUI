@@ -2,6 +2,7 @@
 #include "Cover.h"
 #include "CoverCore.h"
 #include "CoverTest.h"
+#include "TakeCover.h"
 #include "PoseCore.h"
 #include "Live.h"
 
@@ -163,7 +164,7 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
         anchored = false;
         anchor.Reset();
         button.Reset();
-        DropCover();
+        DropCover(player, "not possible now");
         Stand(player, false);
         RestoreBody(player.Get3D());
         return;
@@ -173,17 +174,22 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
 
     // Only with a weapon out, as leaning without aiming looks wrong.
     const bool drawn = player.GetWeaponMagicDrawn();
-    // While cover is being tried the button waits a moment, so that a tap is not taken for a lean.
+    // With cover switched on the button waits a moment, so that a tap is not taken for a lean.
     const auto press = button.Step(held, dt);
     if (CoverTestOn()) {
-        if (press.tapped && drawn) CoverTap(player);
+        if (press.tapped && drawn) TakeCoverTap(player);
         held = press.holding;
     }
+    if (!drawn) DropCover(player, "weapon away");
     held = held && drawn;
-    // In cover, holding aims with the game's own animation, and the body is not leant over as well.
-    const bool leaning = held && !InCover();
-    HoldAim(held);
     const auto pad = Scintilla::Live::ReadPadAim();
+    const auto key = [](int code) { return (GetAsyncKeyState(code) & 0x8000) != 0 ? 1.0 : 0.0; };
+    TakeCoverStep(player, dt,
+        {std::clamp(pad.lx + key('D') - key('A'), -1.0, 1.0), std::clamp(pad.ly + key('W') - key('S'), -1.0, 1.0), held,
+            pad.aim || key(VK_RBUTTON) != 0, pad.attack || key(VK_LBUTTON) != 0});
+    // In cover, the hold only aims once there is a corner or a top to shoot from.
+    const bool leaning = held && !InCover();
+    HoldAim(leaning || CoverPeeking());
     if (leaning != anchored) spdlog::info("Cover: lean mode {}", leaning ? "on" : "off");
     anchored = leaning;
     anchor.Step(leaning, pad.lx, pad.ly, player.IsSneaking(), dt);
@@ -207,7 +213,8 @@ void ShiftBody() {
     const RE::NiMatrix3 plain = moved == model && Same(model->local.rotate, ourTurn) ? gameTurn : model->local.rotate;
     if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
     const double amount = anchor.Amount();
-    if (amount == 0) {
+    const auto cover = CoverBody();
+    if (amount == 0 && !cover) {
         RestoreBody(model);
         return;
     }
@@ -223,12 +230,13 @@ void ShiftBody() {
     const double height = player->IsSneaking() ? 70.0 : 105.0;
     // The tilt carries the gun part of the way; the move makes up the rest.
     const double across = anchor.Side() * std::fmax(0.0, std::abs(anchor.Offset()) - std::abs(std::sin(tilt)) * height);
-    const Vec by = Right(facing) * across;
+    Vec by = Right(facing) * across;
+    if (cover) by = by + Vec{cover->x, cover->y, 0};
     ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
     Mat stored{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];
-    const Mat turned = Turned(stored, AboutAxis(Forward(facing), tilt), convention == 1);
+    const Mat turned = Turned(stored, AboutAxis(Forward(cover ? heading : facing), tilt + (cover && convention >= 0 ? cover->tilt : 0.0)), convention == 1);
     model->local.translate = ourAt;
     model->local.rotate = gameTurn;
     for (int i = 0; i < 3; ++i)
@@ -239,12 +247,16 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}; }
+CoverLean CurrentLean() {
+    if (const auto view = CoverCamera()) return {view->side, view->blend, view->offset};
+    return {anchor.Side(), anchor.View(), anchor.Offset()};
+}
 
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
     button.Reset();
+    ResetTakeCover();
     ResetCoverTest();
     anchored = fired = checked = stood = false;
     moved = nullptr;

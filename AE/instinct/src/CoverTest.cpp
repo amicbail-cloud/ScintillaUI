@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "CoverCore.h"
 #include "CoverTest.h"
+#include "TakeCover.h"
 #include "Damage.h"
 #include "LockOn.h"
 
@@ -11,15 +12,6 @@ constexpr std::size_t kMostTriangles = 250, kMostEdges = 150;
 
 bool testOn = true, mapOn = true;
 
-// The cover animations the player's own weapon behaviour has, by the event that starts each.
-struct Way { const char* event; const char* name; };
-constexpr Way kWays[] = {{"enterCoverStandingRight", "standing right"}, {"enterCoverStandingLeft", "standing left"},
-    {"enterCoverRight", "crouched right"}, {"enterCoverLeft", "crouched left"}, {"enterCoverSneak", "sneaking"}};
-std::size_t nextWay = 0;
-
-bool inCover = false;
-RE::NiPoint3 enteredAt;
-ULONGLONG enteredWhen = 0;
 std::string message;
 ULONGLONG messageUntil = 0;
 
@@ -35,25 +27,6 @@ std::string Plain(const char* text) {
     for (const char* c = text ? text : ""; *c && out.size() < 80; ++c)
         if (std::isalnum(static_cast<unsigned char>(*c)) || std::strchr(" _-.:", *c)) out += *c;
     return out;
-}
-
-void Say(std::string text) {
-    spdlog::info("Cover test: {}", text);
-    message = std::move(text);
-    messageUntil = GetTickCount64() + 6000;
-}
-
-// The same call that already stands them up and crouches them again: it only tells their animation graph.
-bool Send(RE::PlayerCharacter& player, const char* event) {
-    const RE::BSFixedString name{event};
-    return player.NotifyAnimationGraphImpl(name);
-}
-
-void Leave(RE::PlayerCharacter& player, const char* why) {
-    if (!inCover) return;
-    inCover = false;
-    spdlog::info("Cover test: leaving, {}", why);
-    Say(std::format("Leave cover: {}", Send(player, "ExitCover") ? "accepted" : "refused"));
 }
 
 bool Readable(const void* p) {
@@ -173,7 +146,7 @@ void Draw(RE::PlayerCharacter& player) {
     }
     const bool talking = GetTickCount64() < messageUntil;
     Show(std::format("{{\"t\":[{}],\"e\":[{}],\"n\":{},\"m\":\"{}\",\"c\":{}}}", triangles, edges,
-        mapOn ? static_cast<int>(found) : -1, talking ? Plain(message.c_str()) : std::string{}, inCover ? 1 : 0));
+        mapOn ? static_cast<int>(found) : -1, talking ? Plain(message.c_str()) : std::string{}, InCover() ? 1 : 0));
 }
 }
 
@@ -186,38 +159,21 @@ void ConfigureCoverTest(const Scintilla::Ini& defaults, const Scintilla::Ini& ch
     const bool section = choice("bSectionCover", 1) != 0;
     testOn = section && choice("bCoverTest", 1) != 0;
     mapOn = section && choice("bCoverMap", 1) != 0;
-    if (!testOn) inCover = false;
 }
 
 bool CoverTestOn() { return testOn; }
-bool InCover() { return inCover; }
 
-void CoverTap(RE::PlayerCharacter& player) {
-    if (inCover) {
-        Leave(player, "tapped again");
-        return;
-    }
-    enteredAt = player.data.location;
-    enteredWhen = GetTickCount64();
-    const auto at = nextWay++ % std::size(kWays);
-    const auto& way = kWays[at];
-    spdlog::info("Cover test: asking for {} (sneaking {})", way.event, player.IsSneaking());
-    inCover = Send(player, way.event);
-    Say(std::format("Cover {} of {}, {}: {}", at + 1, std::size(kWays), way.name, inCover ? "accepted" : "refused"));
+void CoverSay(std::string text) {
+    spdlog::info("Cover: {}", text);
+    message = std::move(text);
+    messageUntil = GetTickCount64() + 4000;
 }
 
-void CoverTestStep(RE::PlayerCharacter& player, bool menu, bool holding, double stick) {
+void CoverTestStep(RE::PlayerCharacter& player, bool menu) {
     if (!session || menu || (!testOn && !mapOn)) {
         if (menu) messageUntil = 0;
         if (viewUp) Show("null");
         return;
-    }
-    // Walking off leaves cover, as the game has it.
-    if (inCover) {
-        const auto& at = player.data.location;
-        if (GetTickCount64() - enteredWhen < 1000) enteredAt = at;  // the game may shuffle them into place
-        else if (std::hypot(at.x - enteredAt.x, at.y - enteredAt.y) > 90) Leave(player, "moved away");
-        else if (!holding && stick > 0.6) Leave(player, "stick pushed");
     }
     const bool anything = mapOn || GetTickCount64() < messageUntil;
     if (!anything) {
@@ -227,10 +183,7 @@ void CoverTestStep(RE::PlayerCharacter& player, bool menu, bool holding, double 
     if (++frame % 3 == 0) Draw(player);
 }
 
-void DropCover() { inCover = false; }
-
 void ResetCoverTest() {
-    inCover = false;
     meshes.clear();
     meshesAt = 0;
     messageUntil = 0;

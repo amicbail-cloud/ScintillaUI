@@ -322,7 +322,7 @@
           "id": "bCoverTest:Main",
           "text": "Tap lean to take cover",
           "type": "switcher",
-          "help": "Testing. With a weapon out in third person, a tap of the lean button tries the next cover animation and another tap leaves. Holding leans, starting a moment after the press. Needs lean switched on.",
+          "help": "Testing. With a weapon out in third person, tap the lean button next to a wall or object to take cover, and tap again to leave. In cover, left and right turn which way you face, holding lean peeks round a corner or over a low object, and pushing away from the wall leaves. Needs lean and free movement switched on.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
