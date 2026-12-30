@@ -15,6 +15,7 @@ bool nameEffects = true, packIcons = true;
 bool favouritesList = false, questHideUnstarted = true;
 bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 bool transferMenu = true;
+bool statCard = false;
 int favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {
@@ -141,6 +142,7 @@ void LiveTick() {
         snap["party"] = Scintilla::Live::ReadParty(&startAllies);
         snap.update(Scintilla::Live::ReadSurvival());
         snap["weight"] = Scintilla::Live::ReadWeight();
+        if (statCard) snap["stats"] = Scintilla::Live::ReadStats(raw);
         snap["target"] = Scintilla::Live::ReadTarget(lastHitId.load(), NowMs() - lastHitAt.load() < 6000);
         snap["stealth"] = Scintilla::Live::ReadStealth(nullptr);
         questBaseline = false;
@@ -243,6 +245,7 @@ void LiveTick() {
         ModEvents(current);
         current.update(Scintilla::Live::ReadSurvival());
         current["weight"] = Scintilla::Live::ReadWeight();
+        if (statCard) current["stats"] = Scintilla::Live::ReadStats(raw);
         int stealthRaw = 0;
         current["stealth"] = Scintilla::Live::ReadStealth(&stealthRaw);
         if (current["stealth"].value("sneaking", false) && std::abs(stealthRaw - lastStealthRaw) >= 10) {

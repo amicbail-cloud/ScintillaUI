@@ -5,12 +5,12 @@
 .favx-list{display:none;position:absolute;left:330px;top:40px;width:560px;max-height:680px;overflow:hidden;font-family:var(--f-label)}
 .favx-aslist .favx-list{display:block}
 .fav.favx-aslist .fav-in svg#favSvg{visibility:hidden}
-.favx-list h4{margin:8px 0 2px;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:#eb9a22}
-.favx-row{display:flex;align-items:center;gap:14px;height:38px;padding:0 12px;margin-bottom:2px;font-size:24px;color:#d8d2c2;background:rgba(8,8,7,.82)}
-.favx-row em{width:22px;font-style:normal;font-size:13px;color:#8f8a7d}
+.favx-list h4{margin:8px 0 2px;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:#d8b98a}
+.favx-row{display:flex;align-items:center;gap:14px;height:38px;padding:0 12px;margin-bottom:2px;font-size:24px;color:#f0eceb;background:rgba(8,8,7,.82)}
+.favx-row em{width:22px;font-style:normal;font-size:13px;color:#c8b4ae}
 .favx-row span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.favx-row b{font-size:18px;font-weight:500;color:#f0b04a}
-.favx-row.sel{background:#26211a;box-shadow:inset 4px 0 0 #eb9a22;color:#fbf8ee}
+.favx-row b{font-size:18px;font-weight:500;color:#e2c08a}
+.favx-row.sel{background:#3a1d16;box-shadow:inset 4px 0 0 #d8b98a;color:#f0eceb}
 .favx-ring{animation:favxPulse 1.6s ease-in-out infinite}
 .favx-sparks{stroke-dasharray:3 26 10 40;animation:favxSpin 3s linear infinite}
 .favx-ring.fire,.favx-sparks.fire{animation-duration:.8s}
@@ -29,14 +29,14 @@
 .stage[data-font="fell"] :is(.dlg-window li,.dlg-who,.dlg-line,.subs p){font-family:"IM Fell English",serif}
 .stage[data-font="caveat"] :is(.dlg-window li,.dlg-who,.dlg-line,.subs p){font-family:"Caveat",cursive}
 
-.qpanel{position:absolute;left:40px;top:250px;width:430px;padding:18px 22px 20px;background:rgba(8,8,7,.84);border-top:2px solid #eb9a22;opacity:0;visibility:hidden;transform:translateX(-40px);transition:opacity .3s,transform .3s,visibility 0s .3s}
+.qpanel{position:absolute;left:40px;top:250px;width:430px;padding:18px 22px 20px;background:rgba(8,8,7,.84);border-top:2px solid #d8b98a;opacity:0;visibility:hidden;transform:translateX(-40px);transition:opacity .3s,transform .3s,visibility 0s .3s}
 .qpanel.show{opacity:1;visibility:visible;transform:none;transition:opacity .3s,transform .3s}
-.qpanel .qp-eye{font-size:14px;letter-spacing:.22em;text-transform:uppercase;color:#eb9a22;font-weight:700}
+.qpanel .qp-eye{font-size:14px;letter-spacing:.22em;text-transform:uppercase;color:#d8b98a;font-weight:700}
 .qpanel h3{margin:4px 0 10px;font-size:32px;font-weight:600;line-height:1.05;text-transform:uppercase}
-.qpanel p{margin:0 0 12px;font-size:21px;line-height:1.3;color:#d8d2c2;max-height:300px;overflow:hidden}
+.qpanel p{margin:0 0 12px;font-size:21px;line-height:1.3;color:#f0eceb;max-height:300px;overflow:hidden}
 .qpanel ul{margin:0;padding:0;list-style:none;font-size:22px}
 .qpanel li{padding:3px 0}
-.qpanel li::before{content:"◇ ";color:#eb9a22}
+.qpanel li::before{content:"◇ ";color:#d8b98a}
 .qpanel li.done{opacity:.55;text-decoration:line-through}
 .stage.qpanel-open #quest{visibility:hidden}
 

@@ -18,6 +18,23 @@
       "pageDisplayName": "HUD parts",
       "content": [
         {
+          "text": "HUD profile",
+          "type": "section"
+        },
+        {
+          "id": "iHudProfile:Main",
+          "text": "HUD profile",
+          "type": "dropdown",
+          "help": "Rustlight: separate health and AP bars with rings for rads, weight and needs. Diamondback: one compact card with your level, XP, caps, weight, bars, resistances and speed. The rest of the HUD is the same in both.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Rustlight",
+              "Diamondback"
+            ]
+          }
+        },
+        {
           "text": "Quick switches",
           "type": "section"
         },

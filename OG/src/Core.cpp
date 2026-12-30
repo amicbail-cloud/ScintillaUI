@@ -233,6 +233,8 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["calmDelay"] = get("iCalmDelay", 5, 15);
     // Game speed while the favourites wheel is up, in percent; 100 leaves time alone.
     settings["favouritesSpeed"] = std::max(5, get("iFavouritesSpeed", 25, 100));
+    const char* profiles[] = {"rustlight", "diamondback"};
+    settings["hudProfile"] = profiles[get("iHudProfile", 0, 1)];
     const char* weights[] = {"near", "always", "never"};
     const char* mutations[] = {"bar", "feed", "off"};
     const char* readability[] = {"off", "subtle", "strong"};
@@ -315,6 +317,12 @@ std::optional<Json> Replay::Next(Clock::time_point now) {
 float XpForLevel(int level) {
     if (level <= 1) return 0.0F;
     return (level - 1.0F) * (37.5F * level + 125.0F);
+}
+std::pair<int, int> XpWithin(int level, float experience) {
+    if (level < 1) return {0, 0};
+    const float floor = XpForLevel(level), need = XpForLevel(level + 1) - floor;
+    const float into = experience >= floor ? experience - floor : experience;
+    return {static_cast<int>(std::lround(std::clamp(into, 0.0F, need))), static_cast<int>(std::lround(need))};
 }
 float XpFraction(int level, float experience) {
     if (level < 1 || experience <= 0) return 0.0F;

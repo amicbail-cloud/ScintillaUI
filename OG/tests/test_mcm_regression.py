@@ -39,7 +39,7 @@ CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuest
 ENUMS = {"iTextReadability": ("textReadability", ["off", "subtle", "strong"]),
          "iShowWeight": ("showWeight", ["near", "always", "never"]),
          "iMutationNotices": ("mutationNotices", ["bar", "feed", "off"]),
-         "iDistanceUnits": ("distanceUnits", ["m", "ft"]), "iFavouritesView": ("favouritesView", ["wheel", "list"]),
+         "iHudProfile": ("hudProfile", ["rustlight", "diamondback"]), "iDistanceUnits": ("distanceUnits", ["m", "ft"]), "iFavouritesView": ("favouritesView", ["wheel", "list"]),
          "iDialogueSide": ("dialogueSide", ["right", "left"]), "iFont": ("font", ["standard", "garamond", "fell", "caveat"])}
 ACTIVATE = {"ads": {"ads": True}, "scope": {"menus": ["ScopeMenu"]},
             "vats": {"menus": ["VATSMenu"]}, "dialogue": {"menus": ["DialogueMenu"]},

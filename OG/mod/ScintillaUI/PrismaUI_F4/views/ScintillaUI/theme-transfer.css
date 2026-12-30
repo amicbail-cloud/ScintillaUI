@@ -1,0 +1,29 @@
+/* The warm look for the transfer menu, loaded after transfer.css. The panels share one shade instead of a box each. */
+#st::before{content:"";position:absolute;left:-2000px;right:-2000px;top:-1000px;bottom:-1000px;background:rgba(18,11,7,.8)}
+#st.inspect::before{display:none}
+.title,.panel h3,.worn h3,.card h2{font-weight:500}
+.panel,.worn{background:none;border-top:0}
+.panel::before,.worn::before,.card::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:rgba(200,180,174,.32)}
+.panel.on::before,.card::before{background:linear-gradient(90deg,#d8b98a,rgba(216,185,138,.12))}
+.hd{border-bottom:1px solid rgba(200,180,174,.32);font-weight:500}
+.on .hd{border-bottom-color:rgba(216,185,138,.7)}
+.row{border-bottom-color:rgba(200,180,174,.1)}
+.on .row.sel{color:#f0eceb;box-shadow:none;background:linear-gradient(90deg,#d8b98a,rgba(216,185,138,0)) 0 100%/100% 1px no-repeat,linear-gradient(90deg,rgba(92,44,32,.72),rgba(49,25,21,.45) 60%,rgba(49,25,21,0))}
+.tab.on{color:#d8b98a;background:linear-gradient(90deg,rgba(216,185,138,0),#d8b98a 50%,rgba(216,185,138,0)) 0 100%/100% 2px no-repeat;box-shadow:none}
+.tabs em,.keys em,.mkeys em{border:1.5px solid rgba(217,204,197,.6);background:rgba(10,6,4,.6);font-weight:500}
+.load u{height:7px;background:rgba(10,6,4,.6);outline:1px solid rgba(200,180,174,.28)}
+.load u i,.many>u i{background:linear-gradient(90deg,#7d7062,#d8b98a)}
+.carry small,.card small,.pick small{font-weight:500}
+.card{border-top:0}
+.card .info{background:none}
+#st.inspect .card,#st.inspect .card .info{background:none;text-shadow:0 0 4px rgba(0,0,0,.9),0 1px 3px #000}
+.st{border-bottom-color:rgba(200,180,174,.14)}
+.st b{font-weight:500}
+.slot{border-color:rgba(200,180,174,.2);color:#b3a49d}
+.slot small{color:#c8a877}
+.slot.full{color:#f0eceb;border-color:rgba(216,185,138,.42);background:linear-gradient(90deg,rgba(92,44,32,.4),rgba(49,25,21,.12))}
+.slot.lit{border:1px solid #d8b98a}
+.pick,.trade,.many,.crime{border-width:1px;background:rgba(18,11,7,.94)}
+.many small{color:#d9ccc5}
+.find input{background:rgba(18,11,7,.9);border-color:rgba(200,180,174,.32)}
+.find.open input{border:1px solid #d8b98a}

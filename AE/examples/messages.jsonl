@@ -104,3 +104,5 @@
 {"fusionLow":false}
 {"dialogue":{"speaker":"Settler","choices":true,"selected":1,"line":"The pump's running again, but that broadcast is still looping.","options":[{"text":"Tell me where the signal is coming from."},{"text":"We can both walk away from this.","tag":"persuade","level":1},{"text":"Show me what you're selling.","tag":"trade"},{"text":"Not right now.","tag":"leave","said":true}]}}
 {"dialogue":null}
+{"settings":{"hudProfile":"diamondback"},"stats":{"xp":[1332,1850],"caps":2590,"ballistic":109,"energy":62,"rads":135,"poison":20,"speed":100,"boosted":["ballistic","rads"]}}
+{"settings":{"hudProfile":"rustlight"}}

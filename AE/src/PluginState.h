@@ -75,6 +75,7 @@ extern bool questPanel, favouritesRightOnly, itemInfo;
 extern unsigned hideHudPad;
 extern int hideHudKey, hideHudModifiers;
 extern bool transferMenu, nameEffects, packIcons;
+extern bool statCard;
 extern int favouritesSpeed;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;

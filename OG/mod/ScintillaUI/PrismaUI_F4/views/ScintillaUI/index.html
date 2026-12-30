@@ -2,6 +2,7 @@
 <title>ScintillaUI</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="extras.css">
+<link rel="stylesheet" href="theme.css">
 </head><body>
 
 <div class="page">
@@ -126,6 +127,7 @@
           <span class="karma" id="karma" hidden><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path class="k-f" d="M8 1.5a6.5 6.5 0 0 1 0 13 3.25 3.25 0 0 1 0-6.5 3.25 3.25 0 0 0 0-6.5z"/><circle cx="8" cy="4.75" r="1" class="k-f"/></svg><b id="karmaAlign">Neutral</b><small id="karmaTitle"></small></span>
         </div>
         <div data-g="vitals" class="cgi cores" id="cores">
+          <div class="statcard" id="statCard" hidden><div id="cardBody"></div></div>
           <div class="core" id="k-hp" style="--c:var(--hp)"></div>
           <div class="core" id="k-ap" style="--c:var(--st)"></div>
           <div class="core" id="k-rad" style="--c:var(--amber)"></div>
@@ -260,6 +262,7 @@
       <button type="button" id="b-patrol" data-act="patrol">Patrol report</button>
     </div>
     <div class="ctl-group"><span>Survival</span>
+      <button type="button" id="b-profile" data-act="profile" aria-pressed="false">HUD profile: Rustlight</button>
       <button type="button" id="b-surv" data-act="surv" aria-pressed="true">Survival mode: on</button>
       <button type="button" id="b-kill" data-act="kill">Get a kill</button>
       <button type="button" id="b-sleep" data-act="sleep">Sleep 8 hours</button>

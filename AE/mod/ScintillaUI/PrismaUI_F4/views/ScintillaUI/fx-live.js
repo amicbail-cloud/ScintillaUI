@@ -43,11 +43,12 @@
     return made.fx;
   }
   /* The filled part of a bar, in stage pixels. */
+  function card() { return stage.getAttribute("data-profile") === "diamondback"; }
   var BARS = {
-    hp: function () { return filled("#k-hp.bar svg", last.hp, last.hpMax); },
-    ap: function () { return filled("#k-ap.bar svg", last.ap, last.apMax); },
+    hp: function () { return filled(card() ? "#cardHp" : "#k-hp.bar svg", last.hp, last.hpMax); },
+    ap: function () { return filled(card() ? "#cardAp" : "#k-ap.bar svg", last.ap, last.apMax); },
     enemy: function () { return filled("#target .t-bar", null, null, "#tFill"); },
-    xp: function () { return filled("#xp .xpbar", null, null, "#xpFill"); }
+    xp: function () { return card() ? filled("#cardXp", null, null, "#cardXpFill") : filled("#xp .xpbar", null, null, "#xpFill"); }
   };
   function filled(track, value, max, fill) {
     var t = stage.querySelector(track);

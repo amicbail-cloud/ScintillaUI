@@ -2472,3 +2472,59 @@ void LogAeSelfCheck(const Json& snapshot, const Pipboy::Snapshot& pip) {
 }
 
 #include "TransferMenu.inl"
+
+namespace Scintilla::Live {
+Json ReadStats(const Raw& raw) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* av = RE::ActorValue::GetSingleton();
+    if (!player || !av) return nullptr;
+    // The game keeps what armour gives apart from the player's own resistance, so the worn pieces are added up here.
+    float ballistic = 0, energy = 0, rads = 0, poison = 0;
+    int caps = 0;
+    if (player->inventoryList) {
+        auto& inventory = *player->inventoryList;
+        RE::BSAutoReadLock lock{inventory.rwLock};
+        for (auto& item : inventory.data) {
+            if (!item.object) continue;
+            if (item.object->GetFormID() == 0x0000000F) { caps += static_cast<int>(item.GetCount()); continue; }
+            if (!item.object->As<RE::TESObjectARMO>()) continue;
+            for (auto* stack = item.stackData.get(); stack; stack = stack->nextStack.get()) {
+                if (!stack->IsEquipped()) continue;
+                RE::BSScrapArray<RE::BSTTuple<std::uint32_t, float>> resist;
+                Transfer::Engine::FillResistTypeInfo(item, stack, resist, 1.0F);
+                for (const auto& type : resist) {
+                    // PipboyInventoryUtils damage type positions: 1 physical, 2 poison, 4 energy, 6 radiation.
+                    if (type.first == 1) ballistic += type.second;
+                    else if (type.first == 2) poison += type.second;
+                    else if (type.first == 4) energy += type.second;
+                    else if (type.first == 6) rads += type.second;
+                }
+            }
+        }
+    }
+    Json boosted = Json::array();
+    const auto figure = [&](const char* name, RE::ActorValueInfo* info, float worn) {
+        const float now = Value(*player, info);
+        // Above its lasting value means a chem or another passing effect is raising it.
+        if (now > Permanent(*player, info) + 0.5F) boosted.push_back(name);
+        return std::max(0L, std::lround(now + worn));
+    };
+    const auto [into, need] = Scintilla::XpWithin(raw.level, raw.experience);
+    Json out{{"xp", Json::array({into, need})}, {"caps", caps},
+             {"ballistic", figure("ballistic", av->damageResistance, ballistic)},
+             {"energy", figure("energy", av->energyResistance, energy)},
+             {"rads", figure("rads", av->radExposureResistance, rads)},
+             {"poison", figure("poison", av->poisonResistance, poison)},
+             {"speed", figure("speed", av->speedMult, 0)}};
+    out["boosted"] = boosted;
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        spdlog::info("Stat card: own ballistic {:.0f} + worn {:.0f}, energy {:.0f} + {:.0f}, radiation {:.0f} + {:.0f}, poison {:.0f} + {:.0f}, speed {:.0f}, caps {}",
+                     Value(*player, av->damageResistance), ballistic, Value(*player, av->energyResistance), energy,
+                     Value(*player, av->radExposureResistance), rads, Value(*player, av->poisonResistance), poison,
+                     Value(*player, av->speedMult), caps);
+    }
+    return out;
+}
+}

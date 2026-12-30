@@ -26,6 +26,7 @@
   fit();
 
   var S = {
+    stats: IN_GAME ? null : { xp: [1332, 1850], caps: 2590, ballistic: 109, energy: 62, rads: 135, poison: 20, speed: 100, boosted: ["ballistic", "rads"] },
     hp: 212,
     hpMax: 310,
     ap: 64,
@@ -177,6 +178,8 @@
   }
 
   function pop(parent, text, cls) {
+    // the card stands in for the level line, bars and rings, so what they would say appears on it
+    if (cardOn() && (parent.id === "xp" || (parent.classList.contains("core") && !parent.classList.contains("plates")))) parent = $("statCard");
     var p = document.createElement("span");
     p.className = "pop" + (cls ? " " + cls : "");
     p.textContent = text;
@@ -278,7 +281,7 @@
 
   function stripes(id, base, line) {
     return '<pattern id="' + id + '" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">' +
-      '<rect width="7" height="7" fill="' + base + '"/><rect width="3" height="7" fill="' + line + '"/></pattern>';
+      '<rect width="7" height="7" fill="' + base + '"/><rect width="1.4" height="7" fill="' + line + '"/></pattern>';
   }
 
   // Health and AP are straight bars that reuse the ring layers, so damage trails, rads, fatigue and chem states behave as before
@@ -288,9 +291,17 @@
     var layer = function(cls) {
       return '<g data-bar="' + w + "," + h / 2 + '"><path class="' + cls + '" d=""/></g>';
     };
+    var stop = function(at, colour, opacity) {
+      return '<stop offset="' + at + '" stop-color="' + colour + '"' + (opacity === undefined ? "" : ' stop-opacity="' + opacity + '"') + "/>";
+    };
+    // The fill brightens towards its end, and a soft shade along both edges rounds it.
+    var tones = key === "hp" ? ["#311915", "#8a4634"] : ["#242d38", "#587699"];
     return '<svg viewBox="0 0 ' + w + " " + h + '"><defs>' +
-      (key === "hp" ? stripes("hz-hp", "#4a3d0c", "#e3c23c") : stripes("hz-ap", "#2b2930", "#6f687a")) + "</defs>" +
+      '<linearGradient id="gr-' + key + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + w + '" y2="0">' + stop(0, tones[0]) + stop(1, tones[1]) + "</linearGradient>" +
+      '<linearGradient id="gr-shade-' + key + '" x1="0" y1="0" x2="0" y2="1">' + stop(0, "#000", .42) + stop(.45, "#000", 0) + stop(1, "#000", .36) + "</linearGradient>" +
+      (key === "hp" ? stripes("hz-hp", "#1a110b", "#a58a63") : stripes("hz-ap", "#16110f", "#5e6470")) + "</defs>" +
       layer("trk") + layer("ghost") + layer("val") + layer("bite") +
+      '<rect width="' + w + '" height="' + h + '" fill="url(#gr-shade-' + key + ')"/>' +
       '<rect class="fort" x="-2.5" y="-2.5" width="' + (w + 5) + '" height="' + (h + 5) + '"/>' +
       '<clipPath id="kc-' + key + '"><rect class="clip" width="0" height="0"/></clipPath></svg>';
   }
@@ -299,7 +310,7 @@
     var el = $("k-" + key),
       sm = el.classList.contains("sm"),
       segs = sm ? 10 : 20,
-      gap = sm ? 8.6 : 3.2;
+      gap = 0;
     var circ = function(cls, extra) {
       return '<circle class="' + cls + '" cx="32" cy="32" r="28" pathLength="100"' + (extra || "") + '/>';
     };
@@ -310,7 +321,7 @@
       '<circle class="disc" cx="32" cy="32" r="24.5"/>' +
       ringLayer("trk", 32, 28, segs, gap) + ringLayer("ghost", 32, 28, segs, gap) + ringLayer("val", 32, 28, segs, gap) +
       (key === "hp" || key === "ap" ? ringLayer("bite", 32, 28, segs, gap) : "") +
-      '<circle class="fort" cx="32" cy="32" r="31.5" stroke-dasharray="2 2.6"/>' +
+      '<circle class="fort" cx="32" cy="32" r="31.5"/>' +
       '<clipPath id="kc-' + key + '"><rect class="clip" x="-2" y="-1" width="28" height="26"/></clipPath>' +
       '<g transform="translate(19 19) scale(1.083)">' +
       '<g class="ic dim">' + KICON[key] + '</g>' +
@@ -469,7 +480,7 @@
       var el = document.createElement("div");
       el.className = "core plates";
       el.id = "k-armor";
-      el.style.setProperty("--c", "#a9c8e8");
+      el.style.setProperty("--c", "#8aa6c4");
       $("cores").insertBefore(el, $("k-wt"));
       el.innerHTML = '<svg viewBox="0 0 64 64"><circle class="disc" cx="32" cy="32" r="24.5"/><g class="arcs"></g>' +
         '<clipPath id="kc-armor"><rect x="-2" y="-1" width="28" height="26"/></clipPath>' +
@@ -818,17 +829,17 @@
   var limbWas = {};
   var FIG_PARTS = ["torso", "lleg", "rleg", "larm", "rarm", "head"];
   var FIG_TINT = {
-    ok: "#e6e2d6",
-    hurt: "#e3c23c",
-    bad: "#ff9a52",
-    crip: "#e05257",
+    ok: "#f0eceb",
+    hurt: "#d8b98a",
+    bad: "#cf8f63",
+    crip: "#c9775f",
     hit: "#ffffff"
   };
   var FIG_PULSE = {
     ok: "#fffdf4",
-    hurt: "#ffe6a8",
-    bad: "#ffc7a0",
-    crip: "#e05257"
+    hurt: "#ead2ab",
+    bad: "#e0b090",
+    crip: "#c9775f"
   };
   var FIG_BOX = {
     head: [3, 45],
@@ -1323,26 +1334,26 @@
     favKey = key;
     var L = favLayout({ slots: slots, selected: d.selected }), svg = "";
     L.items.forEach(function(it) {
-      svg += '<path d="' + it.d + '" fill="' + (it.sel ? "#26211a" : "#080807") + '" stroke="' + (it.sel ? "#26211a" : "#080807") + '" stroke-width="10" stroke-linejoin="round" opacity=".94"/>';
+      svg += '<path d="' + it.d + '" fill="' + (it.sel ? "#3a1d16" : "#120b07") + '" stroke="' + (it.sel ? "#3a1d16" : "#120b07") + '" stroke-width="10" stroke-linejoin="round" opacity=".94"/>';
     });
     L.labels.forEach(function(lb) {
-      svg += '<path d="' + lb.d + '" fill="#080807" stroke="#080807" stroke-width="10" stroke-linejoin="round" opacity=".94"/>' +
+      svg += '<path d="' + lb.d + '" fill="#120b07" stroke="#120b07" stroke-width="10" stroke-linejoin="round" opacity=".94"/>' +
         '<path id="' + lb.id + '" d="' + lb.tp + '" fill="none"/>' +
-        '<text class="fav-lab" fill="' + (lb.hot ? "#f0b04a" : "#bdb7a8") + '"><textPath href="#' + lb.id + '" startOffset="50%" text-anchor="middle">' + esc(lb.name) + "</textPath></text>";
+        '<text class="fav-lab" fill="' + (lb.hot ? "#e2c08a" : "#c8b4ae") + '"><textPath href="#' + lb.id + '" startOffset="50%" text-anchor="middle">' + esc(lb.name) + "</textPath></text>";
     });
-    L.eqArc.forEach(function(p) { svg += '<path class="fav-eq" d="' + p + '" fill="#d8d2c2"/>'; });
-    if (L.selArc) svg += '<path d="' + L.selArc + '" fill="#eb9a22"/><path d="' + L.selOuter + '" fill="#eb9a22"/>';
+    L.eqArc.forEach(function(p) { svg += '<path class="fav-eq" d="' + p + '" fill="#f0eceb"/>'; });
+    if (L.selArc) svg += '<path d="' + L.selArc + '" fill="#d8b98a"/><path d="' + L.selOuter + '" fill="#d8b98a"/>';
     var eq = d.equipped || { n: "Unarmed", ic: "fist", c: "" };
-    svg += '<circle cx="640" cy="380" r="94" fill="#090908" fill-opacity=".96" stroke="rgba(216,210,194,.14)" stroke-width="1.5"/>' +
+    svg += '<circle cx="640" cy="380" r="94" fill="#120b07" fill-opacity=".96" stroke="rgba(216,210,194,.14)" stroke-width="1.5"/>' +
       '<text class="fav-eqh" x="640" y="320">EQUIPPED</text>' +
-      '<g transform="translate(640 361)">' + favIcon({ n: eq.n, ic: eq.ic || "fist", g: eq.g }, "#e6e0d0", 50, 0.9) + "</g>" +
+      '<g transform="translate(640 361)">' + favIcon({ n: eq.n, ic: eq.ic || "fist", g: eq.g }, "#f0eceb", 50, 0.9) + "</g>" +
       '<text class="fav-eqn" x="640" y="400">' + esc(eq.n || "") + "</text>" +
       '<text class="fav-eqc" x="640" y="428">' + esc(eq.c || "") + "</text>" +
       '<text class="fav-eql" x="640" y="445">' + esc(eq.cl || (eq.c ? "AMMO" : "")) + "</text>";
     if (!L.items.length) svg += '<text class="fav-eqn" x="640" y="470">No favourites set</text>';
     L.items.forEach(function(it) {
-      var ink = it.sel ? "#f0b04a" : "#d8d2c2";
-      svg += '<circle cx="' + it.cx.toFixed(1) + '" cy="' + it.cy.toFixed(1) + '" r="' + it.cr + '" fill="#050504" fill-opacity=".85"/>' +
+      var ink = it.sel ? "#e2c08a" : "#f0eceb";
+      svg += '<circle cx="' + it.cx.toFixed(1) + '" cy="' + it.cy.toFixed(1) + '" r="' + it.cr + '" fill="#0e0805" fill-opacity=".85"/>' +
         '<g transform="translate(' + it.cx.toFixed(1) + " " + it.cy.toFixed(1) + ')">' + favIcon(it.s, ink, 62 * it.sc, it.sc) + "</g>" +
         (it.s.c ? '<text class="fav-cnt" x="' + it.tx.toFixed(1) + '" y="' + it.ty.toFixed(1) + '" fill="' + ink + '">' + esc(it.s.c) + "</text>" : "") +
         '<text class="fav-num" x="' + it.nx.toFixed(1) + '" y="' + it.ny.toFixed(1) + '">' + it.num + "</text>";
@@ -1529,7 +1540,7 @@
       var n = String(thing.n || "").toLowerCase();
       thing.ic = /pistol|revolver|10mm|\.44|deliverer/.test(n) ? "pistol" : /shotgun/.test(n) ? "shotgun" : /knife|machete|sword|bat\b|sledge|fist|knuckle|ripper/.test(n) ? "knife" : "rifle";
     }
-    return favIcon(thing, "#e6e0d0", 56, 1);
+    return favIcon(thing, "#f0eceb", 56, 1);
   }
 
   window.ScintillaIcon = packIcon;
@@ -1867,7 +1878,7 @@
     el.className = "pm enter";
     el.innerHTML =
       '<div class="pm-face">' +
-      '<svg class="pm-ring" viewBox="0 0 48 48">' + ringLayer("trk", 24, 22, 16, 4) + ringLayer("val", 24, 22, 16, 4) + '</svg>' +
+      '<svg class="pm-ring" viewBox="0 0 48 48">' + ringLayer("trk", 24, 22, 16, 0) + ringLayer("val", 24, 22, 16, 0) + '</svg>' +
       '<div class="pm-pic"></div><div class="pm-down"></div>' +
       '<span class="pm-badge"><svg viewBox="0 0 8 8"><rect x="1.2" y="1" width="2" height="6"/><rect x="4.8" y="1" width="2" height="6"/></svg></span>' +
       '</div><span class="pm-name"></span>';
@@ -3270,6 +3281,7 @@
     tickLocation(dt);
     S.time.hour += dt * S.time.timescale / 3600;
     renderClock();
+    renderCard();
     S.effects.slice().forEach(function(e) {
       if (e.duration <= 0) return;
       e.remaining -= dt * (e.game ? S.time.timescale : 1);
@@ -3295,6 +3307,7 @@
     },
     hideThirdPersonAimCrosshair: false,
     showLevelBar: true,
+    hudProfile: "rustlight",
     clock24: false,
     textReadability: "off",
     levelUpBanner: true,
@@ -3361,7 +3374,7 @@
     health: function() { return [Math.round(S.hp), S.hpMax]; },
     stamina: function() { return [Math.round(S.ap), S.apMax]; },
     status: function() {
-      return [Math.round(S.rads), Math.round(S.weight.cur), S.survival.on && ["food", "water", "rest"].map(needStage), armorLast];
+      return [Math.round(S.rads), Math.round(S.weight.cur), S.survival.on && ["food", "water", "rest"].map(needStage), armorLast, cardOn() && S.stats];
     },
     level: function() { return [S.level, S.xp, S.perkPoints]; },
     location: function() { return S.locationName; },
@@ -3387,7 +3400,7 @@
   function applyModes() {
     applySwitches();
     var modes = S.settings.elements;
-    if (!modes) return;
+    if (!modes) return renderCard();
     stage.classList.add("modes");
     clearTimeout(dynamicTimer);
     var now = Date.now(), next = Infinity, hold = Math.max(1, S.settings.calmDelay) * 1000;
@@ -3401,6 +3414,7 @@
       state.sig = sig;
       state.needed = needed;
       var hide = mode === "dynamic" && !needed && now >= state.until;
+      state.hide = hide;
       if (key === "status") {
         el.classList.toggle("status-off", mode === "off");
         el.classList.toggle("status-hide", hide);
@@ -3414,6 +3428,138 @@
       if (mode === "dynamic" && key === "effects" && S.effects.length) next = Math.min(next, now + 1000);
     });
     if (next < Infinity) dynamicTimer = setTimeout(applyModes, next - now + 20);
+    renderCard();
+  }
+
+  // ---- HUD profile "Diamondback": one compact card in place of the bars, rings and level line ----
+  // The bars tuck in against the level diamond, so their left ends follow its edge.
+  var SHAPE = { w: 470, bar: 17, gap: 6, tip: 94, from: 63 };
+  var CARD_NEEDS = ["food", "water", "rest"];
+  var CARD_FIGURES = [
+    ["ballistic", "Ballistic resistance", '<path d="M12 3l7 2.5v5.5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V5.5z"/>'],
+    ["energy", "Energy resistance", '<path d="M13 2.5L5.5 13.5H11L10 21.5l8-11.5h-5.5z"/>'],
+    ["rads", "Radiation resistance", '<g class="solid">' + KICON.rad + "</g>"],
+    ["poison", "Poison resistance", '<path d="M12 3a8 8 0 0 0-5 14.2V20.5h10v-3.3A8 8 0 0 0 12 3zM9 10.8v1.4M15 10.8v1.4M12 20.5v-2.6"/>'],
+    ["speed", "Speed", '<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>']
+  ];
+  var cardKey = "";
+
+  function cardOn() {
+    return S.settings.hudProfile === "diamondback";
+  }
+
+  // The outline of a bar from its left end to x, with the left end cut along the diamond.
+  function cardShape(top, mid, from, x) {
+    var bottom = top + SHAPE.bar,
+      edge = function(y) { return Math.min(x, Math.max(from, SHAPE.tip - Math.abs(y - mid))); };
+    var left = [[edge(bottom), bottom]];
+    if (mid > top && mid < bottom) left.push([edge(mid), mid]);
+    left.push([edge(top), top]);
+    return "M" + [[x, top], [x, bottom]].concat(left).map(function(p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z";
+  }
+
+  function cardBar(b, top, mid) {
+    var from = b.from,
+      end = from + b.w,
+      fill = clamp(b.v, 0, 1) * b.w,
+      whole = cardShape(top, mid, from, end);
+    return '<path class="sc-track" d="' + whole + '"' + (b.id ? ' id="' + b.id + '"' : "") + "/>" +
+      (fill > 0.5 ? '<path class="sc-fill" d="' + cardShape(top, mid, from, from + fill) + '" fill="url(#sc-' + b.tone + ')"/>' +
+        '<path d="' + cardShape(top, mid, from, from + fill) + '" fill="url(#sc-shade)"/>' : "") +
+      (b.lost > 0 ? '<rect x="' + (end - b.lost * b.w).toFixed(1) + '" y="' + top + '" width="' + (b.lost * b.w).toFixed(1) + '" height="' + SHAPE.bar + '" fill="url(#sc-' + b.hatch + ')"/>' : "") +
+      '<path class="sc-edge" d="' + whole + '"/>' +
+      '<text class="' + (b.cls || "") + '" x="' + (b.left ? Math.max(from, SHAPE.tip - Math.abs(top + SHAPE.bar / 2 - mid)) + 9 : from + b.w / 2) + '" y="' + (top + 13.6) + '"' + (b.left ? "" : ' text-anchor="middle"') + ">" + esc(b.text) + "</text>";
+  }
+
+  function cardDefs() {
+    var grad = function(id, from, to) {
+      return '<linearGradient id="sc-' + id + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + from + '"/><stop offset="1" stop-color="' + to + '"/></linearGradient>';
+    };
+    var hatch = function(id, line) {
+      return '<pattern id="sc-' + id + '" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="1.5" height="6" fill="' + line + '" fill-opacity=".55"/></pattern>';
+    };
+    return "<defs>" + grad("hp", "#311915", "#6b3425") + grad("ap", "#242d38", "#476079") + grad("need", "#2a301e", "#4f5f3c") +
+      grad("short", "#33271a", "#7c5f35") + grad("empty", "#3a1d16", "#8a4634") +
+      '<linearGradient id="sc-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2827"/><stop offset="1" stop-color="#151312"/></linearGradient>' +
+      '<linearGradient id="sc-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".42"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".36"/></linearGradient>' +
+      hatch("rads", "#d8b98a") + hatch("fatigue", "#a9b4c4") + "</defs>";
+  }
+
+  // Each part follows its own menu choice; the card as a whole shows while any of them would.
+  function cardParts() {
+    var modes = S.settings.elements,
+      out = {}, any = false;
+    ["health", "stamina", "status", "level"].forEach(function(k) {
+      var mode = modes ? modes[k] || "dynamic" : "on";
+      out[k] = mode !== "off" && (k !== "level" || S.settings.showLevelBar !== false);
+      if (out[k] && !(dynamic[k] && dynamic[k].hide)) any = true;
+    });
+    out.any = any;
+    return out;
+  }
+
+  function renderCard() {
+    var on = cardOn(),
+      box = $("statCard"),
+      holder = $("cores");
+    if (holder.classList.contains("card-on") !== on) {
+      holder.classList.toggle("card-on", on);
+      stage.setAttribute("data-profile", on ? "diamondback" : "rustlight");
+      cardKey = "";
+      if (!on) stage.classList.remove("card-clock");
+      layoutCoresSoon();
+    }
+    box.hidden = !on;
+    if (!on) return;
+    var part = cardParts(),
+      st = S.stats || {},
+      raised = st.boosted || [];
+    box.classList.toggle("away", !part.any);
+    stage.classList.toggle("card-clock", part.health || part.stamina || part.status || part.level);
+    // the level line keeps only its unspent perks and karma
+    $("xp").classList.toggle("bare", $("perkChip").hidden && ($("karma").hidden || $("karma").classList.contains("off")));
+
+    var bars = [],
+      w = SHAPE.w - SHAPE.from,
+      fatigue = S.survival.on ? clamp(S.survival.fatigue, 0, 0.9) : 0;
+    if (part.health) bars.push([{ id: "cardHp", from: SHAPE.from, w: w, v: S.hpMax > 0 ? S.hp / S.hpMax : 0, tone: "hp", lost: clamp(S.rads / 1000, 0, 1), hatch: "rads",
+      text: Math.round(S.hp) + " / " + Math.round(S.hpMax), cls: hasEffect("buffout") ? "up" : S.hp / S.hpMax < 0.25 ? "low" : "" }]);
+    if (part.stamina) bars.push([{ id: "cardAp", from: SHAPE.from, w: w, v: S.apMax > 0 ? S.ap / S.apMax : 0, tone: "ap", lost: fatigue, hatch: "fatigue",
+      text: Math.round(S.ap) + " / " + Math.round(S.apMax), cls: hasEffect("nuka") || hasEffect("jet") ? "up" : "" }]);
+    if (part.status && S.survival.on) {
+      var needs = CARD_NEEDS.filter(function(k) { return !S.settings.hideSatisfiedNeeds || needStage(k) > 0; });
+      var each = needs.length ? (w - 5 * (needs.length - 1)) / needs.length : 0;
+      if (needs.length) bars.push(needs.map(function(k, i) {
+        var v = clamp(S.needs[k], 0, 1);
+        return { from: SHAPE.from + i * (each + 5), w: each, v: v, tone: v < 0.15 ? "empty" : v < 0.35 ? "short" : "need", text: KLABEL[k], left: true, cls: v < 0.15 ? "low" : "" };
+      }));
+    }
+    var high = bars.length ? bars.length * (SHAPE.bar + SHAPE.gap) - SHAPE.gap : SHAPE.bar,
+      mid = high / 2;
+    var over = S.weight.max > 0 && S.weight.cur > S.weight.max;
+    var state = {
+      bars: bars, level: S.level, xp: part.level && (st.xp ? st.xp.join(" / ") : Math.round(S.xp * 100) + "%"), line: part.level && Math.round(S.xp * 1000) / 10,
+      caps: part.status && st.caps, weight: part.status && S.weight.show !== "never" && S.weight.max > 0 && Math.round(S.weight.cur) + " / " + Math.round(S.weight.max), over: over,
+      time: S.time.set || !IN_GAME ? $("clockTxt").textContent : "", night: $("clock").classList.contains("night"),
+      figures: part.status && CARD_FIGURES.map(function(f) { return [st[f[0]], raised.indexOf(f[0]) >= 0]; })
+    };
+    var key = JSON.stringify(state);
+    if (key === cardKey) return;
+    cardKey = key;
+    var px = function(n) { return "calc(" + n + "px*var(--cs,1))"; };
+    var figures = (state.figures || []).map(function(f, i) {
+      return f[0] === undefined ? "" : '<span class="sc-fig' + (f[1] ? " up" : "") + '" title="' + CARD_FIGURES[i][1] + '"><b>' + Math.round(f[0]) + '</b><svg viewBox="0 0 24 24" aria-label="' + CARD_FIGURES[i][1] + '">' + CARD_FIGURES[i][2] + "</svg></span>";
+    }).join("");
+    $("cardBody").innerHTML =
+      '<div class="sc-top"><span>' + (state.xp ? esc(state.xp) : "") + "</span>" +
+      "<span>" + (state.caps === undefined || state.caps === false ? "" : '<svg viewBox="0 0 24 24" aria-label="Caps"><circle cx="12" cy="12" r="9"/><path d="M15 9a4 4 0 100 6"/></svg>' + Math.round(state.caps)) + "</span>" +
+      '<span class="' + (over ? "over" : "") + '">' + (state.weight ? '<svg viewBox="0 0 24 24" aria-label="Carry weight"><path d="M8 9h8l3 12H5zM9 9a3 3 0 116 0"/></svg>' + state.weight : "") + "</span></div>" +
+      '<div class="sc-line' + (state.line === false ? " off" : "") + '" id="cardXp"><i id="cardXpFill" style="width:' + (state.line || 0) + '%"></i></div>' +
+      '<svg class="sc-bars" viewBox="0 0 ' + SHAPE.w + " " + high + '" style="width:' + px(SHAPE.w) + ";height:" + px(high) + '">' + cardDefs() +
+      bars.map(function(row, i) { return row.map(function(b) { return cardBar(b, i * (SHAPE.bar + SHAPE.gap), mid); }).join(""); }).join("") +
+      '<path class="sc-diamond" d="M44 ' + (mid - 40.5) + "L84.5 " + mid + "L44 " + (mid + 40.5) + "L3.5 " + mid + 'Z"/>' +
+      '<text class="sc-level" x="44" y="' + (mid + 10.5) + '" text-anchor="middle">' + esc(S.level) + "</text></svg>" +
+      '<div class="sc-foot' + (bars.length < 2 ? " clear" : "") + '"><span class="sc-time">' + (state.time ? '<svg viewBox="0 0 12 12">' + (state.night ? MOON : SUN) + "</svg>" + esc(state.time) : "") + '</span><span class="sc-figs">' + figures + "</span></div>";
   }
 
   function applySettings(x) {
@@ -3474,6 +3620,8 @@
       S.settings.ringScale = clamp(+x.ringScale || 1, .8, 1.5);
       stage.style.setProperty("--rs", S.settings.ringScale);
     }
+    // the card has one size, so it follows whichever of the two is larger
+    stage.style.setProperty("--cs", Math.max(S.settings.textScale, S.settings.ringScale));
     if (x.lootScale !== undefined) {
       S.settings.lootScale = clamp(+x.lootScale || 1, .5, 1.5);
       stage.style.setProperty("--ls", S.settings.lootScale);
@@ -3668,6 +3816,8 @@
     if (d.settlementAttack !== undefined) setAttack(d.settlementAttack);
     if (d.mines !== undefined || d.mineExploded) setMines(d.mines !== undefined ? d.mines : S.mines, d.mineExploded);
     if (d.weight) setWeight(d.weight);
+    if (d.stats !== undefined) S.stats = d.stats;
+    else if (d.reset) S.stats = null;
     if (d.illness) catchIllness(d.illness.id, d.illness.hoursLeft, d.illness.quiet);
     if (d.cure) cureIllness(d.cure === true ? null : d.cure);
     if (d.paused !== undefined) fxPaused = !!d.paused;
@@ -5230,6 +5380,12 @@
         ["Settler patrol", "back at Sanctuary Hills"]
       ][Math.floor(Math.random() * 3)];
       notify(p[0], p[1], "radio");
+    },
+    profile: function(b) {
+      var on = !cardOn();
+      hudUpdate({ settings: { hudProfile: on ? "diamondback" : "rustlight" } });
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.textContent = "HUD profile: " + (on ? "Diamondback" : "Rustlight");
     },
     surv: function(b) {
       var on = !S.survival.on;

@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
                                 {{"iShowWeight", 99}, {"bMineWarnings", -1}});
     Check(invalid.value("showWeight", "") == "always" && !invalid.value("mineWarnings", true),
           "Out-of-range override preserves valid default");
-    Check(settings.size() == 63 && settings.value("questPanel", false) && settings.value("favouritesRightOnly", false) && settings.value("favouritesSpeed", 0) == 25 && settings.value("transferMenu", false) && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
+    Check(settings.size() == 64 && settings.value("hudProfile", std::string{}) == "rustlight" && settings.value("questPanel", false) && settings.value("favouritesRightOnly", false) && settings.value("favouritesSpeed", 0) == 25 && settings.value("transferMenu", false) && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
           settings.value("showWeaponLegendary", false) == true && settings.value("showArmorWheel", false) == true,
           "All HUD settings supplied with safe defaults");
     Check(DialogueText("<font color='#ff0000'>Fine.</font> 2 < 3", 0, 0) == "Fine. 2 < 3" &&
@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
     Check(invalidTypes.messages.empty() && !invalidTypes.errors.empty(), "Schema-invalid records prevent any replay output");
     std::ifstream examples("examples/messages.jsonl");
     auto allExamples = ReadReplay(examples, schema);
-    Check(allExamples.errors.empty() && allExamples.messages.size() == 105, "Canonical examples pass native replay validation");
+    Check(allExamples.errors.empty() && allExamples.messages.size() == 107, "Canonical examples pass native replay validation");
     std::istringstream unicode("{\"explosive\":{\"short\":\"★☢★☢★☢\"}}\n");
     Check(ReadReplay(unicode, schema).errors.empty(), "Schema lengths count Unicode characters, not UTF-8 bytes");
 
@@ -211,6 +211,8 @@ int main(int argc, char** argv) {
           "XP curve matches FO4 (200 for level 2; checked against a level-270 save)");
     Check(std::abs(XpFraction(270, 2761030) - 0.1855F) < 0.001F, "Real save: level 270 with 2,761,030 XP is 18.6% in");
     Check(std::abs(XpFraction(2, 337.5F) - 0.5F) < 0.001F, "Running total: halfway from level 2 to 3");
+    Check(XpWithin(23, XpForLevel(23) + 1332) == std::pair{1332, 1850} && XpWithin(23, 1332) == std::pair{1332, 1850} && XpWithin(2, 99999) == std::pair{275, 275},
+          "XP within the level, from a running total or a per-level count, never past the end");
     Check(XpFraction(23, 0) == 0 && XpFraction(2, 5000) == 1.0F, "Fraction clamps");
     Check(std::abs(XpFraction(23, 0.5F * (75 * 23 + 125)) - 0.5F) < 0.001F, "Below the threshold reads as XP within the level");
     auto gain = ProgressEvents(2, 300, 2, 450);

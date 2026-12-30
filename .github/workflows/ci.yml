@@ -132,7 +132,7 @@ jobs:
 
   # Installable zips for trying a branch in game, without publishing a release.
   test-package:
-    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae' || github.head_ref == 'hud-profiles'
     needs: [hud, og-build, ae-build]
     runs-on: windows-2022
     strategy:
@@ -167,7 +167,7 @@ jobs:
           if-no-files-found: error
 
   instinct-package:
-    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae' || github.head_ref == 'hud-profiles'
     needs: [hud, ae-build]
     runs-on: windows-2022
     steps:

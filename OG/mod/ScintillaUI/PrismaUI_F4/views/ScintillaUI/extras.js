@@ -69,11 +69,11 @@
     var line = function (y, size, fill, text) {
       return '<text x="640" y="' + y + '" text-anchor="middle" font-size="' + size + '" fill="' + fill + '">' + esc(text) + "</text>";
     };
-    var html = '<circle cx="640" cy="380" r="94" fill="#090908"/>' +
-      line(322, 12, "#9b968a", sel.eq ? "EQUIPPED" : "SELECTED") + line(345, 17, "#f0e9d8", fit(sel.n, 22)) +
-      (stat ? line(392, 42, el ? COLOUR[el] : "#f0b04a", stat[1]) + line(408, 11, "#9b968a", stat[0]) : line(390, 16, "#d8d2c2", fit(sel.d || "", 24))) +
-      (sel.c ? line(430, 17, "#f0b04a", sel.c + " " + (sel.cl || "")) : "") +
-      (legendary ? line(449, 12, "#e3c23c", fit("★ " + legendary[1], 24)) : "");
+    var html = '<circle cx="640" cy="380" r="94" fill="#120b07"/>' +
+      line(322, 12, "#c8b4ae", sel.eq ? "EQUIPPED" : "SELECTED") + line(345, 17, "#f0eceb", fit(sel.n, 22)) +
+      (stat ? line(392, 42, el ? COLOUR[el] : "#e2c08a", stat[1]) + line(408, 11, "#c8b4ae", stat[0]) : line(390, 16, "#f0eceb", fit(sel.d || "", 24))) +
+      (sel.c ? line(430, 17, "#e2c08a", sel.c + " " + (sel.cl || "")) : "") +
+      (legendary ? line(449, 12, "#d8b98a", fit("★ " + legendary[1], 24)) : "");
     if (el) {
       html += '<circle class="favx-ring ' + el + '" cx="640" cy="380" r="98" fill="none" stroke="' + COLOUR[el] + '" stroke-width="5"/>' +
         '<circle class="favx-sparks ' + el + '" cx="640" cy="380" r="98" fill="none" stroke="#fff" stroke-width="2"/>';
