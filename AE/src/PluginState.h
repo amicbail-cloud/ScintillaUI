@@ -71,6 +71,9 @@ extern bool dialogueBox;
 extern bool favouritesWheel;
 extern bool favouritesList, questHideUnstarted;
 extern bool questPanel, favouritesRightOnly, itemInfo;
+// The button that hides the HUD: an XInput button to hold, and a keyboard key to press. 0 for none.
+extern unsigned hideHudPad;
+extern int hideHudKey, hideHudModifiers;
 extern bool transferMenu, nameEffects, packIcons;
 extern int favouritesSpeed;
 extern std::string dialogueRule;

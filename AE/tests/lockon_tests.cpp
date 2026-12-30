@@ -124,6 +124,17 @@ int main() {
         CHECK(Chest({0, 0, 40}, {60, 0, 55}, 0).z == 40);     // a dog's head is out in front: left alone
         CHECK(Chest({0, 0, 100}, {0, 0, 116}, 0).z == 100);   // already high enough
     }
+    {
+        const Point from{0, 0, 100}, at{0, 4000, 100};
+        const Point still = Lead(at, 0, 0, from, 4000);
+        CHECK(still.x == 0 && still.y == 4000 && still.z == 100);
+        const Point across = Lead(at, 300, 0, from, 4000);   // about a second's flight
+        CHECK(across.x > 295 && across.x < 305 && across.y == 4000);
+        CHECK(Lead(at, 300, 0, from, 30000).x == 0 && Lead(at, 300, 0, from, 0).x == 0);
+        CHECK(Lead({0, 40000, 100}, 300, 0, from, 1000).x == 450);  // no further ahead than a second and a half
+        const Point away = Lead(at, 0, 800, from, 4000);     // running away takes longer to reach
+        CHECK(away.y > 4900 && away.y < 5010);
+    }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;
 }

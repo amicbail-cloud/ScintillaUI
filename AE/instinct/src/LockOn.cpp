@@ -57,6 +57,8 @@ bool holdWasDown = false;
 Binds binds;
 unsigned blocked = 0;                      // XInput bits of the buttons whose own game action is switched off
 bool heldStill = false;  // walking is off while leaning
+bool leadShots = true;
+int relaxedPull = 40;      // game units the camera sits further back while nothing is being aimed at
 unsigned padButtons = 0;
 bool swapButton = false;                   // the swap shoulder button is down
 bool swapWas = false, lockingThirdPerson = false, wasLocking = false;
@@ -142,6 +144,25 @@ struct Gun {
     RE::AimModel* aim = nullptr;
     std::uint32_t rounds = 0;  // in the magazine
 };
+
+// How fast the gun in hand throws its shot, in game units a second; 0 when it lands at once or cannot be told. Read
+// from the game's own records, as fitted: a different barrel can fire a different thing.
+double ShotSpeed(const Gun& gun) {
+    if (!gun.weapon) return 0;
+    const auto* ranged = gun.instance && gun.instance->rangedData ? gun.instance->rangedData : gun.weapon->weaponData.rangedData;
+    const auto* ammo = gun.instance && gun.instance->ammo ? gun.instance->ammo : gun.weapon->weaponData.ammo;
+    const RE::BGSProjectile* shot = ranged ? ranged->overrideProjectile : nullptr;
+    if (!shot && ammo) shot = ammo->data.projectile;
+    if (!shot) return 0;
+    const bool instant = (shot->data.flags & 0x1) != 0;  // hitscan
+    static const RE::BGSProjectile* told = nullptr;
+    if (shot != told) {
+        told = shot;
+        spdlog::info("Lead: shot speed {:.0f}, flags {:x}{}", shot->data.speed, shot->data.flags,
+            instant ? " (lands at once)" : "");
+    }
+    return instant ? 0 : shot->data.speed;
+}
 
 Gun ReadGun(RE::PlayerCharacter& player) {
     Gun out;
@@ -994,7 +1015,14 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // Undo the push, then close part of the gap between where the camera looks and the target.
     const double share = Ease(turnSpeed, dt);
-    const Angles want = AnglesTo(eye, *point);
+    // A slow shot is sent ahead of a moving target. The marker stays on the part being aimed at.
+    Point aim = *point;
+    if (leadShots && !melee && held.timed == held.id) {
+        const auto& at = player.data.location;
+        aim = Lead(*point, held.targetX * kUnitsPerMeter, held.targetY * kUnitsPerMeter,
+            {at.x, at.y, at.z + 100.0F}, ShotSpeed(ReadGun(player)));
+    }
+    const Angles want = AnglesTo(eye, aim);
     const double baseYaw = pushed == 0.0 ? player.data.angle.z : held.yaw;
     const double basePitch = pitched == 0.0 ? player.data.angle.x : held.pitch;
     held.yaw = baseYaw + Wrap(want.yaw - view.yaw) * share;
@@ -1028,18 +1056,44 @@ void ShiftCamera() {
     const double side =
         ((gamePlace.x - player->data.location.x) * x + (gamePlace.y - player->data.location.y) * y) / length;
     double shift = shoulder.Shift(side);
+    // Relaxed, the camera sits a little further back. It eases there and back, and stops short of anything behind.
+    static double relaxed = 0;
+    static std::chrono::steady_clock::time_point last{};
+    const auto now = std::chrono::steady_clock::now();
+    const double step = std::clamp(std::chrono::duration<double>(now - last).count(), 0.0, 0.1);
+    last = now;
+    const bool atEase = relaxedPull > 0 && !wasAiming && !held.id && !FacingForAction() && !Anchored() &&
+        CurrentLean().blend <= 0;
+    relaxed += ((atEase ? 1.0 : 0.0) - relaxed) * Ease(atEase ? 3.0 : 9.0, step);
+    if (relaxed < 0.005) relaxed = 0;
+    RE::NiPoint3 back{};
+    if (relaxed > 0) {
+        const auto& ahead = view->worldToCam[3];
+        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
+        if (along > 1e-5) {
+            double pull = relaxedPull * relaxed;
+            const RE::NiPoint3 to{static_cast<float>(gamePlace.x - ahead[0] / along * (pull + 15)),
+                static_cast<float>(gamePlace.y - ahead[1] / along * (pull + 15)),
+                static_cast<float>(gamePlace.z - ahead[2] / along * (pull + 15))};
+            if (const auto wall = WallDistance(*player, gamePlace, to)) pull = std::clamp(*wall - 15.0, 0.0, pull);
+            back = {static_cast<float>(-ahead[0] / along * pull), static_cast<float>(-ahead[1] / along * pull),
+                static_cast<float>(-ahead[2] / along * pull + pull * 0.15)};
+        }
+    }
     // Leaning round a corner takes the camera to that shoulder and on past the edge.
     if (const auto lean = CurrentLean(); lean.blend > 0) {
         const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
         const double there = lean.side * (across + std::abs(lean.offset));
         shift += (there - (side + shift)) * lean.blend;
     }
-    if (shift == 0.0 && !placed) return;
+    const bool moving = shift != 0.0 || back.x != 0 || back.y != 0 || back.z != 0;
+    if (!moving && !placed) return;
     ourPlace = gamePlace;
-    ourPlace.x += static_cast<float>(x / length * shift);
-    ourPlace.y += static_cast<float>(y / length * shift);
+    ourPlace.x += static_cast<float>(x / length * shift) + back.x;
+    ourPlace.y += static_cast<float>(y / length * shift) + back.y;
+    ourPlace.z += back.z;
     root->local.translate = ourPlace;
-    placed = shift != 0.0;
+    placed = moving;
     RE::NiUpdateData update;
     root->Update(update);  // carries the move down to the camera that draws
 }
@@ -1099,6 +1153,32 @@ std::optional<double> WallDistance(RE::PlayerCharacter& player, const RE::NiPoin
     return at;
 }
 
+std::optional<double> SurfaceBeside(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to) {
+    auto* cell = player.GetParentCell();
+    if (!cell) return std::nullopt;
+    const float dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const double length = std::hypot(dx, dy, dz);
+    double start = 0.0;
+    for (int step = 0; step < kMaxSteps && start < 1.0; ++step) {
+        RE::bhkPickData pick;
+        const auto along = static_cast<float>(start);
+        const RE::NiPoint3 begin{from.x + dx * along, from.y + dy * along, from.z + dz * along};
+        pick.SetStartEnd(begin, to);
+        pick.castQuery.m_filterData.m_collisionFilterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
+        auto* hit = cell->Pick(pick);
+        if (!pick.HasHit()) return std::nullopt;
+        const double at = start + (1.0 - start) * pick.GetHitFraction();
+        auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
+        // The character's own body is stepped through; nobody else is something to lean a hand on.
+        if (ref != &player && !(ref && Invisible(*ref))) {
+            if (ref && ref->As<RE::Actor>()) return std::nullopt;
+            return at * length;
+        }
+        start = at + kStepVolume / length;
+    }
+    return std::nullopt;
+}
+
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
     // Each part's see-through setting, as a percentage, turned into how solid it is drawn.
     const auto solid = [&](const char* key, int seeThrough) {
@@ -1128,8 +1208,11 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     if (!movementOn && shoulder.Swapped()) shoulder.Toggle();
     ReadSettings();
     if (enabled && noAutoAim) SetAutoAim(!aimingOn);
-    ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
+    ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100),
+        choice("bCameraFollow", 1) != 0);
+    relaxedPull = movementOn ? std::clamp(choice("iRelaxedCamera", 40), 0, 100) : 0;
     meleeWanted = choice("bLockOnMelee", 1) != 0;
+    leadShots = choice("bLeadShots", 1) != 0;
     showOrb = choice("bAimOrb", 1) != 0;
     showRing = choice("bAimRing", 1) != 0;
     aimPercent = choice("bAimPercent", 1) != 0;
@@ -1137,8 +1220,17 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     panelView = std::clamp(choice("iAimPanelView", 2), 0, 3);
     panelZone = std::clamp(choice("iAimPanelZone", 2), 0, 7);
     ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
-        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0);
-    ConfigureSelect(selectOn && choice("bEasySelection", 1) != 0);
+        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0);
+    SelectOptions selecting;
+    selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
+    selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;
+    selecting.skipClutter = choice("bSelectSkipClutter", 1) != 0;
+    selecting.floatName = selectOn && choice("bSelectFloatName", 1) != 0;
+    // D-pad left, right, up, down, or none. The lock's own button cannot do both.
+    constexpr unsigned kNext[] = {0x0004, 0x0008, 0x0001, 0x0002, 0};
+    selecting.next = kNext[std::clamp(choice("iNextItemButton", 0), 0, 4)];
+    if (selecting.next == Mask(binds.lock)) selecting.next = 0;
+    ConfigureSelect(selecting);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
     ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),

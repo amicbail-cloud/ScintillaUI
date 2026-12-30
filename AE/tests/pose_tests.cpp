@@ -1,6 +1,7 @@
 #include "PoseCore.h"
 #include "SelectCore.h"
 #include "MoveCore.h"
+#include "../src/PadSlots.h"
 #include <cstdio>
 #include <vector>
 
@@ -84,6 +85,33 @@ int main() {
     s.weaponOut = false;
     CHECK(Decide(s, Mode::Free) == Mode::Off);
 
+    {
+        using namespace Scintilla::Select;
+        // Stepping goes left to right through what is in reach and in view, and round again.
+        const std::vector<Candidate> near{{1, 0.3, 80, 0, 0.3}, {2, 0.5, 90, 0, -0.5}, {3, 0.1, 60, 0, 0.1},
+            {4, 2.0, 60, 0, 2.0}, {5, 0.0, 400, 0, 0.0}};
+        const auto order = InView(near);
+        CHECK((order == std::vector<std::uint32_t>{2, 3, 1}));
+        CHECK(After(order, 2) == 3 && After(order, 1) == 2 && After(order, 99) == 2 && After({}, 1) == 0);
+        Pin pin;
+        pin.Set(3, 1.0, 0, 0);
+        pin.Step(1.2, 10, 10);
+        CHECK(pin.id == 3);
+        pin.Step(1.5, 10, 10);
+        CHECK(pin.id == 0);
+        pin.Set(3, 1.0, 0, 0);
+        pin.Step(1.0, 60, 0);
+        CHECK(pin.id == 0);
+    }
+    {
+        Scintilla::Pad::Slots slots;
+        CHECK(slots.Ask(0, 0.0) && slots.Ask(3, 0.0) && !slots.Ask(4, 0.0));
+        slots.Answer(0, true, 0.0);
+        slots.Answer(1, false, 0.0);
+        CHECK(slots.Ask(0, 0.001) && !slots.Ask(1, 0.5) && slots.Ask(1, 2.5));
+        slots.Answer(0, false, 3.0);
+        CHECK(!slots.Ask(0, 3.1));
+    }
     std::printf("pose tests passed\n");
     return 0;
 }

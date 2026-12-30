@@ -60,6 +60,27 @@ enum class Mode {
     Strafe,  // aiming, locked or attacking: face the camera and use the game's own strafing
 };
 
+inline constexpr double kFollowAfter = 1.0;   // seconds of running without touching the camera
+inline constexpr double kFollowSpeed = 1.2;   // share of the gap closed, per second
+inline constexpr double kFollowUpTo = 2.0;    // radians; running more towards the camera than this leaves it be
+
+// Swings the camera gently round behind a character who is running, once the player has left it alone for a moment.
+struct Follow {
+    double quiet = 0;
+    // `gap` is from the camera's heading to the character's. Returns how far to turn the camera this frame.
+    double Step(double gap, bool running, bool looking, double dt) {
+        if (!running || looking) {
+            quiet = 0;
+            return 0;
+        }
+        quiet += dt;
+        gap = WrapAngle(gap);
+        if (quiet < kFollowAfter || std::abs(gap) > kFollowUpTo || std::abs(gap) < 0.03) return 0;
+        const double in = std::min((quiet - kFollowAfter) * 2.0, 1.0);  // starts gently
+        return gap * (1.0 - std::exp(-kFollowSpeed * dt)) * in;
+    }
+};
+
 struct Situation {
     bool enabled = false, thirdPerson = false, weaponOut = false;
     bool able = false;  // standing, alive and in control: not in a scripted animation or power armour

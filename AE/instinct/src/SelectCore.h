@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <algorithm>
 #include <span>
+#include <vector>
 
 namespace Scintilla::Select {
 
@@ -17,6 +19,7 @@ struct Candidate {
     double off = 0;       // radians between the camera's heading and the way from the character to the thing
     double distance = 0;  // from the character
     double penalty = 0;   // furniture and the like give way to things that are picked up
+    double side = 0;      // radians from the camera's heading, to the right positive
 };
 
 inline double Score(const Candidate& c) { return c.off / kCone + c.distance / kReach + c.penalty; }
@@ -33,6 +36,44 @@ inline std::uint32_t Pick(std::span<const Candidate> candidates, std::uint32_t c
     }
     return best;
 }
+
+// The things in reach and in view, left to right, for stepping between them with a button.
+inline std::vector<std::uint32_t> InView(std::span<const Candidate> candidates) {
+    std::vector<const Candidate*> close;
+    for (const auto& c : candidates)
+        if (c.distance <= kReach && c.off <= kCone) close.push_back(&c);
+    std::sort(close.begin(), close.end(), [](const Candidate* a, const Candidate* b) {
+        if (a->side != b->side) return a->side < b->side;
+        if (a->distance != b->distance) return a->distance < b->distance;
+        return a->id < b->id;
+    });
+    std::vector<std::uint32_t> ids;
+    for (const auto* c : close) ids.push_back(c->id);
+    return ids;
+}
+
+// The one after `current`, going round; the first when `current` is not there.
+inline std::uint32_t After(std::span<const std::uint32_t> order, std::uint32_t current) {
+    if (order.empty()) return 0;
+    for (std::size_t i = 0; i < order.size(); ++i)
+        if (order[i] == current) return order[(i + 1) % order.size()];
+    return order.front();
+}
+
+inline constexpr double kPinStep = 50.0;   // game units walked that drop it
+inline constexpr double kPinLook = 0.35;  // radians of camera turn that drops a choice stepped to by hand
+
+// A choice made with the button is kept until the player looks well away or walks off.
+struct Pin {
+    std::uint32_t id = 0;
+    double heading = 0, x = 0, y = 0;
+    void Set(std::uint32_t chosen, double camera, double px, double py) { id = chosen; heading = camera; x = px; y = py; }
+    void Step(double camera, double px, double py) {
+        if (id && (std::abs(std::remainder(camera - heading, 2.0 * std::numbers::pi)) > kPinLook ||
+                std::hypot(px - x, py - y) > kPinStep))
+            id = 0;
+    }
+};
 
 inline constexpr double kLookMoved = 0.05;   // radians the camera has to turn to count as the player looking
 inline constexpr double kStepMoved = 25.0;   // game units walked

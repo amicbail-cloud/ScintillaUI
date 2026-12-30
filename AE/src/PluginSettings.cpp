@@ -16,6 +16,17 @@ void SendSettings() {
         Scintilla::QuickLootFirst::Configure(Scintilla::QuickLootFirstEnabled(defaults, overrides),
                                             key ? key->code : 0, key ? key->modifiers : 0);
     }
+    {
+        std::ifstream keybinds("Data/MCM/Settings/Keybinds.json", std::ios::binary);
+        const auto key = keybinds ? Scintilla::FindKeybind(keybinds, "ScintillaUI", "HideHudKey") : std::nullopt;
+        hideHudKey = key ? key->code : 0;
+        hideHudModifiers = key ? key->modifiers : 0;
+        const Scintilla::Ini none;
+        const auto& own = Scintilla::Setting(defaults, overrides, "bUseDefaults", 0, 1) ? none : overrides;
+        // Off, then hold: D-pad down, left or up, left stick click, right stick click.
+        constexpr unsigned kButtons[] = {0, 0x0002, 0x0004, 0x0001, 0x0040, 0x0080};
+        hideHudPad = kButtons[std::clamp(Scintilla::Setting(defaults, own, "iHideHudButton", 1, 5), 0, 5)];
+    }
     ConfigureTestTools(defaults, overrides);
     {
         // "Use the defaults" sets aside the player's own choices, as it does for the rest of the settings.

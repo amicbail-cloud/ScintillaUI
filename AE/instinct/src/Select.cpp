@@ -6,6 +6,8 @@
 #include "HeadCore.h"
 #include "Mods.h"
 #include "Live.h"
+#include "FloatName.h"
+#include "../../src/DamageCore.h"
 #include <REL/Trampoline.h>
 
 // The game casts a ray from the crosshair and asks what reference it hit. In third person that answer is replaced
@@ -20,7 +22,8 @@ constexpr std::uint64_t kUpdatePickRef = 2219554, kFindReferenceFor3D = 2201082;
 constexpr std::ptrdiff_t kActivateCall = 0xA9F, kSightCall = 0x1995;  // the two calls inside ViewCaster::UpdatePickRef
 constexpr double kLookSeconds = 0.1;
 
-bool wanted = true, installed = false;
+SelectOptions options;
+bool installed = false;
 double wait = 0;
 RE::ObjectRefHandle offered;  // what to answer with; empty for none
 RE::ObjectRefHandle shown;    // what the last answer was, which is what the prompt names
@@ -30,6 +33,10 @@ std::uint32_t namedID = 0;
 Gather gather;
 bool active = false, overrode = false;
 bool watching = false;  // what the prompt names is noted, whether or not the pick is being changed
+
+Pin pin;                 // a choice stepped to with the button
+unsigned wasButtons = 0;
+std::map<std::string, std::int32_t> borrowed;  // favourite keys taken off the next-item button for now
 
 Scintilla::Head::Glance glance;
 RE::ObjectRefHandle interesting, talker;
@@ -64,6 +71,103 @@ std::optional<double> Usable(RE::PlayerCharacter& player, RE::TESObjectREFR& ref
     }
 }
 
+bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref);
+
+// Whether it is something a loot list would show.
+bool Listed(const RE::TESBoundObject& object) {
+    using Form = RE::ENUM_FORM_ID;
+    if (object.GetFormType() == Form::kARMO) return !(object.GetFormFlags() & 0x4);  // skins and the like
+    if (object.GetFormType() == Form::kWEAP) {
+        const auto& weapon = static_cast<const RE::TESObjectWEAP&>(object);
+        return !weapon.weaponData.flags.all(RE::WEAPON_FLAGS::kNotPlayable);
+    }
+    return true;
+}
+
+// False only when the game has its contents and there is nothing to take.
+bool Holds(RE::TESObjectREFR& ref) {
+    auto* list = ref.inventoryList;
+    if (!list) return true;
+    RE::BSAutoReadLock lock{list->rwLock};
+    for (const auto& entry : list->data)
+        if (entry.object && entry.GetCount() > 0 && Listed(*entry.object)) return true;
+    return false;
+}
+
+// Furniture to sit or lie on. Workbenches and power armour are kept.
+bool Seat(RE::TESFurniture& furniture, RE::TESObjectREFR& ref) {
+    if (furniture.wbData.type.get() != RE::WorkbenchData::Type::kNone) return false;
+    bool armour = false;
+    furniture.ForEachKeyword([&](RE::BGSKeyword* keyword) {
+        if (keyword && std::string_view(keyword->formEditorID.c_str()).find("PowerArmor") != std::string_view::npos)
+            armour = true;
+        return armour ? RE::BSContainer::ForEachResult::kStop : RE::BSContainer::ForEachResult::kContinue;
+    });
+    return !armour && !(ref.inventoryList && Holds(ref));
+}
+
+// Whether to offer it unasked. Looking straight at it always works, whatever this says.
+bool Worth(RE::TESObjectREFR& ref) {
+    auto* base = ref.GetObjectReference();
+    if (!base) return false;
+    using Form = RE::ENUM_FORM_ID;
+    switch (base->GetFormType()) {
+        case Form::kCONT: return !options.skipEmpty || Holds(ref);
+        case Form::kNPC_: {
+            auto* actor = ref.As<RE::Actor>();
+            return !options.skipEmpty || !actor || !actor->IsDead(false) || Holds(ref);
+        }
+        case Form::kFURN: return !options.skipClutter || !Seat(*static_cast<RE::TESFurniture*>(base), ref);
+        case Form::kMISC: {
+            auto* misc = static_cast<RE::TESObjectMISC*>(base);
+            return !options.skipClutter || misc->GetFormValue() > 0 || (misc->componentData && !misc->componentData->empty());
+        }
+        default: return true;
+    }
+}
+
+// The next-item button is usually a favourite's. While there is more than one thing to step between it is taken off
+// the favourite, and given back afterwards. Only what was taken is given back.
+void Borrow(unsigned key, bool take, unsigned held) {
+    if (!take && borrowed.empty()) return;
+    if (!take && (held & key)) return;  // not while it is still down
+    auto* controls = RE::ControlMap::GetSingleton();
+    if (!controls) return;
+    auto* context = controls->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)];
+    if (!context) return;
+    for (auto& mapping : context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)]) {
+        const std::string name = mapping.eventID.c_str();
+        if (_strnicmp(name.c_str(), "Quickkey", 8) != 0 && _strnicmp(name.c_str(), "Favorite", 8) != 0) continue;
+        if (take && mapping.inputKey == static_cast<std::int32_t>(key)) {
+            borrowed[name] = mapping.inputKey;
+            mapping.inputKey = RE::ControlMap::kInvalid;
+        } else if (!take && mapping.inputKey == static_cast<std::int32_t>(RE::ControlMap::kInvalid)) {
+            if (const auto it = borrowed.find(name); it != borrowed.end()) mapping.inputKey = it->second;
+        }
+    }
+    if (!take) borrowed.clear();
+}
+
+// Where the named thing is on screen, for the game's own prompt to be moved there. ScintillaUI does this itself.
+void Label(RE::PlayerCharacter& player, const RE::NiCamera* view) {
+    std::optional<std::array<double, 2>> at;
+    static const bool other = GetModuleHandleW(L"ScintillaUI.dll") != nullptr;
+    if (other) return;
+    const auto ref = shown.get();
+    if (options.floatName && watching && view && ref && ref->Get3D() && InReach(player, *ref)) {
+        auto* base = ref->GetObjectReference();
+        auto* actor = ref->As<RE::Actor>();
+        // A container or a body brings up the loot list, which stays where it is.
+        const bool loots = (base && base->GetFormType() == RE::ENUM_FORM_ID::kCONT) || (actor && actor->IsDead(false));
+        const auto& bound = ref->Get3D()->worldBound;
+        const double above = bound.center.z + std::min(static_cast<double>(bound.fRadius), 40.0) + 4.0;
+        if (!loots)
+            if (const auto p = Scintilla::Damage::Project(view->worldToCam, bound.center.x, bound.center.y, above))
+                at = std::array<double, 2>{std::clamp(p->x, 0.12, 0.88), std::clamp(p->y, 0.2, 0.85)};
+    }
+    FloatName(at);
+}
+
 bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref) {
     const auto& a = player.data.location;
     const auto& b = ref.data.location;
@@ -82,8 +186,9 @@ RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player) return found;
     if (!active) { Note(*player, found); return found; }
-    // The crosshair on something usable within reach always wins.
-    if (found && Usable(*player, *found) && InReach(*player, *found)) { Note(*player, found); return found; }
+    // The crosshair on something usable within reach wins, unless something else was stepped to with the button.
+    const bool pinned = pin.id && pin.id == offeredID;
+    if (!pinned && found && Usable(*player, *found) && InReach(*player, *found)) { Note(*player, found); return found; }
     const auto ref = offered.get();
     if (!ref || !Usable(*player, *ref)) { Note(*player, found); return found; }
     Note(*player, ref.get());
@@ -187,9 +292,10 @@ std::optional<Scintilla::Head::Kind> Interesting(RE::PlayerCharacter& player, RE
     return std::nullopt;
 }
 
-void ConfigureSelect(bool enabled) {
-    wanted = enabled;
-    spdlog::info("Select: {}", wanted ? "on" : "off");
+void ConfigureSelect(const SelectOptions& chosen) {
+    options = chosen;
+    spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x})",
+        options.enabled ? "on" : "off", options.skipEmpty, options.skipClutter, options.floatName, options.next);
 }
 
 void InstallSelect() {
@@ -220,22 +326,33 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     watching = !menu && camera && view && camera->currentState &&
         camera->currentState->id.get() == RE::CameraStates::k3rdPerson && !FacingForAction() && !Busy() &&
         player.lifeState == 0 && !RE::PowerArmor::ActorInPowerArmor(player);
-    active = watching && wanted;
+    active = watching && options.enabled;
     if (!watching) shown = {};
-    if (!active) { offered = {}; offeredID = 0; named = {}; namedID = 0; gather.on = false; return; }
+    Label(player, view);
+    const auto pad = Scintilla::Live::ReadPadAim();
+    const bool stepPressed = options.next && (pad.buttons & options.next) != 0 && (wasButtons & options.next) == 0;
+    wasButtons = pad.buttons;
+    if (!active) {
+        offered = {}; offeredID = 0; named = {}; namedID = 0; gather.on = false; pin.id = 0;
+        Borrow(options.next, false, pad.buttons);
+        return;
+    }
 
     const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
     if (!(std::hypot(x, y) > 1e-5)) return;
     const double heading = std::atan2(-y, x);
     const auto& at = player.data.location;
 
+    pin.Step(heading, at.x, at.y);
+    if (stepPressed) wait = 0;  // step at once
+
     // Checked every frame: something named a moment ago that is now gone has been picked up.
-    const auto pad = Scintilla::Live::ReadPadAim();
     gather.Step(heading, at.x, at.y, std::max(std::hypot(pad.x, pad.y), std::hypot(pad.lx, pad.ly)));
     if (namedID) {
         const auto before = named.get();
         if (!before || before->IsDisabled() || before->IsDeleted() || !before->Get3D()) {
             gather.Taken(heading, at.x, at.y);
+            pin.id = 0;
             offered = {};
             offeredID = 0;
             wait = 0;
@@ -257,18 +374,61 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     world->ForEachReferenceInRange(at, static_cast<float>(kReach * 1.5), [&](RE::TESObjectREFR* ref) {
         if (!ref || !InReach(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
         const auto penalty = Usable(player, *ref);
-        if (!penalty) return RE::BSContainer::ForEachResult::kContinue;
+        if (!penalty || !Worth(*ref)) return RE::BSContainer::ForEachResult::kContinue;
         const auto& p = ref->data.location;
         const double dx = p.x - at.x, dy = p.y - at.y, flat = std::hypot(dx, dy);
-        const double off = flat < 1.0 ? 0.0 : std::abs(std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi));
-        found.push_back({ref->GetFormID(), off, flat, *penalty});
+        const double side = flat < 1.0 ? 0.0 : std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
+        found.push_back({ref->GetFormID(), std::abs(side), flat, *penalty, side});
         refs.push_back(ref);
         return RE::BSContainer::ForEachResult::kContinue;
     });
 
-    // Best first; the first one that can be seen is the one offered.
+    const auto seen = [&](std::uint32_t id) {
+        for (std::size_t i = 0; i < found.size(); ++i)
+            if (found[i].id == id)
+                return CanSee(player, *refs[i], head, refs[i]->Get3D()->worldBound.center) ? refs[i] : nullptr;
+        return static_cast<RE::TESObjectREFR*>(nullptr);
+    };
+    const auto offer = [&](RE::TESObjectREFR* ref, std::uint32_t id) {
+        if (id != offeredID) {
+            offered = RE::ObjectRefHandle{ref->GetHandle()};
+            if (reports < 40) {
+                ++reports;
+                spdlog::info("Select: offering {:08X} '{}'", id, ref->GetDisplayFullName());
+            }
+        }
+    };
+
+    // The button steps left to right through what is in view.
+    const auto order = InView(found);
+    if (stepPressed && !order.empty()) {
+        const auto naming = shown.get();
+        std::uint32_t from = naming ? naming->GetFormID() : offeredID;
+        for (std::size_t tries = 0; tries < order.size(); ++tries) {
+            from = After(order, from);
+            if (seen(from)) {
+                pin.Set(from, heading, at.x, at.y);
+                spdlog::info("Select: stepped to {:08X} ({} close by)", from, order.size());
+                break;
+            }
+        }
+    }
+    // Is there anything to step between? Only then is the button taken from the favourite on it.
+    int inSight = 0;
+    for (std::size_t i = 0; i < order.size() && inSight < 2; ++i)
+        if (seen(order[i])) ++inSight;
+    Borrow(options.next, options.next && (inSight >= 2 || pin.id), pad.buttons);
+
     std::uint32_t chosen = 0;
-    while (!found.empty()) {
+    if (pin.id) {
+        if (auto* ref = seen(pin.id)) {
+            chosen = pin.id;
+            offer(ref, chosen);
+        } else
+            pin.id = 0;
+    }
+    // Best first; the first one that can be seen is the one offered.
+    while (!chosen && !found.empty()) {
         const auto id = Pick(found, offeredID, gather.on);
         if (!id) break;
         std::size_t i = 0;
@@ -277,13 +437,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         const auto& centre = ref->Get3D()->worldBound.center;
         if (CanSee(player, *ref, head, centre)) {
             chosen = id;
-            if (id != offeredID) {
-                offered = RE::ObjectRefHandle{ref->GetHandle()};
-                if (reports < 40) {
-                    ++reports;
-                    spdlog::info("Select: offering {:08X} '{}'", id, ref->GetDisplayFullName());
-                }
-            }
+            offer(ref, id);
             break;
         }
         found.erase(found.begin() + static_cast<std::ptrdiff_t>(i));
@@ -379,6 +533,10 @@ void ResetSelect() {
     namedID = 0;
     gather.on = false;
     active = overrode = watching = false;
+    pin.id = 0;
+    wasButtons = 0;
+    Borrow(options.next, false, 0);
+    FloatName(std::nullopt);
     reports = 0;
     glance.Reset();
     interesting = talker = {};

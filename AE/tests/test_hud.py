@@ -90,6 +90,45 @@ class HudTests(unittest.TestCase):
     def send(self, message):
         self.page.evaluate("data => window.hudUpdate(data)", json.dumps(message))
 
+    def test_hide_button_clears_the_screen_but_not_what_is_in_use(self):
+        self.send({"snapshot": True, "weight": {"cur": 10, "max": 250}})
+        self.send({"loot": {"name": "Crate", "items": [{"n": "Desk Fan"}]}, "subtitle": {"who": "Piper", "line": "Hello"}})
+        self.page.wait_for_timeout(400)
+        seen = lambda selector: self.page.locator(selector).first.evaluate("""e => { let o = 1;
+            for (; e && e !== document.body; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; }""")
+        self.send({"hudOff": True})
+        self.page.wait_for_timeout(600)
+        for selector in ("#compass", "#limbBox", "#cross", "#vitals .cgi", "#effects"):
+            self.assertEqual(seen(selector), 0, selector)
+        self.assertGreater(seen("#loot"), 0.9, "A loot list in use stays")
+        self.send({"hudOff": False})
+        self.page.wait_for_timeout(600)
+        self.assertGreater(seen("#compass"), 0.2)
+
+    def test_quick_loot_says_more_about_each_row(self):
+        items = [{"n": "Furious Hunting Rifle", "leg": True, "w": 14.1, "v": 410, "dmg": 62, "g": "rifle", "ic": "rifle",
+                  "mods": [".308 receiver", "Long barrel", "Short scope"], "ammo": ".308 Round", "have": 112},
+                 {"n": "Desk Fan", "w": 2, "v": 8, "parts": [{"n": "Screw", "q": 2, "tag": True}, {"n": "Gear", "q": 2}]},
+                 {"n": "Guns and Bullets", "w": 0, "v": 75, "unread": True},
+                 {"n": "Stimpak", "q": 2, "w": .1, "v": 48, "hp": 30, "have": 6, "g": "aid", "ic": "stimpak"}]
+        self.send({"loot": {"name": "Footlocker", "sel": 0, "items": items}})
+        self.page.wait_for_timeout(500)
+        rows = self.page.locator(".lt-row")
+        self.assertIn(".308 receiver", rows.nth(0).inner_text())
+        self.assertIn("You carry 112", rows.nth(0).inner_text())
+        self.assertEqual(rows.nth(1).locator(".lt-tag").count(), 1)
+        self.assertEqual(rows.nth(2).locator(".lt-unread").count(), 1)
+        self.assertIn("You carry 6", rows.nth(3).inner_text())
+        for sel in range(4):
+            self.send({"loot": {"name": "Footlocker", "sel": sel, "items": items}})
+            self.page.wait_for_timeout(450)
+            boxes = self.page.evaluate("""() => [...document.querySelectorAll('.lt-row')].filter(e => +e.style.opacity > 0)
+                .map(e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }).sort((a, b) => a[0] - b[0])""")
+            for above, below in zip(boxes, boxes[1:]):
+                self.assertLessEqual(above[1], below[0] + 1, "Rows do not overlap")
+            head = self.page.locator(".lt-head").evaluate("e => e.getBoundingClientRect().bottom")
+            self.assertLessEqual(head, boxes[0][0] + 1, "Nor does the container's name")
+
     def test_quick_loot_arc_follows_the_choice_and_the_size_setting(self):
         names = [("10mm Pistol", 3.5, 50), ("Stimpak", .1, 48), ("RadAway", .1, 80), ("Purified Water", .5, 20),
                  ("Radroach Meat", .1, 3), ("Nuka-Cola", 1, 20), ("Fusion Core", 0, 200)]

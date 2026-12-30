@@ -17,7 +17,9 @@ constexpr std::size_t kCombatStanceSlot = 0x03;     // IMovementPlayerControlsFi
 constexpr std::size_t kControlsOutputSlot = 0x01;  // IMovementPlayerControls::GetControllerOutput
 constexpr std::uint32_t kSprintingBit = 0x100;
 
-bool wanted = true;
+bool wanted = true, followWanted = true;
+Follow follow;
+RE::NiPoint2 leftAt{};        // the orbit as it was left last frame, to see the player move it
 double turnSpeed = 1.0;
 bool installed = false, lateHooked = false;
 Mode mode = Mode::Off;
@@ -255,8 +257,9 @@ void KeepView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, const Sc
     state->freeRotation.x += static_cast<float>(error * 0.4);
 }
 
-void ConfigureMovement(bool enabled, int turnSpeedPercent) {
+void ConfigureMovement(bool enabled, int turnSpeedPercent, bool cameraFollows) {
     wanted = enabled;
+    followWanted = cameraFollows;
     turnSpeed = std::clamp(turnSpeedPercent, 25, 300) / 100.0;
     spdlog::info("Movement: {} (turn speed {}%)", wanted ? "on" : "off", turnSpeedPercent);
 }
@@ -331,9 +334,18 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
         spdlog::info("Movement: {}", mode == Mode::Free ? "free" : mode == Mode::Strafe ? "facing the camera" : "off");
     }
     wasSheathed = !s.weaponOut;
-    if (mode != Mode::Free) return;
+    if (mode != Mode::Free) { follow.quiet = 0; leftAt = orbit; return; }
 
-    if (const auto heading = CameraHeading()) cameraYaw = *heading;
+    if (const auto heading = CameraHeading()) {
+        cameraYaw = *heading;
+        // The stick, the mouse or anything else having turned the view counts as the player looking about.
+        const bool looking = std::hypot(pad.x, pad.y) > 0.15 || reseed > 0 ||
+            std::abs(WrapAngle(orbit.x - leftAt.x)) > 0.004 || std::abs(orbit.y - leftAt.y) > 0.004;
+        const bool running = std::hypot(pad.lx, pad.ly) > 0.5 || Down('W') || Down('A') || Down('D');
+        const double turn = follow.Step(player.data.angle.z - *heading, followWanted && running && !s.attacking, looking, dt);
+        orbit.x += static_cast<float>(turn);
+    }
+    leftAt = orbit;
     viewPitch = player.data.angle.x + orbit.y;
     frozen = Forced(player);
     Remap(player, dt);
@@ -348,6 +360,7 @@ void ResetMovement() {
     mode = Mode::Off;
     reseed = 0;
     keep.left = 0;
+    follow.quiet = 0;
     wasSheathed = true;
     attack.Reset();
     bounce.Reset();

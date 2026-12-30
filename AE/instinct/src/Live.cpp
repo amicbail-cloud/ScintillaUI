@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "Live.h"
 #include "Scope.h"
+#include "../../src/PadSlots.h"
 
 namespace Scintilla::Live {
 namespace {
@@ -22,9 +23,14 @@ struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = fals
     }();
     PadReading best;
     if (!read) return best;
+    static Scintilla::Pad::Slots slots;
+    const double now = static_cast<double>(GetTickCount64()) / 1000.0;
     for (DWORD index = 0; index < 4; ++index) {
+        if (!slots.Ask(index, now)) continue;
         State state{};
-        if (read(index, &state) != 0) continue;
+        const bool connected = read(index, &state) == 0;
+        slots.Answer(index, connected, now);
+        if (!connected) continue;
         best.connected = true;
         best.buttons |= state.pad.buttons;
         best.lt = std::max(best.lt, state.pad.lt);
@@ -66,7 +72,21 @@ const char* ReticleType(const Equipped& eq, bool scopesApart) {
 void SetAimHeld(bool on) { aimHeld = on; }
 
 PadAim ReadPadAim() {
-    const PadReading pad = ReadPad();
+    // Several parts of the mod want the controller in the same frame. It is read once and the answer shared: a reading
+    // is good for 4 ms, which is shorter than a frame.
+    static std::mutex guard;
+    static PadReading held;
+    static std::chrono::steady_clock::time_point taken{};
+    PadReading pad;
+    {
+        std::scoped_lock lock{guard};
+        const auto now = std::chrono::steady_clock::now();
+        if (now - taken >= std::chrono::milliseconds(4)) {
+            held = ReadPad();
+            taken = now;
+        }
+        pad = held;
+    }
     // LT aims; RT fires and the right bumper swings or throws.
     return {pad.x, pad.y, pad.buttons, pad.lt > 30 || aimHeld.load(), pad.rt > 30 || (pad.buttons & 0x0200) != 0,
         pad.lx, pad.ly};

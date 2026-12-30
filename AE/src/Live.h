@@ -44,6 +44,7 @@ void ResetCompass();
 std::string Untranslate(std::string text);
 Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters = 100);
 Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string* log);
+unsigned PadButtons();  // the buttons held on any connected controller, as XInput numbers them
 Json ReadEnemies();
 void LogCompassSettings();
 std::map<std::string, float> ReadIllnesses(float timescale);

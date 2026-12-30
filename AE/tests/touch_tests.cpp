@@ -1,0 +1,72 @@
+#include "TouchCore.h"
+#include <cstdio>
+
+#define CHECK(x) do { if (!(x)) { std::printf("failed line %d: %s\n", __LINE__, #x); return 1; } } while (0)
+
+int main() {
+    using namespace Scintilla::Pose;
+    const auto same = [](Vec a, Vec b) { return Length(a - b) < 1e-6; };
+
+    // A flat wall beside: found, with its slant. A post, a wall too far off or one across the way: not.
+    CHECK(FindWall(30, 30, 30) && FindWall(30, 30, 30)->distance == 30 && FindWall(30, 30, 30)->slant == 0);
+    CHECK(FindWall(25, 36, 31)->slant == 0.5);
+    CHECK(!FindWall(30, std::nullopt, 30) && !FindWall(30, 30, std::nullopt) && !FindWall(30, 30, 70));
+    CHECK(!FindWall(10, 60, 35) && !FindWall(75, 75, 75));
+
+    // The hand waits a moment, takes the nearer side, holds through a short gap, then comes away.
+    Touch touch;
+    const auto wall = [](double d) { return std::optional<Wall>{Wall{d, 0}}; };
+    for (int i = 0; i < 10; ++i) touch.Step(0.02, true, wall(40), wall(30));
+    CHECK(touch.side == 0 && touch.amount == 0);
+    for (int i = 0; i < 100; ++i) touch.Step(0.02, true, wall(40), wall(30));
+    CHECK(touch.side == 1 && touch.amount > 0.99 && touch.wall.distance == 30);
+    for (int i = 0; i < 5; ++i) touch.Step(0.02, true, wall(20), std::nullopt);
+    CHECK(touch.side == 1 && touch.amount > 0.95);  // a nearer wall the other side does not steal it
+    for (int i = 0; i < 10; ++i) touch.Step(0.02, true, std::nullopt, std::nullopt);
+    CHECK(touch.side == 1 && touch.amount < 0.9 && touch.amount > 0.3);
+    for (int i = 0; i < 100; ++i) touch.Step(0.02, true, std::nullopt, std::nullopt);
+    CHECK(touch.side == 0);
+    // Drawing a weapon takes it away even with the wall still there.
+    for (int i = 0; i < 100; ++i) touch.Step(0.02, true, wall(30), std::nullopt);
+    CHECK(touch.side == -1 && touch.amount > 0.99);
+    for (int i = 0; i < 100; ++i) touch.Step(0.02, false, wall(30), std::nullopt);
+    CHECK(touch.side == 0 && touch.amount < 0.02);
+
+    // The elbow bends until the wrist is as far from the shoulder as asked, then the whole arm points there.
+    const Vec shoulder{0, 0, 100}, forward{0, 1, 0};
+    for (const Vec bend : {Vec{0, 0, 0}, Vec{0, 6, 2}}) {  // straight, and already a little bent
+        const Vec elbow = shoulder + Vec{0, 0, -22} + Vec{0, -bend.z, 0}, wrist = elbow + Vec{0, bend.y, -20};
+        const Vec target{25, 10, 92};
+        const auto first = BendElbow(shoulder, elbow, wrist, Length(target - shoulder), forward);
+        const Vec bent = elbow + Apply(Matrix(first), wrist - elbow);
+        CHECK(std::abs(Length(bent - shoulder) - Length(target - shoulder)) < 1e-6);
+        if (bend.y == 0) CHECK(bent.y > elbow.y);  // folds with the wrist forwards
+        const Mat second = Matrix(Point(bent - shoulder, target - shoulder));
+        CHECK(same(shoulder + Apply(second, bent - shoulder), target));
+    }
+    // Out of reach, it stops just short of straight.
+    const auto far = BendElbow(shoulder, {0, 4, 78}, {0, 0, 58}, 500, forward);
+    CHECK(std::abs(Length(Vec{0, 4, 78} + Apply(Matrix(far), Vec{0, -4, -20}) - shoulder) - 0.97 * (std::hypot(4, 22) + std::hypot(4, 20))) < 1e-6);
+    CHECK(Point({1, 0, 0}, {1, 0, 0}).angle == 0);
+    CHECK(same(Apply(Matrix(Point({1, 0, 0}, {-1, 0, 0})), {1, 0, 0}), {-1, 0, 0}));
+
+    // Part of a turn is the same turn, shorter, for any turn including a half one.
+    for (const double angle : {0.3, 2.0, std::numbers::pi}) {
+        const Vec about = Unit({1, 2, -1});
+        const auto back = Axis(AboutAxis(about, angle));
+        CHECK(std::abs(back.angle - angle) < 1e-6 && std::abs(std::abs(Dot(back.axis, about)) - 1) < 1e-6);
+    }
+    CHECK(Axis(Identity()).angle == 0);
+    CHECK(std::abs(AngleAbout({0, 0, 1}, {1, 0, 5}, {0, 1, -2}) - std::numbers::pi / 2) < 1e-9);
+
+    // The palm is on the thumb tip's side, for either hand, and the hand can be turned to face any way.
+    for (const double hand : {1.0, -1.0}) {
+        const HandWays now = Ways({0, 0, 0}, {hand, 0, -5}, {0, 0, -5}, {-hand * 2, 0, -5}, {hand, 2, -4});
+        CHECK(same(now.fingers, {0, 0, -1}) && same(now.palm, {0, 1, 0}));
+        const HandWays want{Unit({0, 0.4, 0.9}), {1, 0, 0}};
+        const Mat turn = Between(now, want);
+        CHECK(same(Apply(turn, now.fingers), want.fingers) && same(Apply(turn, now.palm), want.palm));
+    }
+    std::printf("wall touch: ok\n");
+    return 0;
+}

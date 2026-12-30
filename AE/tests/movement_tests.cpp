@@ -37,6 +37,18 @@ int main() {
     s.able = true; s.weaponOut = false; CHECK(Decide(s) == Mode::Off);
     AttackHold hold;
     CHECK(!hold.Step(false, dt) && hold.Step(true, dt) && hold.Step(false, 1.0) && !hold.Step(false, 1.0));
+    {
+        Follow follow;
+        CHECK(follow.Step(1.0, true, false, 0.5) == 0);        // not straight away
+        CHECK(follow.Step(1.0, true, false, 0.4) == 0);
+        const double turn = follow.Step(1.0, true, false, 0.4);
+        CHECK(turn > 0 && turn < 1.0);
+        CHECK(follow.Step(-1.0, true, false, 0.1) < 0);
+        CHECK(follow.Step(3.0, true, false, 0.1) == 0);        // running at the camera
+        CHECK(follow.Step(1.0, true, true, 0.1) == 0);         // the player is looking about
+        CHECK(follow.Step(1.0, true, false, 0.5) == 0);        // and it waits again
+        CHECK(follow.Step(1.0, false, false, 5.0) == 0);       // standing still
+    }
     std::printf(failures ? "%d failed\n" : "movement tests passed\n", failures);
     return failures != 0;
 }

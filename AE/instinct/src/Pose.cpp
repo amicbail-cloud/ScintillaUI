@@ -2,7 +2,8 @@
 #include "Pose.h"
 #include "Movement.h"
 #include "Select.h"
-#include "PoseCore.h"
+#include "TouchCore.h"
+#include "LockOn.h"
 
 // The character's skeleton is one flat array of bones, rebuilt from the animation on every update pass. After a pass,
 // the chosen bone and everything hanging off it are turned about that bone; before the next, they are put back.
@@ -11,7 +12,7 @@ namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Pose;
 
-bool leanWanted = true, installed = false;
+bool leanWanted = true, touchWanted = true, installed = false;
 int headMode = 1;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
@@ -20,10 +21,14 @@ std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 std::atomic<float> feet{0};
 std::atomic<bool> upright{false}, itemNamed{false};  // for the note below
+std::atomic<int> handSide{0};                       // the hand reaching for a wall: -1 left, 1 right
+std::atomic<float> handAmount{0}, wallX{0}, wallY{0}, wallZ{0}, wallEast{0}, wallNorth{0};  // a point on it, and into it
+std::atomic<int> storage{-1};                       // how the engine stores rotations, once a bone has shown it
 
 // Main thread only.
 Lean lean;
 Look look;
+Touch touch;
 double lastYaw = 0, lastSpeed = 0, smoothedAcceleration = 0;
 RE::NiPoint3 lastPlace;
 bool have = false;
@@ -76,6 +81,20 @@ bool Under(const RE::BSFlattenedBoneTree& tree, int bone, int ancestor) {
     return false;
 }
 
+// Which way round the engine stores rotations. A bone close to its parent says nothing, so the first that does is kept.
+bool Stored(const RE::BSFlattenedBoneTree& tree, int bone, int parent) {
+    if (const int known = storage.load(); known >= 0) return known != 0;
+    const auto& above = tree.bone[parent].world;
+    const Mat rotate = Read(above.rotate);
+    const Vec from = Read(above.translate), local = Read(tree.bone[bone].local.translate),
+        to = Read(tree.bone[bone].world.translate);
+    const bool guess = Transposed(rotate, from, above.scale, local, to);
+    const double plain = Length(from + Apply(rotate, local) * above.scale - to);
+    const double swapped = Length(from + Apply(Transpose(rotate), local) * above.scale - to);
+    if (std::abs(plain - swapped) > 2.0) storage = guess ? 1 : 0;
+    return guess;
+}
+
 // Turns a bone, and all that hangs from it, about the bone's own place.
 void Turn(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, const Mat& turn) {
     int root = -1;
@@ -84,9 +103,7 @@ void Turn(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, const Ma
     if (root < 0) return;
     const int parent = tree.bone[root].parent;
     if (parent < 0 || parent >= tree.boneCount) return;
-    const auto& above = tree.bone[parent].world;
-    const bool transposed = Transposed(Read(above.rotate), Read(above.translate), above.scale,
-        Read(tree.bone[root].local.translate), Read(tree.bone[root].world.translate));
+    const bool transposed = Stored(tree, root, parent);
     const Vec pivot = Read(tree.bone[root].world.translate);
     for (int i = 0; i < tree.boneCount; ++i) {
         if (!Under(tree, i, root)) continue;
@@ -173,6 +190,70 @@ void NoteStoop(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& hea
     low = now;
 }
 
+// Lays the free hand on the wall beside: the elbow bends to the right length, the arm points at the spot, the elbow
+// drops, and the hand turns palm to the wall with the fingers up.
+void ReachOut(RE::BSFlattenedBoneTree& tree, double heading) {
+    constexpr double kPalm = 3.5, kAhead = 12.0, kDrop = 9.0;  // wrist off the wall, ahead of and below the shoulder
+    const int side = handSide.load();
+    const double amount = handAmount.load();
+    if (side == 0 || amount < 0.01) return;
+    enum { kUpper, kFore, kTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
+    static const RE::BSFixedString names[2][kCount] = {
+        {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
+            "LArm_Finger31", "LArm_Finger51"},
+        {"RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_Hand", "RArm_Finger13", "RArm_Finger21",
+            "RArm_Finger31", "RArm_Finger51"}};
+    const auto& arm = names[side < 0 ? 0 : 1];
+    int at[kCount];
+    for (int i = 0; i < kCount; ++i) at[i] = Find(tree, arm[i]);
+    static bool told = false;
+    bool whole = true;
+    for (int i = 0; i < kCount; ++i) whole = whole && (at[i] >= 0 || i == kTwist);
+    if (!whole || !Under(tree, at[kHand], at[kFore]) || !Under(tree, at[kFore], at[kUpper])) {
+        if (!told) {
+            told = true;
+            std::string chain;
+            for (int bone = Find(tree, arm[kHand]), steps = 0; bone >= 0 && bone < tree.boneCount && steps < 10;
+                 bone = tree.bone[bone].parent, ++steps)
+                chain += std::string(tree.bone[bone].name.c_str()) + " < ";
+            spdlog::warn("Wall touch: arm bones not as expected ({}), leaving the arm alone", chain);
+        }
+        return;
+    }
+    const auto place = [&](int i) { return Read(tree.bone[at[i]].world.translate); };
+    const double s = amount * amount * (3 - 2 * amount);
+    const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(side), up{0, 0, 1};
+    const Vec into = Unit({wallEast.load(), wallNorth.load(), 0}, outward);
+    const Vec wall{wallX.load(), wallY.load(), wallZ.load()};
+    const Vec shoulder = place(kUpper), rest = place(kHand);
+    Vec target = shoulder + forward * kAhead - up * kDrop;
+    target = target + into * (Dot(wall - target, into) - kPalm);
+    const Vec aim = rest + (target - rest) * s;
+
+    Turn(tree, arm[kFore], Matrix(BendElbow(shoulder, place(kFore), rest, Length(aim - shoulder), forward)));
+    Turn(tree, arm[kUpper], Matrix(Point(place(kHand) - shoulder, aim - shoulder)));
+    const Vec along = Unit(place(kHand) - shoulder);
+    const Vec pole = up * -1.0 - forward * 0.4 + outward * 0.15;
+    Turn(tree, arm[kUpper], AboutAxis(along, AngleAbout(along, place(kFore) - shoulder, pole) * s));
+
+    const auto ways = [&] { return Ways(place(kHand), place(kIndex), place(kMiddle), place(kLittle), place(kThumb)); };
+    // The forearm takes half the twist, so the wrist does not wring.
+    if (at[kTwist] >= 0) {
+        const Vec forearm = Unit(place(kHand) - place(kFore));
+        Turn(tree, arm[kTwist], AboutAxis(forearm, std::clamp(AngleAbout(forearm, ways().palm, into), -2.0, 2.0) * 0.5 * s));
+    }
+    const HandWays want{Unit(Flat(up * 0.9 + forward * 0.45, into), up), into};
+    Turn(tree, arm[kHand], Matrix(Axis(Between(ways(), want)), s));
+
+    static int notes = 0;
+    if (notes < 6 && amount > 0.98) {
+        ++notes;
+        spdlog::info("Wall touch: {} hand, wall {:.0f} from the shoulder, arm {:.0f} long, wrist {:.0f} short of its "
+            "spot", side < 0 ? "left" : "right", Dot(wall - shoulder, into),
+            Length(place(kFore) - shoulder) + Length(place(kHand) - place(kFore)), Length(target - place(kHand)));
+    }
+}
+
 void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     if (!tree.bone || tree.boneCount <= 0 || tree.boneCount > 1024) return;
     changed.clear();
@@ -203,6 +284,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
     }
+    ReachOut(tree, heading);
     if (!changed.empty()) Settle(tree, data);
 }
 
@@ -226,9 +308,57 @@ void Pass(RE::BSFlattenedBoneTree* tree, RE::NiUpdateData& data, std::uint32_t f
     }
 }
 
+// What is beside the character at this height and this far ahead.
+std::optional<double> Feel(RE::PlayerCharacter& player, double heading, int side, double ahead, double height) {
+    const auto& at = player.data.location;
+    const Vec from = Vec{at.x, at.y, at.z + height} + Forward(heading) * ahead;
+    const Vec to = from + Right(heading) * (side * kFeelLength);
+    const auto point = [](Vec v) {
+        return RE::NiPoint3{static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+    };
+    return SurfaceBeside(player, point(from), point(to));
 }
 
-void ConfigurePose(bool leanOn, int headTracking) {
+std::optional<Wall> WallBeside(RE::PlayerCharacter& player, double heading, int side) {
+    const auto back = Feel(player, heading, side, kFeelBack, kFeelHigh);
+    if (!back) return std::nullopt;
+    return FindWall(back, Feel(player, heading, side, kFeelFront, kFeelHigh),
+        Feel(player, heading, side, (kFeelBack + kFeelFront) / 2, kFeelLow));
+}
+
+// Empty hands, on foot, on the ground: whether there is a wall for one of them.
+void TouchStep(RE::PlayerCharacter& player, double dt, bool able, double speed) {
+    constexpr std::uint32_t kSprinting = 0x100;
+    const auto state = player.DoGetCharacterState();
+    const bool free = able && touchWanted && !player.GetWeaponMagicDrawn() && !player.IsSneaking() && speed < 420 &&
+        (player.moveMode & kSprinting) == 0 && state != RE::IMovementState::CHARACTER_STATE::kJumping &&
+        state != RE::IMovementState::CHARACTER_STATE::kInAir;
+    const double heading = player.data.angle.z;
+    std::optional<Wall> left, right;
+    if (free) {
+        left = WallBeside(player, heading, -1);
+        right = WallBeside(player, heading, 1);
+    }
+    touch.Step(dt, free, left, right);
+    handSide = touch.side;
+    handAmount = static_cast<float>(touch.amount);
+    if (touch.side == 0) return;
+    const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(touch.side);
+    const auto& at = player.data.location;
+    const Vec on = Vec{at.x, at.y, at.z + kFeelHigh} + forward * ((kFeelBack + kFeelFront) / 2) +
+        outward * touch.wall.distance;
+    const Vec into = Unit(outward - forward * touch.wall.slant);
+    wallX = static_cast<float>(on.x);
+    wallY = static_cast<float>(on.y);
+    wallZ = static_cast<float>(on.z);
+    wallEast = static_cast<float>(into.x);
+    wallNorth = static_cast<float>(into.y);
+}
+
+}
+
+void ConfigurePose(bool leanOn, int headTracking, bool wallTouch) {
+    touchWanted = wallTouch;
     leanWanted = leanOn;
     headMode = headTracking;
 }
@@ -296,6 +426,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         lastSpeed = 0;
         smoothedAcceleration = 0;
     }
+    TouchStep(player, dt, able && have, lastSpeed);
     lastYaw = yaw;
     lastPlace = place;
     have = true;
@@ -321,6 +452,9 @@ void ResetPose() {
     changedTree = nullptr;
     lean = {};
     look = {};
+    touch = {};
+    handSide = 0;
+    handAmount = 0;
     have = false;
 }
 }

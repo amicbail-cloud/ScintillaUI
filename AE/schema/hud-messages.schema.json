@@ -1699,6 +1699,10 @@
         }
       }
     },
+    "hudOff": {
+      "type": "boolean",
+      "description": "The player has hidden the HUD with the hide button."
+    },
     "loot": {
       "oneOf": [
         {
@@ -1768,6 +1772,45 @@
                   },
                   "rad": {
                     "type": "integer"
+                  },
+                  "mods": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "n",
+                        "q"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "n": {
+                          "type": "string"
+                        },
+                        "q": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "tag": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "ammo": {
+                    "type": "string"
+                  },
+                  "have": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unread": {
+                    "type": "boolean"
                   }
                 }
               }

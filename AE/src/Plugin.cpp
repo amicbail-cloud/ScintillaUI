@@ -16,6 +16,8 @@ bool favouritesWheel = true;
 bool nameEffects = true, packIcons = true;
 bool favouritesList = false, questHideUnstarted = true;
 bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
+unsigned hideHudPad = 0x0002;
+int hideHudKey = 0, hideHudModifiers = 0;
 bool transferMenu = true;
 int favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
@@ -39,6 +41,8 @@ float lastExp = 0;
 std::map<std::string, std::string> keyCache;
 Clock::time_point keyCacheAt{};
 std::string lastLootId;
+bool lootShowing = false;
+bool hudOff = false;
 std::map<std::string, float> illnesses;
 std::string KeyFor(const char* event) {
     const auto now = Clock::now();
@@ -53,6 +57,7 @@ std::string KeyFor(const char* event) {
 Json LootNow() {
     std::string line;
     auto loot = Scintilla::Live::ReadLoot(KeyFor, &line);
+    lootShowing = !loot.is_null();
     const auto id = line.substr(0, 8);
     if (id != lastLootId) {
         if (!line.empty()) spdlog::info("Quick loot: {}", line);
@@ -69,7 +74,46 @@ int lastStealthRaw = -9999;
 }
 Clock::time_point lastRepEvent{};
 
+namespace {
+// Holding the chosen button, or pressing the chosen key, hides the HUD and brings it back. Not while something else is
+// using the same buttons: a menu, a conversation, the workshop or a loot list.
+void HideHudTick() {
+    constexpr auto kHold = std::chrono::milliseconds(600);
+    static Clock::time_point since{};
+    static bool done = false, keyWas = false;
+    const auto* ui = RE::UI::GetSingleton();
+    bool busy = BlockingMenu() || lootShowing || !ui;
+    for (const char* name : {"DialogueMenu", "WorkshopMenu", "VATSMenu", "FavoritesMenu"})
+        busy = busy || (ui && ui->GetMenuOpen(RE::BSFixedString(name)));
+    bool toggle = false;
+    if (!busy && hideHudPad && (Scintilla::Live::PadButtons() & hideHudPad)) {
+        const auto now = Clock::now();
+        if (since == Clock::time_point{}) since = now;
+        else if (!done && now - since >= kHold) toggle = done = true;
+    } else {
+        since = {};
+        done = false;
+    }
+    DWORD front = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &front);
+    const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    const bool key = hideHudKey > 0 && front == GetCurrentProcessId() && held(hideHudKey) &&
+        (!(hideHudModifiers & 1) || held(VK_SHIFT)) && (!(hideHudModifiers & 2) || held(VK_CONTROL)) &&
+        (!(hideHudModifiers & 4) || held(VK_MENU));
+    if (key && !keyWas && !busy) toggle = !toggle;
+    keyWas = key;
+    // With the button set to nothing there must still be a way back.
+    if (hudOff && !hideHudPad && hideHudKey <= 0) toggle = true;
+    if (!toggle) return;
+    hudOff = !hudOff;
+    Send(Json{{"hudOff", hudOff}});
+    spdlog::info("HUD: {}", hudOff ? "hidden" : "shown again");
+}
+}
+
 void StopLive() {
+    hudOff = false;
+    lootShowing = false;
     Scintilla::Live::ResetNativeHud();
     Scintilla::EngineQuests::Reset();
     liveStarted = false;
@@ -167,6 +211,8 @@ void LiveTick() {
         snap["mines"] = Json::array();
         lastMines = Json::array();
         Send(Json{{"reset", true}});
+        hudOff = false;
+        Send(Json{{"hudOff", false}});
         if (localFactionSeen) {
             Json status;
             if (Scintilla::Mods::LocalFaction(&status)) Send(Json{{"reputation", status}});
@@ -422,7 +468,10 @@ void Tick() {
     if (probeRequested.exchange(false) && liveStarted && options.engineProbe)
         Scintilla::EngineProbe::Run(Scintilla::Pipboy::Latest(), "Ctrl+F11");
     if (!displaying) {
-        if (options.live) LiveTick();
+        if (options.live) {
+            LiveTick();
+            if (liveStarted) HideHudTick();
+        }
         return;
     }
     const bool blocked = BlockingMenu();

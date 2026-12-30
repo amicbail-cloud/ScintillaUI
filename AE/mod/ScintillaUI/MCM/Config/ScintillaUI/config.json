@@ -263,6 +263,36 @@
           "type": "section"
         },
         {
+          "text": "Hide button",
+          "type": "section"
+        },
+        {
+          "id": "iHideHudButton:Main",
+          "text": "Hide the whole HUD (controller)",
+          "type": "dropdown",
+          "help": "Hold the button for a moment to hide the HUD, and again to bring it back. Conversations, loot lists, favourites and subtitles still show. Does nothing while a menu or loot list is open. A D-pad direction chosen here is taken from your favourites. Stick clicks still do their usual job too.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Off",
+              "Hold D-pad down",
+              "Hold D-pad left",
+              "Hold D-pad up",
+              "Hold left stick click",
+              "Hold right stick click"
+            ]
+          }
+        },
+        {
+          "id": "HideHudKey",
+          "text": "Hide HUD key (keyboard)",
+          "type": "hotkey",
+          "help": "Press to hide or show the HUD. No key is set by default.",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
           "text": "Scintilla shows, dims or hides each part of the HUD depending on what's on screen. Recommended uses Scintilla's rules; the other two override them for that situation.",
           "type": "text"
         },

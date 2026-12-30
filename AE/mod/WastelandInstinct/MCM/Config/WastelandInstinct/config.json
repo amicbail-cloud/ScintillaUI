@@ -76,6 +76,15 @@
           }
         },
         {
+          "id": "bLeadShots:Main",
+          "text": "Lead moving targets",
+          "type": "switcher",
+          "help": "While locked with a gun that fires slow shots, such as plasma, aims ahead of a moving target.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iLockOnConeSeeThrough:Main",
           "text": "Spread circle see-through (%)",
           "type": "slider",
@@ -243,6 +252,27 @@
           }
         },
         {
+          "id": "bCameraFollow:Main",
+          "text": "Camera follows while running",
+          "type": "switcher",
+          "help": "With free movement, the camera swings gently round behind you while you run and are not moving it yourself.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iRelaxedCamera:Main",
+          "text": "Relaxed camera pull-back",
+          "type": "slider",
+          "help": "How much further back the camera sits when you are not aiming. 0 leaves the camera where the game puts it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 5
+          }
+        },
+        {
           "id": "iLockOnSwapButton:Main",
           "text": "Swap shoulder button",
           "type": "dropdown",
@@ -327,7 +357,7 @@
           "id": "bSectionHead:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Head tracking and leaning into turns.",
+          "help": "Head tracking, leaning into turns and touching walls.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -351,6 +381,15 @@
           "text": "Lean into turns",
           "type": "switcher",
           "help": "The upper body leans into turns and as you speed up, while running freely.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bWallTouch:Main",
+          "text": "Touch nearby walls",
+          "type": "switcher",
+          "help": "Third person, with your weapon put away: walking or standing beside a wall, your nearest hand rests on it.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -378,6 +417,49 @@
           "text": "Easier selection",
           "type": "switcher",
           "help": "In third person, offers the thing beside you even when the crosshair is not on it. After you pick something up, the next closest is offered until you look or move elsewhere.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iNextItemButton:Main",
+          "text": "Next item button",
+          "type": "dropdown",
+          "help": "When two or more things are close, steps to the next one, left to right. The button is only taken from your favourites while there is something to step between.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "D-pad left",
+              "D-pad right",
+              "D-pad up",
+              "D-pad down",
+              "None"
+            ]
+          }
+        },
+        {
+          "id": "bSelectSkipEmpty:Main",
+          "text": "Skip empty containers and bodies",
+          "type": "switcher",
+          "help": "Containers and bodies with nothing to take are not offered. Looking straight at one still works.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectSkipClutter:Main",
+          "text": "Skip clutter",
+          "type": "switcher",
+          "help": "Chairs, beds and junk worth nothing are not offered. Looking straight at one still works. Workbenches and power armour are kept.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectFloatName:Main",
+          "text": "Floating item name",
+          "type": "switcher",
+          "help": "Without ScintillaUI, the game's own item name sits over the item in third person. ScintillaUI draws its own.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

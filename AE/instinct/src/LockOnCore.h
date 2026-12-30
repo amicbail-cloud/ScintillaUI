@@ -26,6 +26,22 @@ inline double AngleBetween(const Angles& a, const Angles& b) {
     return std::hypot(Wrap(a.yaw - b.yaw), a.pitch - b.pitch);
 }
 
+// Shots faster than this, in game units a second, arrive before anything can step out of the way.
+inline constexpr double kSlowShot = 15000.0;
+inline constexpr double kLongestLead = 1.5;  // seconds; past this the target will have changed course anyway
+
+// Where to aim so that a slow shot from `from` meets something at `at` moving at (vx, vy) units a second. Only movement
+// across the ground is followed. A speed of zero, or a fast one, leaves the aim on the target.
+inline Point Lead(const Point& at, double vx, double vy, const Point& from, double shotSpeed) {
+    if (!(shotSpeed > 0) || shotSpeed >= kSlowShot) return at;
+    Point aim = at;
+    for (int i = 0; i < 4; ++i) {  // the flight to where it will be, not to where it is
+        const double seconds = std::min(std::hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) / shotSpeed, kLongestLead);
+        aim = {at.x + vx * seconds, at.y + vy * seconds, at.z};
+    }
+    return aim;
+}
+
 // The candidate nearest the middle of the screen, inside the cone; distance only breaks near ties.
 inline std::optional<std::uint32_t> PickInitial(std::span<const Candidate> candidates, const Angles& camera,
                                                 double cone, double maxDistance) {
