@@ -49,7 +49,6 @@ int main() {
     step(true, 5);
     button.Reset();
     CHECK(!step(false, 1).tapped);                       // a menu in between forgets the press
-    CHECK(EdgeType(0x40000002u) == 2 && EdgeType(0x80000006u) == 6);
 
     std::printf("cover tests passed\n");
     return 0;

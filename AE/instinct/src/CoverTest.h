@@ -6,7 +6,7 @@ class PlayerCharacter;
 }
 
 namespace Scintilla::Plugin {
-// A first try at taking cover: a tap of the lean button asks the game for its own cover action, and the navmesh the
+// A first try at taking cover: a tap of the lean button plays one of the cover animations, and the navmesh the
 // NPCs take cover from can be drawn on screen.
 void ConfigureCoverTest(const Scintilla::Ini& defaults, const Scintilla::Ini& changes);
 bool CoverTestOn();

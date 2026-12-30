@@ -41,9 +41,6 @@ private:
     double time_ = 0;
 };
 
-// The kind of cover an edge of the navmesh gives, from its data: 1 ledge, 2 crouch, 3 narrow, 4 low, 5 mid, 6 high.
-inline int EdgeType(unsigned data) { return static_cast<int>(data & 0xFu); }
-
 class Anchor {
 public:
     static constexpr double kSpeed = 10.0;

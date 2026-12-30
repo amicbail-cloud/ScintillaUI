@@ -10,17 +10,18 @@ constexpr double kUnitsPerMetre = 70.0;
 constexpr std::size_t kMostTriangles = 250, kMostEdges = 150;
 
 bool testOn = true, mapOn = true;
-int method = 0;  // 0 the game's cover action, 1 step through the cover animations it has
+
+// The cover animations the player's own weapon behaviour has, by the event that starts each.
+struct Way { const char* event; const char* name; };
+constexpr Way kWays[] = {{"enterCoverStandingRight", "standing right"}, {"enterCoverStandingLeft", "standing left"},
+    {"enterCoverRight", "crouched right"}, {"enterCoverLeft", "crouched left"}, {"enterCoverSneak", "sneaking"}};
+std::size_t nextWay = 0;
 
 bool inCover = false;
 RE::NiPoint3 enteredAt;
 ULONGLONG enteredWhen = 0;
 std::string message;
 ULONGLONG messageUntil = 0;
-
-std::vector<std::uint32_t> idles;  // cover animations, by form ID
-bool listed = false;
-std::size_t nextIdle = 0;
 
 std::vector<std::uint32_t> meshes;  // navmeshes near the player, by form ID: looked up again each time they are drawn
 ULONGLONG meshesAt = 0;
@@ -36,66 +37,23 @@ std::string Plain(const char* text) {
     return out;
 }
 
-const char* Text(const char* text) { return text ? text : ""; }
-
 void Say(std::string text) {
     spdlog::info("Cover test: {}", text);
     message = std::move(text);
     messageUntil = GetTickCount64() + 6000;
 }
 
-bool MentionsCover(const char* text) {
-    std::string lower(text ? text : "");
-    for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return lower.find("cover") != std::string::npos && lower.find("recover") == std::string::npos;
-}
-
-// Every cover animation the game has loaded, written to the log: what each is called, which graph plays it, what it
-// sits under and whether its conditions pass for the player right now.
-void ListIdles(RE::PlayerCharacter& player) {
-    if (listed) return;
-    listed = true;
-    std::vector<RE::TESIdleForm*> found;
-    {
-        const auto all = RE::TESForm::GetAllForms();
-        if (!all.first) return;
-        RE::BSAutoReadLock guard{all.second.get()};
-        for (const auto& entry : *all.first) {
-            auto* idle = entry.second ? entry.second->As<RE::TESIdleForm>() : nullptr;
-            if (idle && (MentionsCover(idle->formEditorID.c_str()) || MentionsCover(idle->animEventName.c_str()) ||
-                         MentionsCover(idle->animFileName.c_str())))
-                found.push_back(idle);
-        }
-    }
-    std::ranges::sort(found, {}, [](const RE::TESIdleForm* idle) { return idle->GetFormID(); });
-    spdlog::info("Cover test: {} cover animations", found.size());
-    for (auto* idle : found) {
-        spdlog::info("Cover idle {:08X} '{}' event '{}' file '{}' graph '{}' under '{}' passes {}", idle->GetFormID(),
-            Text(idle->formEditorID.c_str()), idle->animEventName.c_str(), idle->animFileName.c_str(),
-            idle->behaviorGraphName.c_str(), idle->parentIdle ? Text(idle->parentIdle->formEditorID.c_str()) : "",
-            idle->CheckConditions(&player, nullptr, true));
-        if (idle->animEventName.size()) idles.push_back(idle->GetFormID());
-    }
-}
-
-bool Act(RE::PlayerCharacter& player, RE::DEFAULT_OBJECT which, const char* name) {
-    auto* objects = RE::BGSDefaultObjectManager::GetSingleton();
-    auto* action = objects ? objects->GetDefaultObject<RE::BGSAction>(which) : nullptr;
-    if (!action) {
-        Say(std::format("{}: the game has no such action", name));
-        return false;
-    }
-    const bool taken = player.PerformAction(action, nullptr);
-    Say(std::format("{} ({:08X}): {}", name, action->GetFormID(), taken ? "accepted" : "refused"));
-    return taken;
+// The same call that already stands them up and crouches them again: it only tells their animation graph.
+bool Send(RE::PlayerCharacter& player, const char* event) {
+    const RE::BSFixedString name{event};
+    return player.NotifyAnimationGraphImpl(name);
 }
 
 void Leave(RE::PlayerCharacter& player, const char* why) {
     if (!inCover) return;
     inCover = false;
     spdlog::info("Cover test: leaving, {}", why);
-    if (method == 0) Act(player, RE::DEFAULT_OBJECT::kActionExitCover, "Exit cover");
-    else Act(player, RE::DEFAULT_OBJECT::kActionIdleStopInstant, "Stop animation");
+    Say(std::format("Leave cover: {}", Send(player, "ExitCover") ? "accepted" : "refused"));
 }
 
 bool Readable(const void* p) {
@@ -147,7 +105,7 @@ void Gather(RE::PlayerCharacter& player) {
     }
 }
 
-void Send(const std::string& text) {
+void Show(const std::string& text) {
     if (!domReady || !ViewValid()) return;
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
@@ -208,14 +166,13 @@ void Draw(RE::PlayerCharacter& player) {
                 }
                 double x1, y1, x2, y2;
                 if (lines >= kMostEdges || !project(p, x1, y1) || !project(q, x2, y2)) continue;
-                edges += std::format("{}[{:.3f},{:.3f},{:.3f},{:.3f},{}]", lines ? "," : "", x1, y1, x2, y2,
-                    Scintilla::Cover::EdgeType(edge.data));
+                edges += std::format("{}[{:.3f},{:.3f},{:.3f},{:.3f}]", lines ? "," : "", x1, y1, x2, y2);
                 ++lines;
             }
         }
     }
     const bool talking = GetTickCount64() < messageUntil;
-    Send(std::format("{{\"t\":[{}],\"e\":[{}],\"n\":{},\"m\":\"{}\",\"c\":{}}}", triangles, edges,
+    Show(std::format("{{\"t\":[{}],\"e\":[{}],\"n\":{},\"m\":\"{}\",\"c\":{}}}", triangles, edges,
         mapOn ? static_cast<int>(found) : -1, talking ? Plain(message.c_str()) : std::string{}, inCover ? 1 : 0));
 }
 }
@@ -229,7 +186,6 @@ void ConfigureCoverTest(const Scintilla::Ini& defaults, const Scintilla::Ini& ch
     const bool section = choice("bSectionCover", 1) != 0;
     testOn = section && choice("bCoverTest", 1) != 0;
     mapOn = section && choice("bCoverMap", 1) != 0;
-    method = std::clamp(choice("iCoverTestMethod", 0), 0, 1);
     if (!testOn) inCover = false;
 }
 
@@ -237,35 +193,23 @@ bool CoverTestOn() { return testOn; }
 bool InCover() { return inCover; }
 
 void CoverTap(RE::PlayerCharacter& player) {
-    ListIdles(player);
     if (inCover) {
         Leave(player, "tapped again");
         return;
     }
     enteredAt = player.data.location;
     enteredWhen = GetTickCount64();
-    if (method == 0) {
-        inCover = Act(player, RE::DEFAULT_OBJECT::kActionEnterCover, "Enter cover");
-        return;
-    }
-    if (idles.empty()) {
-        Say("no cover animations found");
-        return;
-    }
-    const auto id = idles[nextIdle++ % idles.size()];
-    auto* form = RE::TESForm::GetFormByID(id);
-    auto* idle = form ? form->As<RE::TESIdleForm>() : nullptr;
-    if (!idle || !player.currentProcess) return;
-    const bool played = player.currentProcess->PlayIdle(player, idle, nullptr);
-    Say(std::format("{} of {} {}: {}", (nextIdle - 1) % idles.size() + 1, idles.size(),
-        Plain(idle->formEditorID.c_str()), played ? "playing" : "refused"));
-    inCover = played;
+    const auto at = nextWay++ % std::size(kWays);
+    const auto& way = kWays[at];
+    spdlog::info("Cover test: asking for {} (sneaking {})", way.event, player.IsSneaking());
+    inCover = Send(player, way.event);
+    Say(std::format("Cover {} of {}, {}: {}", at + 1, std::size(kWays), way.name, inCover ? "accepted" : "refused"));
 }
 
 void CoverTestStep(RE::PlayerCharacter& player, bool menu, bool holding, double stick) {
     if (!session || menu || (!testOn && !mapOn)) {
         if (menu) messageUntil = 0;
-        if (viewUp) Send("null");
+        if (viewUp) Show("null");
         return;
     }
     // Walking off leaves cover, as the game has it.
@@ -277,7 +221,7 @@ void CoverTestStep(RE::PlayerCharacter& player, bool menu, bool holding, double 
     }
     const bool anything = mapOn || GetTickCount64() < messageUntil;
     if (!anything) {
-        if (viewUp) Send("null");
+        if (viewUp) Show("null");
         return;
     }
     if (++frame % 3 == 0) Draw(player);
@@ -290,7 +234,7 @@ void ResetCoverTest() {
     meshes.clear();
     meshesAt = 0;
     messageUntil = 0;
-    if (viewUp) Send("null");
+    if (viewUp) Show("null");
 }
 
 bool CoverViewShowing() { return viewUp; }

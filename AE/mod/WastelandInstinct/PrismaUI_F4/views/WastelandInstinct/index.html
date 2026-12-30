@@ -211,10 +211,9 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       + box(0, 0, w, h, 20, "#10141a", ' fill-opacity=".74"') + header(w, at.hit, at.fb) + body + '</svg>';
   }
 
-  // The cover test: the navmesh near the player, its cover edges by kind, and what the last try did.
+  // The cover test: the navmesh near the player, its cover edges, and what the last try did. The edges are all one
+  // colour: how this game version records the kind of cover is not yet known.
   var cover = null;
-  var KINDS = { 1: ["#ff7ad9", "ledge"], 2: ["#ffd23f", "crouch"], 3: ["#7dff6a", "narrow"], 4: ["#ff9f43", "low"],
-    5: ["#4fd8ff", "mid"], 6: ["#6f8cff", "high"] };
   window.hudCover = function(data) {
     var at = typeof data === "string" ? JSON.parse(data) : data;
     if (!cover) {
@@ -233,27 +232,17 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     }
     for (i = 0; i < at.e.length; i++) {
       e = at.e[i];
-      lines += '<path d="M' + p(e[0], e[1]) + "L" + p(e[2], e[3]) + '" stroke="' + (KINDS[e[4]] || ["#fff"])[0]
-        + '" stroke-width="6" stroke-linecap="round"/>';
+      lines += '<path d="M' + p(e[0], e[1]) + "L" + p(e[2], e[3]) + '" stroke="#ffd23f" stroke-width="6" stroke-linecap="round"/>';
     }
     var words = [];
     if (at.n >= 0) words.push("Cover edges within 15 m: " + at.n);
     if (at.c) words.push("IN COVER");
     if (at.m) words.push(at.m);
-    var key = "";
-    if (at.n >= 0) {
-      var x = 700;
-      for (var kind in KINDS) {
-        key += '<rect x="' + x + '" y="62" width="18" height="6" fill="' + KINDS[kind][0] + '"/><text x="' + (x + 24)
-          + '" y="70" font-size="18" fill="#fff">' + KINDS[kind][1] + "</text>";
-        x += 90;
-      }
-    }
     var text = words.join("   |   ");
     cover.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">'
       + '<path d="' + mesh + '" stroke="#ff5a5a" stroke-width="1" stroke-opacity=".55"/>' + lines
-      + (text ? '<rect x="460" y="20" width="1000" height="' + (key ? 58 : 34) + '" rx="10" fill="#10141a" fill-opacity=".8"/>'
-        + '<text x="960" y="44" font-size="22" text-anchor="middle" fill="#fff">' + text + "</text>" : "") + key + "</svg>";
+      + (text ? '<rect x="460" y="20" width="1000" height="34" rx="10" fill="#10141a" fill-opacity=".8"/>'
+        + '<text x="960" y="44" font-size="22" text-anchor="middle" fill="#fff">' + text + "</text>" : "") + "</svg>";
   };
 
   window.hudLock = function(data) {
