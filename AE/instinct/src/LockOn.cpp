@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Damage.h"
+#include "CoverTest.h"
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
@@ -131,7 +132,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !DamageShowing()) api->Hide(g_view);  // damage numbers outlast the lock
+    if (gone && !DamageShowing() && !CoverViewShowing()) api->Hide(g_view);  // other things outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -1055,7 +1056,9 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     MovementAfter();
     if (player) Guard([&] {
         const bool menu = BlockingMenu();
-        CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
+        const auto pad = Scintilla::Live::ReadPadAim();
+        CoverStep(*player, delta, menu, (pad.buttons & Mask(binds.lean)) != 0);
+        CoverTestStep(*player, menu || !ThirdPerson(), (pad.buttons & Mask(binds.lean)) != 0, std::hypot(pad.lx, pad.ly));
         PoseStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
         DamageStep();

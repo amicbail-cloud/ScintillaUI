@@ -313,6 +313,41 @@
               "D-pad right"
             ]
           }
+        },
+        {
+          "type": "section",
+          "text": "Cover (test)"
+        },
+        {
+          "id": "bCoverTest:Main",
+          "text": "Tap lean to take cover",
+          "type": "switcher",
+          "help": "Testing. With a weapon out in third person, a tap of the lean button tries to take cover and another tap leaves. Holding leans, starting a moment after the press. Needs lean switched on.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iCoverTestMethod:Main",
+          "text": "Cover test method",
+          "type": "dropdown",
+          "help": "The game's own cover action, or each tap plays the next cover animation and names it on screen.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Game's cover action",
+              "Step through animations"
+            ]
+          }
+        },
+        {
+          "id": "bCoverMap:Main",
+          "text": "Show the cover map",
+          "type": "switcher",
+          "help": "Testing. Draws the navmesh around you and the cover edges NPCs use.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
         }
       ]
     },

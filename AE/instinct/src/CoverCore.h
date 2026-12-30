@@ -17,6 +17,33 @@ inline double Stick(double v) {
     return std::copysign(std::clamp((std::abs(v) - kDead) / (kFull - kDead), 0.0, 1.0), v);
 }
 
+// The lean button does two jobs while cover is being tried: a tap takes or leaves cover, a hold leans.
+inline constexpr double kTapTime = 0.2;
+class TapHold {
+public:
+    struct Press { bool tapped = false, holding = false; };
+    Press Step(bool down, double dt) {
+        Press press;
+        if (down) {
+            time_ += std::fmax(0.0, dt);
+            down_ = true;
+            press.holding = time_ >= kTapTime;
+        } else {
+            press.tapped = down_ && time_ < kTapTime;
+            down_ = false;
+            time_ = 0;
+        }
+        return press;
+    }
+    void Reset() { down_ = false; time_ = 0; }
+private:
+    bool down_ = false;
+    double time_ = 0;
+};
+
+// The kind of cover an edge of the navmesh gives, from its data: 1 ledge, 2 crouch, 3 narrow, 4 low, 5 mid, 6 high.
+inline int EdgeType(unsigned data) { return static_cast<int>(data & 0xFu); }
+
 class Anchor {
 public:
     static constexpr double kSpeed = 10.0;

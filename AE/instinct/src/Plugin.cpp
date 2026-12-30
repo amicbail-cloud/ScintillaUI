@@ -2,6 +2,7 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Damage.h"
+#include "CoverTest.h"
 
 namespace Scintilla {
 Ini ReadMainIni(std::istream& input) {
@@ -69,6 +70,7 @@ void Configure() {
     const auto changes = ReadIni("Data/MCM/Settings/WastelandInstinct.ini");
     ConfigureLockOn(defaults, changes);
     ConfigureDamage(defaults, changes);
+    ConfigureCoverTest(defaults, changes);
 }
 
 void DomReady(PrismaView ready) noexcept {

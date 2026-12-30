@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "Cover.h"
 #include "CoverCore.h"
+#include "CoverTest.h"
 #include "PoseCore.h"
 #include "Live.h"
 
@@ -18,6 +19,7 @@ RE::NiMatrix3 gameTurn, ourTurn;
 int convention = -1;  // whether stored rotations are transposed; learnt from the character's own heading
 bool checked = false;
 Anchor anchor;
+TapHold button;
 bool stood = false;  // whether pushing up has stood them
 
 
@@ -160,6 +162,8 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
         HoldAim(false);
         anchored = false;
         anchor.Reset();
+        button.Reset();
+        DropCover();
         Stand(player, false);
         RestoreBody(player.Get3D());
         return;
@@ -168,12 +172,21 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     if (std::hypot(x, y) > 1e-5) facing = std::atan2(-y, x);
 
     // Only with a weapon out, as leaning without aiming looks wrong.
-    held = held && player.GetWeaponMagicDrawn();
+    const bool drawn = player.GetWeaponMagicDrawn();
+    // While cover is being tried the button waits a moment, so that a tap is not taken for a lean.
+    const auto press = button.Step(held, dt);
+    if (CoverTestOn()) {
+        if (press.tapped && drawn) CoverTap(player);
+        held = press.holding;
+    }
+    held = held && drawn;
+    // In cover, holding aims with the game's own animation, and the body is not leant over as well.
+    const bool leaning = held && !InCover();
     HoldAim(held);
     const auto pad = Scintilla::Live::ReadPadAim();
-    if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
-    anchored = held;
-    anchor.Step(held, pad.lx, pad.ly, player.IsSneaking(), dt);
+    if (leaning != anchored) spdlog::info("Cover: lean mode {}", leaning ? "on" : "off");
+    anchored = leaning;
+    anchor.Step(leaning, pad.lx, pad.ly, player.IsSneaking(), dt);
     Stand(player, anchor.Up());
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
@@ -231,6 +244,8 @@ CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
+    button.Reset();
+    ResetCoverTest();
     anchored = fired = checked = stood = false;
     moved = nullptr;
     shots = 0;

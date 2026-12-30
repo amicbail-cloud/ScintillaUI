@@ -33,6 +33,24 @@ int main() {
     CHECK(!a.Up());
     run(false, 0, 0, false);
     CHECK(a.Amount() == 0 && a.View() == 0);
+    TapHold button;
+    const auto step = [&](bool down, int frames) {
+        TapHold::Press last;
+        for (int i = 0; i < frames; ++i) last = button.Step(down, 0.016);
+        return last;
+    };
+    CHECK(!step(false, 5).tapped);                       // nothing pressed, nothing tapped
+    CHECK(!step(true, 5).holding);                       // too short to be a hold yet
+    CHECK(step(false, 1).tapped);                        // let go quickly: a tap
+    CHECK(!step(false, 1).tapped);                       // once only
+    CHECK(step(true, 30).holding);
+    const auto after = step(false, 1);
+    CHECK(!after.tapped && !after.holding);              // a hold is never also a tap
+    step(true, 5);
+    button.Reset();
+    CHECK(!step(false, 1).tapped);                       // a menu in between forgets the press
+    CHECK(EdgeType(0x40000002u) == 2 && EdgeType(0x80000006u) == 6);
+
     std::printf("cover tests passed\n");
     return 0;
 }
