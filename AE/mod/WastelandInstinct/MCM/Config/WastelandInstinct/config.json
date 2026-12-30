@@ -444,7 +444,7 @@
           "id": "iDamageNumberSize:Main",
           "text": "Damage number size (%)",
           "type": "slider",
-          "help": "How large the damage numbers are. 100 is standard.",
+          "help": "How large the damage numbers are. 50 is the default.",
           "valueOptions": {
             "min": 50,
             "max": 200,

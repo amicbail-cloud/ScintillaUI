@@ -22,7 +22,7 @@ void SendSettings() {
         const Scintilla::Ini none;
         const auto& own = Scintilla::Setting(defaults, overrides, "bUseDefaults", 0, 1) ? none : overrides;
         damageNumbers = Scintilla::Setting(defaults, own, "bDamageNumbers", 1, 1) != 0;
-        damageNumberSize = std::max(50, Scintilla::Setting(defaults, own, "iDamageNumberSize", 100, 200));
+        damageNumberSize = std::max(50, Scintilla::Setting(defaults, own, "iDamageNumberSize", 50, 200));
     }
     dropMarkers = settings.value("legendaryDropMarkers", true);
     dialogueBox = settings.value("dialogueBox", true);

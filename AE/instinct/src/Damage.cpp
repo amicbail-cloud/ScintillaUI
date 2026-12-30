@@ -7,7 +7,7 @@
 namespace Scintilla::Plugin {
 namespace {
 std::atomic<bool> numbers{true};
-int sizePercent = 100;
+int sizePercent = 50;
 ULONGLONG showingUntil = 0;
 constexpr ULONGLONG kShownMs = 1800;  // a little longer than the page takes to fade one out
 
@@ -56,7 +56,7 @@ void ConfigureDamage(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         return fallback;
     };
     numbers = choice("bDamageNumbers", 1) != 0;
-    sizePercent = std::clamp(choice("iDamageNumberSize", 100), 50, 200);
+    sizePercent = std::clamp(choice("iDamageNumberSize", 50), 50, 200);
 }
 
 bool DamageShowing() { return showingUntil != 0 && GetTickCount64() < showingUntil; }
