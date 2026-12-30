@@ -198,6 +198,15 @@
           }
         },
         {
+          "id": "bTrackerOnComplete:Main",
+          "text": "Tracker only on completion",
+          "type": "switcher",
+          "help": "The quest tracker stays out of the way until you finish an objective or a quest, then shows for a few seconds. Overrides Dynamic and Always on; Always off still hides it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iCompanions:Main",
           "text": "Companions",
           "type": "dropdown",
@@ -477,6 +486,20 @@
               "Off (original appearance)",
               "Subtle shadow",
               "Strong shadow"
+            ]
+          }
+        },
+        {
+          "id": "iIconShadow:Main",
+          "text": "Icon shadow",
+          "type": "dropdown",
+          "help": "A dark shadow behind icons and figures so they read against bright ground.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Off",
+              "Soft",
+              "Strong"
             ]
           }
         },

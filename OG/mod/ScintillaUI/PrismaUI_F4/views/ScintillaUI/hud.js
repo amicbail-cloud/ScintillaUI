@@ -291,17 +291,9 @@
     var layer = function(cls) {
       return '<g data-bar="' + w + "," + h / 2 + '"><path class="' + cls + '" d=""/></g>';
     };
-    var stop = function(at, colour, opacity) {
-      return '<stop offset="' + at + '" stop-color="' + colour + '"' + (opacity === undefined ? "" : ' stop-opacity="' + opacity + '"') + "/>";
-    };
-    // The fill brightens towards its end, and a soft shade along both edges rounds it.
-    var tones = key === "hp" ? ["#311915", "#8a4634"] : ["#242d38", "#587699"];
-    return '<svg viewBox="0 0 ' + w + " " + h + '"><defs>' +
-      '<linearGradient id="gr-' + key + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + w + '" y2="0">' + stop(0, tones[0]) + stop(1, tones[1]) + "</linearGradient>" +
-      '<linearGradient id="gr-shade-' + key + '" x1="0" y1="0" x2="0" y2="1">' + stop(0, "#000", .42) + stop(.45, "#000", 0) + stop(1, "#000", .36) + "</linearGradient>" +
-      (key === "hp" ? stripes("hz-hp", "#1a110b", "#a58a63") : stripes("hz-ap", "#16110f", "#5e6470")) + "</defs>" +
+    // Plain strokes only. The in-game renderer painted a gradient laid over the bar as solid black.
+    return '<svg viewBox="0 0 ' + w + " " + h + '">' +
       layer("trk") + layer("ghost") + layer("val") + layer("bite") +
-      '<rect width="' + w + '" height="' + h + '" fill="url(#gr-shade-' + key + ')"/>' +
       '<rect class="fort" x="-2.5" y="-2.5" width="' + (w + 5) + '" height="' + (h + 5) + '"/>' +
       '<clipPath id="kc-' + key + '"><rect class="clip" width="0" height="0"/></clipPath></svg>';
   }
@@ -329,11 +321,6 @@
       '</g>' +
       '</svg>') +
       '<small><span class="lbl">' + KLABEL[key] + '</span><b></b></small>';
-    // The bar fills are named here, not in a style sheet: the in-game renderer would look for them in the sheet itself.
-    if (isBar) {
-      el.querySelector(".val").style.stroke = "url(#gr-" + key + ")";
-      el.querySelector(".bite").style.stroke = "url(#hz-" + key + ")";
-    }
     var layer = function(c) {
       var p = el.querySelector("." + c);
       return p ? p.parentNode : null;
@@ -998,6 +985,7 @@
 
   function notify(text, sub, kind, life, iconKey) {
     kind = kind || "item";
+    if (kind === "quest" && /^Objective completed/.test(sub || "")) finished();
     var feed = $("feed"),
       li = document.createElement("li");
     li.className = "fi " + kind;
@@ -1098,8 +1086,17 @@
     bannerTimer = setTimeout(nextBanner, it[1] + 350);
   }
 
+  // Something has been finished: the one thing that brings up a tracker set to show only then.
+  var finishedCount = 0;
+  function finished() {
+    finishedCount++;
+    wakeCalm("tracker");
+    if (S.settings) applyModes();
+  }
+
   function quest(q) {
     wakeCalm("tracker");
+    if (q.tone === "good" || (q.objectives || []).some(function(o) { return o.done && o.just; })) finished();
     /* as in EmberUI: turning notices off turns quest notices off too, and at most four wait their turn */
     if (S.settings.showFeed === false || bannerQ.length >= 4) return;
     var ms = q.ms || (q.panel ? 8000 : 6500);
@@ -2071,6 +2068,7 @@
       var was = li.classList.contains("done");
       li.classList.toggle("done", !!o.done);
       if (o.done && !was && !fresh) {
+        finished();
         li.classList.remove("justdone");
         void li.offsetWidth;
         li.classList.add("justdone");
@@ -3315,6 +3313,7 @@
     showLevelBar: true,
     hudProfile: "rustlight",
     textColour: "cream",
+    iconShadow: "soft",
     clock24: false,
     textReadability: "off",
     levelUpBanner: true,
@@ -3415,12 +3414,17 @@
       var key = row[0], el = document.querySelector(row[1]), mode = modes[key] || "dynamic";
       if (!el) return;
       var state = dynamic[key] || (dynamic[key] = {sig: undefined, until: 0, needed: false});
-      var sig = JSON.stringify(SIGNATURE[key] ? SIGNATURE[key]() : null);
+      var done = mode === "completion";
+      var sig = JSON.stringify(done ? finishedCount : SIGNATURE[key] ? SIGNATURE[key]() : null);
       var needed = NEEDED[key] ? !!NEEDED[key]() : false;
-      if (sig !== state.sig || (state.needed && !needed)) state.until = now + hold;
+      // Waiting for a completion, there is nothing to show until one happens.
+      if (done) {
+        if (state.done === undefined) state.done = 0;
+        if (finishedCount !== state.done) { state.done = finishedCount; state.until = now + Math.max(hold, 8000); }
+      } else if (sig !== state.sig || (state.needed && !needed)) state.until = now + hold;
       state.sig = sig;
       state.needed = needed;
-      var hide = mode === "dynamic" && !needed && now >= state.until;
+      var hide = (done || (mode === "dynamic" && !needed)) && now >= state.until;
       state.hide = hide;
       if (key === "status") {
         el.classList.toggle("status-off", mode === "off");
@@ -3430,7 +3434,7 @@
         el.classList.toggle("el-on", mode === "on");
         el.classList.toggle("dyn-hide", hide);
       }
-      if (mode === "dynamic" && !needed && now < state.until) next = Math.min(next, state.until);
+      if ((done || (mode === "dynamic" && !needed)) && now < state.until) next = Math.min(next, state.until);
       // effect timers count down in the page, so look again while any are running
       if (mode === "dynamic" && key === "effects" && S.effects.length) next = Math.min(next, now + 1000);
     });
@@ -3584,6 +3588,10 @@
     }
     if (x.showWeaponLegendary !== undefined) setWeaponLegendary(S.weaponLegendary);
     updateCalm();
+    if (x.iconShadow !== undefined) {
+      S.settings.iconShadow = ["off", "soft", "strong"].indexOf(x.iconShadow) >= 0 ? x.iconShadow : "soft";
+      stage.setAttribute("data-iconshadow", S.settings.iconShadow);
+    }
     if (x.textColour !== undefined) {
       S.settings.textColour = ["cream", "sage", "white"].indexOf(x.textColour) >= 0 ? x.textColour : "cream";
       stage.setAttribute("data-ink", S.settings.textColour);

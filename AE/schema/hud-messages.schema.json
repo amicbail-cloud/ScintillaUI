@@ -419,7 +419,8 @@
               "enum": [
                 "dynamic",
                 "on",
-                "off"
+                "off",
+                "completion"
               ]
             },
             "companions": {
@@ -665,6 +666,10 @@
         },
         "fallUIIcons": {
           "type": "boolean"
+        },
+        "iconShadow": {
+          "enum": ["off", "soft", "strong"],
+          "description": "The shadow behind icons and figures (MCM Icon shadow)."
         },
         "textColour": {
           "enum": ["cream", "sage", "white"],

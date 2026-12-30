@@ -237,6 +237,11 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["hudProfile"] = profiles[get("iHudProfile", 0, 1)];
     const char* inks[] = {"cream", "sage", "white"};
     settings["textColour"] = inks[get("iTextColour", 0, 2)];
+    const char* shadows[] = {"off", "soft", "strong"};
+    settings["iconShadow"] = shadows[get("iIconShadow", 1, 2)];
+    // Unless the tracker is turned off, it can wait for something to be completed, whatever Show everything says.
+    if (get("bTrackerOnComplete", 1, 1) != 0 && settings["elements"]["tracker"] != "off")
+        settings["elements"]["tracker"] = "completion";
     const char* weights[] = {"near", "always", "never"};
     const char* mutations[] = {"bar", "feed", "off"};
     const char* readability[] = {"off", "subtle", "strong"};

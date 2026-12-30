@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
                                 {{"iShowWeight", 99}, {"bMineWarnings", -1}});
     Check(invalid.value("showWeight", "") == "always" && !invalid.value("mineWarnings", true),
           "Out-of-range override preserves valid default");
-    Check(settings.size() == 65 && settings.value("textColour", std::string{}) == "cream" && settings.value("hudProfile", std::string{}) == "rustlight" && settings.value("questPanel", false) && settings.value("favouritesRightOnly", false) && settings.value("favouritesSpeed", 0) == 25 && settings.value("transferMenu", false) && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
+    Check(settings.size() == 66 && settings.value("textColour", std::string{}) == "cream" && settings.value("hudProfile", std::string{}) == "rustlight" && settings.value("questPanel", false) && settings.value("favouritesRightOnly", false) && settings.value("favouritesSpeed", 0) == 25 && settings.value("transferMenu", false) && settings.value("favouritesWheel", false) && settings.value("hitMarkerOpacity", 0.0) == 1.0 && settings.value("idleOpacity", 0.0) == 0.85 && settings.value("survivalEnemyMarkers", true) == false &&
           settings.value("showWeaponLegendary", false) == true && settings.value("showArmorWheel", false) == true,
           "All HUD settings supplied with safe defaults");
     Check(DialogueText("<font color='#ff0000'>Fine.</font> 2 < 3", 0, 0) == "Fine. 2 < 3" &&

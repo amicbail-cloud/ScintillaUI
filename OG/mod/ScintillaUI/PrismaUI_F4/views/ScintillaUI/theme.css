@@ -162,4 +162,10 @@
 .lt-row:not(.sel) .lt-band{background:linear-gradient(90deg,rgba(14,8,5,.46),rgba(14,8,5,.24) 55%,rgba(14,8,5,0))}
 .lt-row:not(.sel) .lt-body{opacity:1}
 /* the quest tracker sits where the loot header goes, so it steps aside while something is being looted */
-.stage.looting #tracker,.stage.looting #chal{opacity:0!important}
+.stage.looting #tracker,.stage.looting #chal,.stage.modes.looting #tracker.el-on.show{opacity:0!important}
+
+/* a shadow behind icons and figures, the same one the compass marks use (MCM Icon shadow) */
+.stage[data-iconshadow="soft"]{--fig-shadow:drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px rgba(0,0,0,.85))}
+.stage[data-iconshadow="strong"]{--fig-shadow:drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000) drop-shadow(0 2px 3px #000)}
+.stage[data-iconshadow="soft"] :is(.core:not(.bar)>svg,.fx svg,.cgi svg,.lfig,#wIcon,.st-eye,.sc-fig svg,.lt-bag,.lt-ci,#clockIco,.sa-ico),
+.stage[data-iconshadow="strong"] :is(.core:not(.bar)>svg,.fx svg,.cgi svg,.lfig,#wIcon,.st-eye,.sc-fig svg,.lt-bag,.lt-ci,#clockIco,.sa-ico){filter:var(--fig-shadow)}

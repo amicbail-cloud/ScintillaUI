@@ -231,6 +231,24 @@ class HudTests(unittest.TestCase):
             self.send({"settings": {"calmRules": {"cross": "hide"}}})
             self.assertFalse(self.page.locator(selector).evaluate("e => !!e.closest('.ctx-hide')"), selector)
 
+    def test_tracker_waits_for_a_completion_even_with_everything_on(self):
+        self.page.clock.install()
+        hidden = lambda: self.page.locator("#tracker").evaluate("e => e.classList.contains('dyn-hide')")
+        goal = {"t": "Find the door", "done": False}
+        self.send({"snapshot": True, "combat": False, "settings": {"calmDelay": 1, "elements": {"tracker": "completion"}},
+                   "tracker": {"title": "Test quest", "objectives": [goal]}})
+        self.assertTrue(hidden(), "Nothing has been completed yet")
+        self.send({"tracker": {"title": "Test quest", "objectives": [goal, {"t": "Open it", "done": False}]}})
+        self.assertTrue(hidden(), "A new objective is not a completion")
+        self.send({"notify": {"text": "Find the door", "sub": "Objective completed \u00b7 Test quest", "kind": "quest"}})
+        self.assertFalse(hidden())
+        self.page.clock.fast_forward(9000)
+        self.assertTrue(hidden())
+        self.send({"quest": {"title": "Test quest", "eyebrow": "Quest completed", "tone": "good"}})
+        self.assertFalse(hidden())
+        self.send({"loot": {"name": "Body", "items": [{"name": "Stimpak", "count": 1}]}})
+        self.assertEqual(self.page.locator("#tracker").evaluate("e => getComputedStyle(e).opacity"), "0")
+
     def test_calm_real_wakes_low_health_and_context_priority(self):
         self.page.clock.install()
         rules = {key: "hide" for key in ("vitals", "compass", "kit", "party", "tracker", "effects", "cross")}
