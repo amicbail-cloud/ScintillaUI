@@ -15,6 +15,7 @@
 // Where to hook, and the check that the calls are what we expect, follow Fusion Framework's CrosshairPick
 // (github.com/wushen233/fusion-framework-fo4, GPL-3.0).
 namespace Scintilla::Plugin {
+double Flat(const RE::NiPoint3& a, const RE::NiPoint3& b);
 namespace {
 using namespace Scintilla::Select;
 
@@ -71,8 +72,22 @@ std::optional<double> Usable(RE::PlayerCharacter& player, RE::TESObjectREFR& ref
     }
 }
 
-bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref);
+bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref);
 
+bool Body(RE::TESObjectREFR& ref) {
+    auto* actor = ref.As<RE::Actor>();
+    return actor && actor->IsDead(false);
+}
+
+// Where a thing is. A body can slide or fly a long way from where its owner fell, so it is found by its hips.
+RE::NiPoint3 Where(RE::TESObjectREFR& ref) {
+    if (Body(ref))
+        if (auto* model = ref.Get3D()) {
+            static const RE::BSFixedString hips{"COM"};
+            if (const auto* node = model->GetObjectByName(hips)) return node->world.translate;
+        }
+    return ref.data.location;
+}
 // Whether it is something a loot list would show.
 bool Listed(const RE::TESBoundObject& object) {
     using Form = RE::ENUM_FORM_ID;
@@ -82,6 +97,14 @@ bool Listed(const RE::TESBoundObject& object) {
         return !weapon.weaponData.flags.all(RE::WEAPON_FLAGS::kNotPlayable);
     }
     return true;
+}
+
+// The point looked for to know nothing stands in the way. A body's is lifted clear of the ground it lies on.
+RE::NiPoint3 Sighted(RE::TESObjectREFR& ref) {
+    if (!Body(ref)) return ref.Get3D()->worldBound.center;
+    auto at = Where(ref);
+    at.z += 15.0F;
+    return at;
 }
 
 // False only when the game has its contents and there is nothing to take.
@@ -168,9 +191,9 @@ void Label(RE::PlayerCharacter& player, const RE::NiCamera* view) {
     FloatName(at);
 }
 
-bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref) {
+bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     const auto& a = player.data.location;
-    const auto& b = ref.data.location;
+    const auto b = Where(ref);
     return std::hypot(a.x - b.x, a.y - b.y) <= kReach && std::abs(a.z + 60.0F - b.z) <= kReach;
 }
 
@@ -179,7 +202,12 @@ void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
                                                                 : RE::ObjectRefHandle{};
 }
 
+// How often the game has asked what is under the crosshair, and how often there was anything there at all.
+unsigned asked = 0, askedSolid = 0;
+
 RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
+    ++asked;
+    if (object) ++askedSolid;
     auto* found = activateOriginal(object);
     overrode = false;
     if (!watching) return found;
@@ -215,6 +243,27 @@ bool CallsOrChains(std::uintptr_t site, std::uintptr_t target) {
     return VirtualQuery(reinterpret_cast<const void*>(site), &game, sizeof(game)) &&
         VirtualQuery(reinterpret_cast<const void*>(callee), &memory, sizeof(memory)) && memory.State == MEM_COMMIT &&
         memory.AllocationBase != game.AllocationBase;
+}
+
+// For the log: whether the game takes up a body that is offered, or never asks while standing over it.
+void Watch(RE::PlayerCharacter& player) {
+    static std::uint32_t watched = 0;
+    static int looks = 0, told = 0;
+    const auto ref = offered.get();
+    if (!ref || !Body(*ref) || offeredID != watched) {
+        watched = ref && Body(*ref) ? offeredID : 0;
+        looks = 0;
+        asked = askedSolid = 0;
+        return;
+    }
+    if (++looks != 10 || told >= 30) return;  // a second after it was first offered
+    ++told;
+    const auto taken = shown.get();
+    const auto at = Where(*ref);
+    spdlog::info("Select: body {:08X} {} by the game's prompt (asked {} times, {} with something under the crosshair, "
+        "{:.0f} away, {:.0f} below, sneaking {})", offeredID,
+        taken && taken->GetFormID() == offeredID ? "taken up" : "NOT taken up", asked, askedSolid,
+        Flat(player.data.location, at), player.data.location.z - at.z, player.IsSneaking());
 }
 
 bool Busy() {
@@ -375,10 +424,13 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         if (!ref || !InReach(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
         const auto penalty = Usable(player, *ref);
         if (!penalty || !Worth(*ref)) return RE::BSContainer::ForEachResult::kContinue;
-        const auto& p = ref->data.location;
+        const auto p = Where(*ref);
         const double dx = p.x - at.x, dy = p.y - at.y, flat = std::hypot(dx, dy);
         const double side = flat < 1.0 ? 0.0 : std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
-        found.push_back({ref->GetFormID(), std::abs(side), flat, *penalty, side});
+        // A body at your feet counts even when it is well off to the side.
+        const bool underfoot = flat < 100.0 && std::abs(side) < 1.9 && Body(*ref);
+        const double off = underfoot ? std::min(std::abs(side), kCone * 0.5) : std::abs(side);
+        found.push_back({ref->GetFormID(), off, flat, *penalty, side});
         refs.push_back(ref);
         return RE::BSContainer::ForEachResult::kContinue;
     });
@@ -386,7 +438,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     const auto seen = [&](std::uint32_t id) {
         for (std::size_t i = 0; i < found.size(); ++i)
             if (found[i].id == id)
-                return CanSee(player, *refs[i], head, refs[i]->Get3D()->worldBound.center) ? refs[i] : nullptr;
+                return CanSee(player, *refs[i], head, Sighted(*refs[i])) ? refs[i] : nullptr;
         return static_cast<RE::TESObjectREFR*>(nullptr);
     };
     const auto offer = [&](RE::TESObjectREFR* ref, std::uint32_t id) {
@@ -434,8 +486,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         std::size_t i = 0;
         while (i < found.size() && found[i].id != id) ++i;
         auto* ref = refs[i];
-        const auto& centre = ref->Get3D()->worldBound.center;
-        if (CanSee(player, *ref, head, centre)) {
+        if (CanSee(player, *ref, head, Sighted(*ref))) {
             chosen = id;
             offer(ref, id);
             break;
@@ -445,6 +496,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     }
     if (!chosen) offered = {};
     offeredID = chosen;
+    Watch(player);
 }
 
 std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player) {
