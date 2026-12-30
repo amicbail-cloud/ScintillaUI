@@ -39,28 +39,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #lockMark.limb .outer { left: -13px; top: -13px; width: 26px; height: 26px; }
 @keyframes orbPulse { from { transform: scale(.85); } to { transform: scale(1.15); } }
 @keyframes orbTurn { to { transform: rotate(360deg); } }
-#lockMark .odds { position: absolute; display: none; white-space: pre; font-size: 22px; font-weight: 600; color: #fff;
-  text-shadow: 0 0 3px #000, 0 1px 4px #000; }
-/* What is helping or hurting the shot. Each has an arrow as well as its colour, so white still says which. */
-.factor { position: absolute; width: 42px; height: 42px; border-radius: 50%; background: rgba(0,0,0,.55);
-  opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; }
-.factor svg { position: absolute; left: 0; top: 0; width: 42px; height: 42px; overflow: visible; fill: none;
-  stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.factor svg .solid { fill: currentColor; stroke: none; }
-.factor svg .tick { fill: currentColor; stroke: #000; stroke-width: 1.5; }
-.factor.helps { color: #7ee07a; }
-.factor.hurts { color: #ff6b5e; }
-.factor.plain { color: #fff; }
-/* Expanded: what each is worth, beside it. */
-.factor b { display: none; position: absolute; left: 50px; top: 8px; white-space: nowrap; font-size: 20px; font-weight: 600;
-  text-shadow: 0 0 3px #000, 0 1px 4px #000; }
-.factor.worth b { display: block; }
-.factor.base { background: none; color: #fff; }
-.factor.base svg { display: none; }
-.factor.base b { display: block; left: 6px; }
-/* A perk effect on offer, to the left of the ring, with its chance. */
-.factor.offer { color: #ffb347; }
-.factor.offer b { display: block; left: auto; right: 48px; }
+/* The chance of a shot landing, sitting on the edge of the ring. */
+#lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;
+  padding: 2px 11px 3px; border-radius: 16px; background: rgba(16,20,26,.86); transform: translate(-50%, -50%); }
+/* What is helping or hurting the shot, in a corner or along an edge of the screen. */
+#panel { position: absolute; display: none; overflow: visible; pointer-events: none; z-index: 40; }
 </style>
 </head>
 <body>
@@ -92,116 +75,138 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     }
     return [arcs + ticks, dots];
   }
-  // Drawn on a 34 square, shown a little larger.
-  var shapes = {
-    across: '<circle class="solid" cx="20" cy="9" r="2.6"/><path d="M18 13l-3 7 5 3-1 6M15 20l-3 5H8M18 14l-6 2v4M18 14l3 5h5"/>',
-    move: '<ellipse class="solid" cx="12" cy="13" rx="3" ry="5"/><circle class="solid" cx="12" cy="21" r="2"/>'
-      + '<ellipse class="solid" cx="22" cy="18" rx="3" ry="5"/><circle class="solid" cx="22" cy="26" r="2"/>',
-    aim: '<path d="M11 8h12M11 26h12M13 8c0 5 4 6 4 9s-4 4-4 9M21 8c0 5-4 6-4 9s4 4 4 9"/>',
-    crouch: '<circle class="solid" cx="18" cy="9" r="2.8"/><path d="M17 13l-4 8 8 1v6M13 21l-4 6h-2M17 14l4 4h5"/>',
-    range: '<path d="M7 21L21 7l6 6-14 14zM12 16l3 3M16 12l2 2M20 8"/>',
-    scope: '<circle cx="17" cy="17" r="8"/><path d="M17 6v7M17 21v7M6 17h7M21 17h7"/>',
-    jump: '<circle class="solid" cx="18" cy="6" r="2.8"/><path d="M17 10l-1 9 6 3-2 6M16 19l-5 4 1 5M17 12l-7-3M17 12l8-4M8 31h18"/>',
-    still: '<circle class="solid" cx="17" cy="8" r="2.8"/><path d="M17 11v10M17 21l-4 9M17 21l4 9M11 18l6-4 6 4"/>',
-    braced: '<path d="M8 5v24M8 11h5M8 17h5M8 23h5"/><circle class="solid" cx="23" cy="10" r="2.8"/><path d="M22 14l-5 6 6 3v6M20 15l-7 1"/>',
-    tight: '<path d="M7 6v22M27 6v22M11 17h12M14 13l-3 4 3 4M20 13l3 4-3 4"/>',
-    close: '<circle cx="17" cy="17" r="10"/><circle cx="17" cy="17" r="4.5"/><circle class="solid" cx="17" cy="17" r="1.6"/>',
-    breath: '<path d="M6 13h15a3.5 3.5 0 1 0-3.5-3.5M6 18h20a3.5 3.5 0 1 1-3.5 3.5M6 23h9a3 3 0 1 1-3 3"/>',
-    arm: '<path d="M8 27l7-8-3-3 5-2-1-4 8-4M19 17l6 2 2 7"/>',
-    cover: '<path d="M6 30V17h13v13M6 23h13M12 17v6"/><circle class="solid" cx="23" cy="10" r="2.8"/><path d="M23 14v7"/>',
-    size: '<circle class="solid" cx="11" cy="10" r="2"/><path d="M11 13v8M8 28l3-7 3 7"/><circle class="solid" cx="23" cy="8" r="3"/><path d="M23 12v10M18 30l5-8 5 8M18 16h10"/>',
-    part: '<circle cx="17" cy="11" r="6"/><path d="M17 2v5M17 15v5M8 11h5M21 11h5M9 30c0-5 4-7 8-7s8 2 8 7"/>',
-    down: '<circle class="solid" cx="8" cy="21" r="2.8"/><path d="M11 22h9l5-6M20 22l7 4M5 29h25"/>',
-    unaware: '<path d="M5 17c4-6 8-8 12-8s8 2 12 8c-4 6-8 8-12 8s-8-2-12-8zM8 28L27 6"/>',
-    busy: '<circle class="solid" cx="10" cy="11" r="2.8"/><circle class="solid" cx="24" cy="11" r="2.8"/><path d="M10 15v8l-3 6M10 23l3 6M24 15v8l-3 6M24 23l3 6M11 18h12"/>',
-    dog: '<path d="M7 14l3-8 5 6h4l5-6 3 8v7l-6 7h-8l-6-7z"/><circle class="solid" cx="13" cy="17" r="1.5"/><circle class="solid" cx="21" cy="17" r="1.5"/><path d="M15 23h4"/>',
-    vats: '<path d="M6 11V6h5M23 6h5v5M28 23v5h-5M11 28H6v-5M11 14l6 9 6-9"/>',
-    stalker: '<path d="M22 6a11 11 0 1 0 6 17a9 9 0 0 1-6-17zM25 9l3 3M28 9l-3 3"/>',
-    mentats: '<path d="M11 23l12-12a5 5 0 0 0-7-7L4 16a5 5 0 0 0 7 7zM10 10l7 7"/>',
-    gun: '<path d="M22 8a6 6 0 0 0-7 8l-7 7a2.5 2.5 0 0 0 3.5 3.5l7-7a6 6 0 0 0 8-7l-4 4-4-1-1-4z"/>',
-    perk: '<path class="solid" d="M17 6l3.2 6.8 7.3.9-5.4 5 1.4 7.3-6.5-3.7-6.5 3.7 1.4-7.3-5.4-5 7.3-.9z"/>'
+  // Each icon is drawn on a 24 square, with the name Expanded shows beside it.
+  function dot(x, y, r) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="currentColor" stroke="none"/>'; }
+  function path(d) { return '<path d="' + d + '"/>'; }
+  function ring(x, y, r) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '"/>'; }
+  var frame = path("M2 6V2h4M18 2h4v4M22 18v4h-4M6 22H2v-4");
+  var icons = {
+    sweet: ["Sweet spot", path("M16 2l6 6L8 22l-6-6zM13.5 4.5L16 7M10 8l1.8 1.8M7 11l2.5 2.5")],
+    still: ["Still target", dot(12, 4.5, 2.4) + path("M12 8v7M12 15l-3 7M12 15l3 7M7 13l5-4 5 4")],
+    close: ["Close range", ring(12, 12, 10) + ring(12, 12, 5) + dot(12, 12, 1.8)],
+    crouch: ["Crouching", dot(14, 5, 2.4) + path("M12 9l-4 6 6 2-1 5M8 15l-3 6M12 10l5 4 3-1")],
+    braced: ["Braced on cover", path("M4 2v20M4 7h4M4 13h4M4 19h4M14 9l-4 5 5 2v6M15 11l-6 1") + dot(17, 5, 2.4)],
+    tight: ["Tight space", path("M3 3v18M21 3v18M7 12h10M10 8l-3 4 3 4M14 8l3 4-3 4")],
+    breath: ["Holding breath", path("M12 3v8M12 8l-3 3M12 8l3 3M9 8c-4 0-6 6-6 11 3 2 6 1 6-2zM15 8c4 0 6 6 6 11-3 2-6 1-6-2z")],
+    unaware: ["Not noticed you", path("M2 12c3-4.5 6-6 10-6s7 1.5 10 6c-3 4.5-6 6-10 6s-7-1.5-10-6zM4 21L20 3")],
+    dog: ["Dogmeat holding", path("M4 10l2-7 4 5h4l4-5 2 7v5l-5 6H9l-5-6zM11 18h2") + dot(9, 13, 1.2) + dot(15, 13, 1.2)],
+    down: ["Down or staggered", dot(4.5, 14, 2.4) + path("M7 15h7l3-4M14 15l6 3M2 21h20")],
+    busy: ["Target busy", dot(6, 6, 2.4) + dot(18, 6, 2.4) + path("M6 9v7l-3 5M6 16l3 5M18 9v7l-3 5M18 16l3 5M6 12h12")],
+    large: ["Large target", frame + ring(12, 12, 8.5) + ring(12, 12, 4.8) + dot(12, 12, 1.6)],
+    small: ["Small target", frame + ring(12, 12, 3.2) + dot(12, 12, 1.2)],
+    vats: ["V.A.T.S. Enhanced", path("M2 7V2h5M17 2h5v5M22 17v5h-5M7 22H2v-5M7 8l5 9 5-9")],
+    stalker: ["Stalker's weapon", path("M15 3a9.5 9.5 0 1 0 6 14a8 8 0 0 1-6-14zM18 4l3 3M21 4l-3 3")],
+    mentats: ["Orange Mentats", path("M9 20l11-11a3.5 3.5 0 0 0-5-5L4 15a3.5 3.5 0 0 0 5 5zM9.5 9.5l5 5")],
+    sniper: ["Sniper head shot", ring(12, 12, 7.5) + path("M12 1v7M12 16v7M1 12h7M16 12h7")],
+    killshot: ["Killshot", path("M12 2C7 2 4 5.5 4 10c0 3 1.5 4.5 3 5.5V20h10v-4.5c1.5-1 3-2.5 3-5.5 0-4.5-3-8-8-8zM10 20v-3M14 20v-3") + dot(9, 10.5, 1.8) + dot(15, 10.5, 1.8)],
+    focus: ["Concentrated Fire", ring(12, 14, 8) + path("M12 14V9M9 2h6M12 2v4M18 6l2-2")],
+    aware: ["Awareness", path("M2 12c3-4.5 6-6 10-6s7 1.5 10 6c-3 4.5-6 6-10 6s-7-1.5-10-6z") + ring(12, 12, 3)],
+    far: ["Past sweet spot", path("M2 12h17M15 7l5 5-5 5M22 5v14M6 9v6M10 10v4")],
+    walk: ["Walking", path("M7 3c2 0 3 2 3 5s-1 4-3 4-3-2-3-5 1-4 3-4zM17 9c2 0 3 2 3 5s-1 4-3 4-3-2-3-5 1-4 3-4z") + dot(7, 16, 2) + dot(17, 21, 2)],
+    run: ["Running", dot(15, 4, 2.4) + path("M13 8l-3 6 5 3-2 5M10 14l-3 4H2M13 9l-5 1-2 3M13 9l3 4h5")],
+    jump: ["Jumping", dot(12, 3.5, 2.4) + path("M12 7v6l4 2-1 4M12 13l-4 3 1 3M12 9L7 6M12 9l5-3M5 22h14")],
+    aim: ["Aim not settled", path("M6 2h12M6 22h12M8 2c0 5 4 7 4 10s-4 5-4 10M16 2c0 5-4 7-4 10s4 5 4 10")],
+    arm: ["Crippled arm", path("M3 20l6-7-3-3 5-2-1-5 7-2M13 13l5 2 2 6")],
+    bclose: ["Breath too close", path("M2 8h11a3 3 0 1 0-3-3M2 13h16a3 3 0 1 1-3 3M2 18h6M16 4l6 6M22 4l-6 6")],
+    across: ["Target crossing", dot(14, 4, 2.4) + path("M12 8l-2 6 4 3-1 5M10 14l-3 4M12 9l5 4M2 7h5M2 11h4")],
+    cover: ["Target in cover", path("M3 22V11h11v11M3 16h11M8.5 11v5M17 11v7") + dot(17, 6, 2.4)],
+    head: ["Head shot", ring(12, 9, 6) + path("M12 1v4M12 13v4M4 9h4M16 9h4M4 23c0-4 4-5 8-5s8 1 8 5")],
+    armshot: ["Arm shot", path("M4 4l7 3 2 7 7 6") + ring(12.5, 10.5, 5)],
+    leg: ["Leg shot", path("M9 2l1 9 5 5-1 6h5") + ring(12.5, 13.5, 5)],
+    part: ["Body shot", ring(12, 12, 6) + path("M12 2v6M12 16v6M2 12h6M16 12h6")],
+    knockdown: ["Knockdown chance", dot(5, 14, 2.4) + path("M8 15l6 1 3-5M14 16l5 3M2 21h20M11 4l3 5M17 2l1 5")],
+    disarm: ["Disarm chance", path("M3 20l5-5 4 2M12 15l-2 6M13 4h9v4h-5l-1 4h-3zM9 9L6 8M11 5L9 2")],
+    cripple: ["Cripple chance", path("M7 2l4 8-3 3 4 3-2 6M14 2l5 9-2 11M12 14l4-1")],
+    stagger: ["Stagger chance", dot(16, 4, 2.4) + path("M15 8l-4 7 5 3 1 5M11 15l-5 7M14 10l-6 1M15 9l5 4M3 8h4M2 13h3")]
   };
-  // What a hit could bring about now that the aim has been held: knocked down, disarmed, crippled, staggered.
-  var effects = {
-    knockdown: '<circle class="solid" cx="9" cy="21" r="2.8"/><path d="M12 22l9 1 5-6M21 23l7 3M6 28h23M16 9l4 6M23 8l1 6"/>',
-    disarm: '<path d="M7 25l6-6 4 2M17 21l-3 6M19 8h10v4h-6l-1 4h-3zM14 13l-4-2M16 9l-2-4"/>',
-    cripple: '<path d="M11 6l5 9-3 3 4 3-2 8M19 6l5 9-2 14M14 18l4-1"/>',
-    stagger: '<circle class="solid" cx="21" cy="8" r="2.8"/><path d="M20 12l-4 9 6 3 1 6M16 21l-6 8M19 14l-7 1M20 13l6 6M6 12h4M5 17h3"/>'
-  };
-  var offers = {};
-  function showEffects(at, radius) {
-    var list = at && at.fx ? at.fx : [], shown = {};
-    var around = Math.max(108, Math.min(260, radius + 30));
-    for (var i = 0; i < list.length; i++) {
-      var name = list[i][0];
-      if (!effects[name]) continue;
-      var node = offers[name];
-      if (!node) {
-        node = offers[name] = document.createElement("div");
-        node.className = "factor offer";
-        node.innerHTML = '<svg viewBox="0 0 34 34">' + effects[name] + '</svg><b></b>';
-        stage.appendChild(node);
-      }
-      shown[name] = true;
-      var angle = -(30 + i * 30) * Math.PI / 180;
-      node.querySelector("b").textContent = list[i][1] + "%";
-      node.style.left = at.x * 1920 + around * Math.sin(angle) - 21 + "px";
-      node.style.top = at.y * stage.clientHeight - around * Math.cos(angle) - 21 + "px";
-      node.style.opacity = 1;
-    }
-    for (var key in offers) if (!shown[key]) offers[key].style.opacity = 0;
+  var GOOD = "#5fe3a1", BAD = "#ff6f6f", OFFER = "#ffb347";
+
+  function text(x, y, size, anchor, colour, words, weight) {
+    return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600)
+      + '" text-anchor="' + anchor + '" fill="' + colour + '">' + words + '</text>';
   }
-  var badges = {};
-  function badge(name) {
-    if (!badges[name]) {
-      var node = document.createElement("div");
-      node.innerHTML = '<svg viewBox="0 0 34 34">' + (shapes[name] || "") + '<path class="tick"></path></svg><b></b>';
-      stage.appendChild(node);
-      badges[name] = node;
-    }
-    return badges[name];
+  // A number with a dark edge, so it reads where it hangs off its tile.
+  function marked(x, y, size, colour, words) {
+    var at = '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="700" text-anchor="end" ';
+    return at + 'fill="#10141a" stroke="#10141a" stroke-width="4" stroke-linejoin="round">' + words + '</text>'
+      + at + 'fill="' + colour + '">' + words + '</text>';
   }
-  // Curving down from the top of the ring on its right, or in a row in the screen's top right corner. Expanded, each
-  // has a line of its own so its number fits beside it, under the base chance.
-  function showFactors(at, radius) {
-    var list = at && at.f ? at.f : [], shown = {};
-    var around = Math.max(108, Math.min(260, radius + 30));
-    var full = !!at && at.fb !== undefined && !!at.f;
-    if (full) list = [["base", 0, at.fb]].concat(list);
-    for (var i = 0; i < list.length; i++) {
-      var name = list[i][0], good = list[i][1] > 0, base = name === "base";
-      if (!base && !shapes[name]) continue;
-      var node = badge(name), x, y;
-      shown[name] = true;
-      if (full) {
-        if (at.fp) {
-          x = 1920 - 48 - 120;
-          y = 48 + i * 48;
-        } else {
-          var down = -around - 16 + i * 46;
-          x = at.x * 1920 + Math.sqrt(Math.max(around * around - down * down, around * around * .64));
-          y = at.y * stage.clientHeight + down - 21;
-        }
-      } else if (at.fp) {
-        x = 1920 - 48 - 42 - (list.length - 1 - i) * Math.min(50, 620 / list.length);
-        y = 48;
-      } else {
-        // Seven fit round one side, clear of the number under the ring; any more start a ring outside it.
-        var angle = (6 + (i % 7) * 24) * Math.PI / 180, out = around + Math.floor(i / 7) * 48;
-        x = at.x * 1920 + out * Math.sin(angle) - 21;
-        y = at.y * stage.clientHeight - out * Math.cos(angle) - 21;
-      }
-      var worth = list[i][2] || 0;
-      node.className = "factor " + (base ? "base" : (at.fw ? "plain" : good ? "helps" : "hurts") + (full ? " worth" : ""));
-      node.querySelector(".tick").setAttribute("d", base ? "" : good ? "M28 23l5 8h-10z" : "M28 33l5-8h-10z");
-      node.querySelector("b").textContent = !full ? "" : base ? "Base " + worth + "%"
-        : worth === 0 && (name === "range" || name === "still") ? ""
-        : (worth < 0 || (worth === 0 && !good) ? "-" : "+") + Math.abs(worth) + "%";
-      node.style.left = x + "px";
-      node.style.top = y + "px";
-      node.style.opacity = 1;
+  function box(x, y, w, h, r, fill, extra) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + fill + '"'
+      + (extra || "") + '/>';
+  }
+  // A condition on its rounded tile, with what it is worth in the bottom right corner.
+  function tile(item, x, y, size) {
+    var name = item[0], icon = icons[name];
+    var colour = item[3] ? OFFER : item[1] > 0 ? GOOD : BAD;
+    var worth = item[3] ? item[2] + "%" : item[2] ? String(Math.abs(item[2]))
+      : name === "sweet" || name === "still" ? "\u2713" : "";
+    return box(x, y, size, size, size * .24, "#39424f")
+      + '<g style="color:' + colour + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+      + 'stroke-linejoin="round" transform="translate(' + (x + size * .14) + " " + (y + size * .12) + ") scale("
+      + size * .68 / 24 + ')">' + icon[1] + '</g>'
+      + (worth ? marked(x + size + 4, y + size + 3, Math.round(size * .42), colour, worth) : "");
+  }
+  // The score, the bar with the base marked on it, and what is around the shot: the gain or loss from the base.
+  function header(w, hit, base) {
+    var left = 24, long = w - 48, place = function(v) { return left + long * Math.max(0, Math.min(100, v)) / 100; };
+    var from = place(base), to = place(hit), gain = hit - base;
+    var out = text(w / 2, 44, 38, "middle", "#fff", hit + "%", 700) + box(left, 58, long, 8, 4, "#5a6370");
+    var solid = Math.min(from, to) - (gain ? 3 : 0);
+    if (solid > left) out += box(left, 58, solid - left, 8, 4, "#eef2f6");
+    if (gain && Math.abs(to - from) > 1) out += box(Math.min(from, to), 58, Math.abs(to - from), 8, 4, gain > 0 ? GOOD : BAD);
+    out += box(from - 1.5, 53, 3, 18, 1.5, "#fff");
+    var words = "base " + base + "%" + (gain ? ' <tspan fill="' + (gain > 0 ? GOOD : BAD) + '">'
+      + (gain > 0 ? "\u25B2" : "\u25BC") + Math.abs(gain) + "%</tspan>" : "");
+    return out + text(Math.max(96, Math.min(w - 96, from)), 96, 18, "middle", "#dfe5ec", words);
+  }
+
+  // Basic bar (1), icons (2) or expanded details (3), in one of the eight places EmberUI's parts can sit.
+  var panel = null;
+  function showPanel(at) {
+    var on = !!at && at.view > 0 && at.hit !== undefined;
+    if (!on) {
+      if (panel) panel.style.display = "none";
+      return;
     }
-    for (var other in badges) if (!shown[other]) badges[other].style.opacity = 0;
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "panel";
+      stage.appendChild(panel);
+    }
+    panel.style.display = "block";
+    var tall = stage.clientHeight || 1080;
+    var key = JSON.stringify([at.view, at.zone, at.hit, at.fb, at.f, at.fx, at.res, tall]);
+    if (panel._key === key) return;
+    panel._key = key;
+    var items = [], i;
+    var f = at.f || [], fx = at.fx || [];
+    for (i = 0; i < f.length; i++) if (icons[f[i][0]]) items.push([f[i][0], f[i][1], f[i][2], false]);
+    for (i = 0; i < fx.length; i++) if (icons[fx[i][0]]) items.push([fx[i][0], 1, fx[i][1], true]);
+    var w = 360, h = 112, n = items.length, body = "";
+    if (at.view === 2) {
+      var size = n ? Math.min(40, Math.floor((616 - (n - 1) * 10) / n)) : 40;
+      var row = n * size + Math.max(0, n - 1) * 10;
+      w = Math.max(360, row + 40);
+      for (i = 0; i < n; i++) body += tile(items[i], (w - row) / 2 + i * (size + 10), 118, size);
+      if (n) h = 118 + size + 14;
+    } else if (at.view === 3) {
+      for (i = 0; i < n; i++) {
+        var y = 122 + i * 44;
+        body += text(w - 74, y + 24, 20, "end", "#eef2f6", icons[items[i][0]][0]) + tile(items[i], w - 58, y, 34);
+      }
+      if (n) h = 122 + n * 44 + 4;
+    }
+    if (at.res && at.view > 1) {
+      body += text(w / 2, h + 14, 18, "middle", "#dfe5ec", at.res);
+      h += 26;
+    }
+    var zone = Math.max(0, Math.min(7, at.zone | 0));
+    var column = [0, 1, 2, 0, 2, 0, 1, 2][zone], line = [0, 0, 0, 1, 1, 2, 2, 2][zone];
+    panel.style.left = [48, (1920 - w) / 2, 1920 - 48 - w][column] + "px";
+    panel.style.top = [48, (tall - h) / 2, tall - 48 - h][line] + "px";
+    panel.innerHTML = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" style="overflow:visible">'
+      + box(0, 0, w, h, 20, "#10141a", ' fill-opacity=".74"') + header(w, at.hit, at.fb) + body + '</svg>';
   }
 
   window.hudLock = function(data) {
@@ -212,23 +217,21 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       lockMark.innerHTML = '<svg class="spread" viewBox="-10 -10 20 20"><path class="under"></path><path class="line"></path>'
         + '<path class="under dots"></path><path class="line dots"></path></svg>'
         + '<u class="outer"></u><s class="orb"><i></i><i></i></s><b class="odds"></b>';
-      document.getElementById("stage").appendChild(lockMark);
+      stage.appendChild(lockMark);
     }
     lockMark.style.display = at ? "block" : "none";
-    if (!at) {
-      showFactors(null, 0);
-      return;
-    }
+    showPanel(at);
+    if (!at) return;
     // On the head or a limb the orb draws in a little, to sit over the smaller part.
     lockMark.setAttribute("class", at.held ? (at.part && at.part !== "torso" ? "held limb" : "held") : "");
     lockMark.style.left = at.x * 100 + "%";
     lockMark.style.top = at.y * 100 + "%";
     // r is the spread circle's radius as a share of the stage width; hit is the chance of a shot landing.
     var radius = at.r ? Math.round(Math.min(600, Math.max(8, at.r * 1920))) : 0;
-    showFactors(at, radius);
-    showEffects(at, radius);
     var cone = lockMark.children[0], outer = lockMark.children[1], orb = lockMark.children[2], odds = lockMark.children[3];
-    cone.style.display = radius ? "block" : "none";
+    cone.style.display = radius && at.ring !== 0 ? "block" : "none";
+    outer.style.display = at.ring === 0 ? "none" : "block";
+    orb.style.display = at.orb === 0 ? "none" : "block";
     if (radius && cone._r !== radius) {
       cone._r = radius;
       var half = radius + 6, paths = conePath(radius), list = cone.childNodes;
@@ -243,20 +246,14 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     solid(outer, at.ra, .7);
     solid(orb, at.oa, 1);
     solid(odds, at.ta, 1);
-    // With Awareness the target's armour is read out too, with or without the percentage.
-    odds.style.display = at.hit === undefined && !at.res ? "none" : "block";
-    if (at.hit === undefined && !at.res) return;
-    // The icons take the place of the word for the distance.
-    odds.textContent = (at.hit === undefined ? "" : at.hit + "%" + (at.f ? "" : " " + at.band) + (at.part ? " " + at.part : ""))
-      + (at.res ? (at.hit === undefined ? "" : "\n") + at.res : "");
-    var corner = Math.max(20, radius * 0.71) + 6;
-    odds.style.left = corner + "px";
-    odds.style.top = -corner - 20 + "px";
-    // Under the ring when the icons have its right side.
-    if (at.f && !at.fp) {
-      odds.style.left = "-28px";
-      odds.style.top = Math.max(26, radius) + 12 + "px";
-    }
+    // pct is where the number sits on the ring, in degrees clockwise from the top; -1 turns it off.
+    var shown = at.hit !== undefined && at.pct !== undefined && at.pct >= 0;
+    odds.style.display = shown ? "block" : "none";
+    if (!shown) return;
+    odds.textContent = at.hit + "%";
+    var out = Math.max(44, Math.min(400, radius)), turn = at.pct * Math.PI / 180;
+    odds.style.left = out * Math.sin(turn) + "px";
+    odds.style.top = -out * Math.cos(turn) + "px";
   };
 
 })();

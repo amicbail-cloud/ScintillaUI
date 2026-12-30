@@ -80,8 +80,9 @@ double playerSpeed = 0;
 bool breathing = false;                     // holding breath through a scope
 double tapFor = 0;                          // how long the hold button has been down with a scoped gun
 bool spread = true, showOdds = true, badModelLogged = false;
-bool icons = true, iconsCorner = false, iconsWhite = false;  // what is helping or hurting, by the ring or top right
-bool aimReadout = true, aimPercent = true, iconsExpanded = false;
+bool showOrb = true, showRing = true, aimPercent = true;   // the three things at the target
+int percentPlace = 1;                                      // where on the ring the % sits, clockwise from the top
+int panelView = 2, panelZone = 2;                          // off, bar, icons or expanded; one of eight screen spots
 double spreadScale = 1.0;
 
 int hidden = 0;
@@ -313,6 +314,8 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     c.state = ReadTargetState(player, target, held.targetSpeed);
     c.size = CreatureSize(target);
     c.part = PartOdds(target, held.part);
+    c.partName = held.zone == Zone::Head ? "head" : held.zone == Zone::Legs ? "leg"
+        : held.zone == Zone::Torso ? "part" : "armshot";
     c.vatsEnhanced = hand.vatsEnhanced;
     c.stalker = hand.stalker && !player.IsInCombat();
     c.mentats = Mentats(player);
@@ -335,11 +338,13 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
 
     Odds odds;
     // Points a perk adds go on after everything else has grown or shrunk the bar, but before distance.
-    const double points = perkAccuracy
-        ? Scintilla::Perks::Bonus(hand, perks.ranks, aimedPart, held.focus.Ready(), Scintilla::Accuracy::Grown(c))
-        : 0.0;
+    const auto shares = perkAccuracy
+        ? Scintilla::Perks::Shares(hand, perks.ranks, aimedPart, held.focus.Ready(), Scintilla::Accuracy::Grown(c))
+        : std::array<Scintilla::Perks::Share, 4>{};
+    double points = 0;
+    for (const auto& share : shares) points += share.points;
     const double chance = Scintilla::Accuracy::Aim(c, points);
-    odds.base = Scintilla::Accuracy::Breakdown(c, odds.factors, points, percent);
+    odds.base = Scintilla::Accuracy::Breakdown(c, odds.factors, shares, percent);
 
     const double degrees = cone(chance);
     odds.radius = std::max(Scintilla::Accuracy::SpreadRadius(degrees, distance), Scintilla::Accuracy::LeastRadius(size));
@@ -753,31 +758,25 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
             const auto at = [&](int i) { return m[i][0] * side.x + m[i][1] * side.y + m[i][2] * side.z + m[i][3]; };
             if (at(3) > 1e-4) extra = std::format(",\"r\":{:.4f}", std::abs((at(0) / at(3) + 1.0) / 2.0 - x));
         }
-        if (aimReadout && aimPercent && showOdds)
-            extra += std::format(",\"hit\":{},\"band\":\"{}\"", static_cast<int>(std::lround(odds->chance * 100)), odds->band);
-        if (aimReadout && icons) {
-            if (iconsExpanded) extra += std::format(",\"fb\":{}", odds->base);
-            extra += std::format(",\"fp\":{},\"fw\":{},\"f\":[", iconsCorner ? 1 : 0, iconsWhite ? 1 : 0);
-            const char* comma = "";
-            for (const auto& f : odds->factors) {
-                extra += std::format("{}[\"{}\",{},{}]", comma, f.name, f.sign, f.delta);
+        extra += std::format(",\"hit\":{},\"fb\":{},\"f\":[", static_cast<int>(std::lround(odds->chance * 100)), odds->base);
+        const char* comma = "";
+        for (const auto& f : odds->factors) {
+            extra += std::format("{}[\"{}\",{},{}]", comma, f.name, f.sign, f.delta);
+            comma = ",";
+        }
+        extra += "],\"fx\":[";
+        comma = "";
+        for (int i = 0; i < Scintilla::Perks::kEffects; ++i)
+            if (odds->offers[i] > 0) {
+                extra += std::format("{}[\"{}\",{}]", comma,
+                    Scintilla::Perks::Name(static_cast<Scintilla::Perks::Effect>(i)), odds->offers[i]);
                 comma = ",";
             }
-            extra += "]";
-        }
-        if (aimReadout) {
-            extra += ",\"fx\":[";
-            const char* comma = "";
-            for (int i = 0; i < Scintilla::Perks::kEffects; ++i)
-                if (odds->offers[i] > 0) {
-                    extra += std::format("{}[\"{}\",{}]", comma,
-                        Scintilla::Perks::Name(static_cast<Scintilla::Perks::Effect>(i)), odds->offers[i]);
-                    comma = ",";
-                }
-            extra += "]";
-            if (!odds->resists.empty()) extra += std::format(",\"res\":\"{}\"", odds->resists);
-        }
+        extra += "]";
+        if (!odds->resists.empty()) extra += std::format(",\"res\":\"{}\"", odds->resists);
     }
+    extra += std::format(",\"orb\":{},\"ring\":{},\"pct\":{},\"view\":{},\"zone\":{}", showOrb ? 1 : 0, showRing ? 1 : 0,
+        aimPercent && showOdds ? percentPlace * 45 : -1, panelView, panelZone);
     extra += std::format(",\"a\":{:.2f},\"oa\":{:.2f},\"ra\":{:.2f},\"ta\":{:.2f}", coneOpacity, orbOpacity, ringOpacity, textOpacity);
     if (held.committed) extra += std::format(",\"held\":true,\"part\":\"{}\"", ZoneName(held.zone));
     Marker(std::format("{{\"x\":{:.4f},\"y\":{:.4f}{}}}", x, y, extra));
@@ -1120,12 +1119,12 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     if (enabled && noAutoAim) SetAutoAim(!aimingOn);
     ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100));
     meleeWanted = choice("bLockOnMelee", 1) != 0;
-    aimReadout = choice("bAimReadout", 1) != 0;
+    showOrb = choice("bAimOrb", 1) != 0;
+    showRing = choice("bAimRing", 1) != 0;
     aimPercent = choice("bAimPercent", 1) != 0;
-    icons = choice("bAimIcons", 1) != 0;
-    iconsExpanded = choice("bAimIconsExpanded", 0) != 0;
-    iconsCorner = choice("iAimIconsPlace", 0) == 1;
-    iconsWhite = choice("iAimIconsColour", 0) == 1;
+    percentPlace = std::clamp(choice("iAimPercentPlace", 1), 0, 7);
+    panelView = std::clamp(choice("iAimPanelView", 2), 0, 3);
+    panelZone = std::clamp(choice("iAimPanelZone", 2), 0, 7);
     ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
         headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0);
     ConfigureSelect(selectOn && choice("bEasySelection", 1) != 0);

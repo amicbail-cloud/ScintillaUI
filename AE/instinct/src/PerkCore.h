@@ -142,15 +142,24 @@ inline double MoveScale(const Weapon& w, const Ranks& r) {
 // Sniper's steadier scope: the aim settles in half the time.
 inline double SettleScale(const Weapon& w, const Ranks& r) { return w.hasScope && r.sniper >= 1 ? 0.5 : 1.0; }
 
-// Points of hit chance on top of `chance` (0 to 1). `focused` is the aim held steady on one part.
+// What each perk adds on its own, under its icon's name.
+struct Share {
+    const char* name;
+    double points;
+};
+
+// Points of hit chance on top of `chance` (0 to 1), perk by perk. `focused` is the aim held steady on one part.
+inline std::array<Share, 4> Shares(const Weapon& w, const Ranks& r, Part part, bool focused, double chance) {
+    const bool head = part == Part::Head;
+    return {{{"aware", r.awareness >= 2 ? chance * 0.05 : 0.0},
+        {"focus", !focused ? 0.0 : r.concentrated >= 3 ? 0.20 : r.concentrated >= 1 ? 0.10 : 0.0},
+        {"sniper", head && r.sniper >= 3 && IsRifle(w) && w.hasScope ? 0.25 : 0.0},
+        {"killshot", head && r.killshot ? 0.20 : 0.0}}};
+}
+
 inline double Bonus(const Weapon& w, const Ranks& r, Part part, bool focused, double chance) {
     double bonus = 0;
-    if (r.awareness >= 2) bonus += chance * 0.05;
-    if (focused) bonus += r.concentrated >= 3 ? 0.20 : r.concentrated >= 1 ? 0.10 : 0.0;
-    if (part == Part::Head) {
-        if (r.sniper >= 3 && IsRifle(w) && w.hasScope) bonus += 0.25;
-        if (r.killshot) bonus += 0.20;
-    }
+    for (const auto& share : Shares(w, r, part, focused, chance)) bonus += share.points;
     return bonus;
 }
 

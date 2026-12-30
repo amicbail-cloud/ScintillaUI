@@ -53,6 +53,7 @@ struct Conditions {
     TargetState state;
     double size = 1;  // by the kind of creature
     double part = 1;  // the body part aimed at, against its torso
+    const char* partName = "part";  // head, arm or leg: what the part figure is for
 
     // What is carried or taken.
     bool vatsEnhanced = false, stalker = false, mentats = false;
@@ -212,17 +213,17 @@ struct Factor {
     int delta = 0;     // points of hit chance, filled by Breakdown
 };
 
-// Everything that is making a difference. "gun", "range" below 1 and "cover" are marked so that Breakdown can treat
-// them in their own places.
+// Everything that is making a difference. "range" below 1 and "cover" are marked so that Breakdown can treat them in
+// their own places. Each name is an icon on screen.
 inline std::vector<Factor> Factors(const Conditions& c) {
     std::vector<Factor> out;
     const auto add = [&](const char* name, double times) {
         if (std::abs(times - 1.0) > 0.005) out.push_back({name, times > 1 ? 1 : -1, times});
     };
-    add("part", c.part);
-    add("size", c.size);
+    add(c.partName, c.part);
+    add(c.size > 1 ? "large" : "small", c.size);
     add("across", Across(c));
-    add(c.jumping ? "jump" : "move", 1.0 - Moving(c));
+    add(c.jumping ? "jump" : c.sprinting || c.playerSpeed >= 3.0 ? "run" : "walk", 1.0 - Moving(c));
     add("aim", 1.0 - 0.30 * std::clamp(c.unsettled, 0.0, 1.0));
     add("arm", std::pow(0.75, std::clamp(c.crippledArms, 0, 2)));
     const Stance stance = StanceOf(c);
@@ -230,7 +231,8 @@ inline std::vector<Factor> Factors(const Conditions& c) {
     add("braced", stance.braced);
     add("tight", stance.tight);
     add("close", CloseUp(c) ? 1.20 : 1.0);
-    add("breath", Breath(c));
+    const double breath = Breath(c);
+    add(breath > 1 ? "breath" : "bclose", breath);
     add(c.state.down ? "down" : c.state.held ? "dog" : c.state.unaware ? "unaware" : "busy", 1.0 + StateBonus(c.state));
     add("vats", c.vatsEnhanced ? 1.33 : 1.0);
     add("stalker", c.stalker ? 2.0 : 1.0);
@@ -259,18 +261,21 @@ inline double Chance(const Conditions& c, double perkPoints = 0) {
     return Aim(c, perkPoints) * (c.cover ? kCoverShare : 1.0);
 }
 
-// Splits the chance shown into a base (a typical gun with nothing helping or hurting) and what each factor adds or takes
-// away, so that base and parts add up. What hurts is counted first. `percent` turns an accuracy into the number shown.
-// Perk points are reported as their own part, and the two optimal conditions that add nothing are listed with 0.
-template <class Percent>
-int Breakdown(const Conditions& c, std::vector<Factor>& factors, double perkPoints, Percent percent) {
+// Points one perk adds, under its icon's name.
+struct Points {
+    const char* name;
+    double points;
+};
+
+// Splits the chance shown into a base (what the player and gun are worth with nothing helping or hurting) and what each
+// condition and perk adds or takes away, so that base and parts add up. What hurts is counted first. `percent` turns an
+// accuracy into the number shown. The two optimal conditions that add nothing are listed with 0.
+template <class Parts, class Percent>
+int Breakdown(const Conditions& c, std::vector<Factor>& factors, const Parts& perks, Percent percent) {
     factors = Factors(c);
-    const double gun = GunPoints(c);
-    Conditions plain = c;
-    plain.sightedCone = -1;
-    const double bare = Built(plain);
     std::vector<Factor> on;  // copies: the list grows as we go
-    double points = 0, built = bare;
+    double points = 0;
+    const double built = Built(c);
     const auto value = [&] {
         double chance = built, range = 1, cover = 1;
         for (const auto& f : on) {
@@ -293,20 +298,19 @@ int Breakdown(const Conditions& c, std::vector<Factor>& factors, double perkPoin
         if (f.sign < 0) { on.push_back(f); step(f); }
     for (auto& f : factors)
         if (f.sign > 0) { on.push_back(f); step(f); }
-    // The gun comes next. A gun close to typical has no icon, so what it is worth goes into the base.
-    Factor mine{"gun", gun > kTypicalGun ? 1 : -1};
-    built = Built(c);
-    step(mine);
-    const bool shown = std::abs(gun - kTypicalGun) >= 3;
-    if (shown) factors.push_back(mine);
-    Factor perk{"perk", 1};
-    points = perkPoints;
-    step(perk);
-    if (perk.delta > 0) factors.push_back(perk);
-    // The two optimal conditions that add nothing still show.
-    if (InRange(c) >= 1.0) factors.push_back({"range", 1});
+    for (const auto& perk : perks) {
+        if (perk.points <= 0) continue;
+        Factor f{perk.name, 1};
+        points += perk.points;
+        step(f);
+        factors.push_back(f);
+    }
+    // Past the sweet spot has an icon of its own; in it, and a target standing still, show though they add nothing.
+    for (auto& f : factors)
+        if (std::string_view(f.name) == "range") f.name = "far";
+    if (InRange(c) >= 1.0) factors.push_back({"sweet", 1});
     if (c.across <= 0.3) factors.push_back({"still", 1});
-    return shown ? base : base + mine.delta;
+    return base;
 }
 
 // The smallest circle allowed, so that even the best shot can miss.

@@ -113,9 +113,9 @@
         },
         {
           "id": "iLockOnTextSeeThrough:Main",
-          "text": "Hit chance text see-through (%)",
+          "text": "% chance see-through (%)",
           "type": "slider",
-          "help": "How see-through the hit chance, distance and body part text is. 0 is solid, 100 hides it.",
+          "help": "How see-through the chance on the ring is. 0 is solid, 100 hides it.",
           "valueOptions": {
             "min": 0,
             "max": 100,
@@ -124,64 +124,82 @@
           }
         },
         {
-          "id": "bAimReadout:Main",
-          "text": "Aim information",
+          "id": "bAimOrb:Main",
+          "text": "Orbs",
           "type": "switcher",
-          "help": "The hit chance and impact icons while locked on. Off hides them all; the ring and orb stay.",
+          "help": "The orb on the body part you are aiming at.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bAimRing:Main",
+          "text": "Ring",
+          "type": "switcher",
+          "help": "The spread circle and the small ring around the orb.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
           "id": "bAimPercent:Main",
-          "text": "Hit chance (%)",
+          "text": "% chance",
           "type": "switcher",
-          "help": "Your overall chance to hit, beside the ring.",
+          "help": "Your chance to hit, sitting on the edge of the ring.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
-          "id": "bAimIcons:Main",
-          "text": "Impact icons",
-          "type": "switcher",
-          "help": "Small icons for what is helping or hurting your shot, in place of the distance word beside the percentage. An arrow up helps, an arrow down hurts.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bAimIconsExpanded:Main",
-          "text": "Impact icons: expanded",
-          "type": "switcher",
-          "help": "Shows your base chance, then how many points each icon adds or takes away. They add up to the hit chance. Needs impact icons on.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "iAimIconsPlace:Main",
-          "text": "Impact icons placement",
+          "id": "iAimPercentPlace:Main",
+          "text": "% chance position",
           "type": "dropdown",
-          "help": "Curved around the top right of the ring, or in a row in the top right corner of the screen.",
+          "help": "Where on the ring the number sits.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
-              "Around the ring",
-              "Top right of screen"
+              "Top",
+              "Top right",
+              "Right",
+              "Bottom right",
+              "Bottom",
+              "Bottom left",
+              "Left",
+              "Top left"
             ]
           }
         },
         {
-          "id": "iAimIconsColour:Main",
-          "text": "Impact icons colour",
+          "id": "iAimPanelView:Main",
+          "text": "Condition panel",
           "type": "dropdown",
-          "help": "Coloured is green for helping and red for hurting. White relies on the arrows.",
+          "help": "What is helping or hurting your shot. Basic bar shows the chance, your base and the difference. Icons adds an icon for each condition. Expanded details names each one.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
-              "Coloured",
-              "White"
+              "Off",
+              "Basic bar",
+              "Icons",
+              "Expanded details"
+            ]
+          }
+        },
+        {
+          "id": "iAimPanelZone:Main",
+          "text": "Condition panel position",
+          "type": "dropdown",
+          "help": "Where on screen the panel sits.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Top left",
+              "Top centre",
+              "Top right",
+              "Left centre",
+              "Right centre",
+              "Bottom left",
+              "Bottom centre",
+              "Bottom right"
             ]
           }
         }

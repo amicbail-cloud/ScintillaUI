@@ -128,7 +128,9 @@ int main() {
                             d.crouched = d.braced = odd; d.tight = odd ? 1 : 0; d.scope = odd ? 4 : 0;
                             d.breath = odd; d.unsettled = speed > 0 ? 0.5 : 0; d.state.busy = !odd;
                             std::vector<Factor> factors;
-                            int total = Breakdown(d, factors, points, percent);
+                            const Points perks[] = {{"focus", points / 2}, {"killshot", points / 2}, {"aware", 0}};
+                            int total = Breakdown(d, factors, perks, percent);
+                            CHECK(total == static_cast<int>(std::lround(percent(std::min(Built(d), kBestChance)))));
                             for (const auto& f : factors) {
                                 CHECK(f.delta * f.sign >= 0);
                                 total += f.delta;
@@ -136,5 +138,21 @@ int main() {
                             const int shown = static_cast<int>(std::lround(percent(Aim(d, points)) * (d.cover ? 0.8 : 1.0)));
                             CHECK(total == shown);
                         }
+    // Each condition has a name of its own on screen.
+    {
+        Conditions d = of("rifle", 10, 2, 0, 12);
+        d.size = 0.75; d.part = 0.5; d.partName = "head"; d.playerSpeed = 1.6; d.scope = 4; d.breath = true; d.meters = 2;
+        const Points perks[] = {{"sniper", 0.25}, {"killshot", 0.0}};
+        std::vector<Factor> factors;
+        Breakdown(d, factors, perks, percent);
+        const auto has = [&](const char* name) {
+            return std::ranges::any_of(factors, [&](const Factor& f) { return std::string_view(f.name) == name; });
+        };
+        CHECK(has("small") && has("head") && has("walk") && has("bclose") && has("sniper") && has("sweet") && has("still"));
+        CHECK(!has("killshot") && !has("gun") && !has("perk") && !has("range") && !has("far"));
+        d.meters = 500; d.playerSpeed = 4; d.size = 1.2;
+        Breakdown(d, factors, perks, percent);
+        CHECK(has("far") && has("run") && has("large") && has("breath") && !has("sweet"));
+    }
     std::puts("accuracy tests passed");
 }
