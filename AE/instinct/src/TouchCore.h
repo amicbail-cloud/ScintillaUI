@@ -1,5 +1,5 @@
 #pragma once
-// A free hand resting on a wall beside the character. Plain maths, no game types. The idea follows the Skyrim mods
+// A free hand resting on a wall beside the character, or both hands on one straight ahead. Plain maths, no game types. The idea follows the Skyrim mods
 // that do this; the code is our own.
 #include "PoseCore.h"
 #include <optional>
@@ -9,6 +9,9 @@ namespace Scintilla::Pose {
 // Where the feelers go, in game units: how far ahead of the body's middle, and how high above the feet.
 inline constexpr double kFeelBack = 4.0, kFeelFront = 26.0, kFeelHigh = 95.0, kFeelLow = 70.0;
 inline constexpr double kFeelReach = 56.0, kFeelLength = 80.0;  // a wall further off than the reach is left alone
+inline constexpr double kFeelCrouch = 30.0;                      // how much lower everything is felt for, crouched
+// Straight ahead: a feeler from each shoulder and one low in the middle. Hands go up closer than they reach out.
+inline constexpr double kShoulder = 14.0, kAheadReach = 36.0, kAheadKeep = 46.0;
 
 struct Wall {
     double distance = 0;  // out from the body's middle, beside the hand
@@ -58,6 +61,64 @@ struct Touch {
         seen = lost = 0;
     }
 };
+
+// A wall straight ahead, told from how far off it is in front of each shoulder and low down. `distance` is ahead of
+// the body's middle and `slant` how much further it is per unit to the right. Once the hands are on it, it may be a
+// little further off before they leave.
+inline std::optional<Wall> FindWallAhead(std::optional<double> left, std::optional<double> right,
+    std::optional<double> low, bool touching) {
+    if (!left || !right || !low) return std::nullopt;
+    const double slant = (*right - *left) / (2 * kShoulder);
+    if (std::abs(slant) > 0.6) return std::nullopt;  // more than about 30 degrees off straight
+    const double middle = (*left + *right) / 2;
+    if (std::abs(*low - middle) > 14.0 || middle > (touching ? kAheadKeep : kAheadReach)) return std::nullopt;
+    return Wall{middle, slant};
+}
+
+// Both hands on the wall ahead.
+struct Press {
+    bool on = false;
+    double amount = 0;
+    Wall wall;
+    double seen = 0, lost = 0;
+
+    void Step(double dt, bool able, std::optional<Wall> found) {
+        if (!able) found = std::nullopt;
+        if (on && found) {
+            lost = 0;
+            const double k = 1 - std::exp(-10.0 * dt);
+            wall.distance += (found->distance - wall.distance) * k;
+            wall.slant += (found->slant - wall.slant) * k;
+        } else if (on)
+            lost += dt;
+        const bool hold = on && able && lost < 0.2;
+        amount = Approach(amount, hold ? 1.0 : 0.0, hold ? 5.0 : 7.0, dt);
+        if (on && !hold && amount < 0.02) on = false;
+        if (on) return;
+        if (!found) { seen = 0; return; }
+        seen += dt;
+        if (seen < 0.25) return;
+        on = true;
+        wall = *found;
+        amount = 0;
+        seen = lost = 0;
+    }
+};
+
+// Where one hand is wanted: how far it has got, the spot on the wall, the way into the wall, and how much of this is
+// for a wall ahead rather than one beside.
+struct HandAt { double amount = 0; Vec point, into; double ahead = 0; };
+
+// A hand on its way from a wall beside to one ahead, or back, moves between the two rather than jumping.
+inline HandAt Blend(const HandAt& beside, const HandAt& ahead) {
+    const double total = beside.amount + ahead.amount;
+    if (total < 1e-6) return {};
+    const double w = ahead.amount / total;
+    const Vec into = beside.into * (1 - w) + ahead.into * w;
+    const double l = Length(into);
+    return {std::max(beside.amount, ahead.amount), beside.point * (1 - w) + ahead.point * w,
+        l > 1e-6 ? into * (1.0 / l) : ahead.into, w};
+}
 
 inline Vec Unit(Vec a, Vec otherwise = {0, 0, 1}) {
     const double l = Length(a);

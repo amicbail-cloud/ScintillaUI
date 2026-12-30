@@ -666,6 +666,10 @@
         "fallUIIcons": {
           "type": "boolean"
         },
+        "textColour": {
+          "enum": ["cream", "sage", "white"],
+          "description": "The colour of the HUD's lettering (MCM Text colour)."
+        },
         "hudProfile": {
           "enum": ["rustlight", "diamondback"],
           "description": "Which health corner to draw (MCM HUD profile): separate bars and rings, or one compact stat card."

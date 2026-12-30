@@ -3,8 +3,8 @@
 @font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:block;src:url("assets/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:block;src:url("assets/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2")}
 :root{
-  --ground:#14140f; --panel:#1d1c17; --ink:#f0eceb; --muted:#c8b4ae; --line:rgba(230,226,214,.14);
-  --pip:#f0eceb; --pip-soft:rgba(230,226,214,.3);
+  --ground:#14140f; --panel:#1d1c17; --ink:#f4e8c1; --ink2:#e3d6ab; --muted:#cfc095; --line:rgba(230,226,214,.14);
+  --pip:#f4e8c1; --pip-soft:rgba(230,226,214,.3);
   --hp:#8a4634; --st:#6d8bab; --cyan:#d8b98a; --amber:#d8b98a; --rad:#c9775f;
   --glass:rgba(14,14,12,.74);
   --f-display:"Barlow Condensed","Bahnschrift","Arial Narrow",sans-serif;
@@ -486,7 +486,7 @@ body{font-family:var(--f-label)}
 .dlg-window ul.still{transition:none}
 .dlg-window li{transition:opacity .18s;padding:13px 4px;font-size:calc(33px*var(--ts,1)*var(--ds,1));line-height:1.21;letter-spacing:.012em;color:rgba(230,226,214,.62)}
 .dlg-window li.said{color:rgba(230,226,214,.36)}
-.dlg-window li.sel{color:#f0eceb;font-weight:600}
+.dlg-window li.sel{color:var(--ink);font-weight:600}
 .dlg-tag{margin-left:14px;font-size:calc(24px*var(--ts,1)*var(--ds,1));font-weight:600;color:var(--muted);white-space:nowrap}
 .dlg-tag.easy{color:#f0ff39}.dlg-tag.mid{color:#f0a416}.dlg-tag.hard{color:#e59a82}
 .dlg-window li:not(.sel) .dlg-tag{opacity:.7}
@@ -614,7 +614,7 @@ body{font-family:var(--f-label)}
 .stage.limbs-up .rcol{top:506px}
 .ingame .stage.wide-layout .limbbox{right:calc(56px - var(--wide-gutter,0px))}
 .lfig{position:absolute;left:30px;top:0;width:60px;height:110px}
-.lz{position:absolute;left:0;top:0;width:60px;height:110px;color:#f0eceb}
+.lz{position:absolute;left:0;top:0;width:60px;height:110px;color:var(--ink)}
 .lz-dim,.lz-fill{position:absolute;left:0;right:0;bottom:0;background:currentColor}
 .lz-dim{top:0}
 .lz-fill{height:0}
@@ -635,7 +635,7 @@ body{font-family:var(--f-label)}
 .lsi.bleed{fill:#c9775f}
 .lsi.broken{fill:none;stroke:#d8b98a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .lsi.infection{fill:#b6e04a;stroke:#b6e04a;stroke-width:1.2;stroke-linecap:round}
-.lb{position:absolute;width:28px;--bc:#f0eceb}
+.lb{position:absolute;width:28px;--bc:var(--ink)}
 .lb b{display:block;font-family:var(--f-mono);font-weight:500;font-size:calc(9px*(.5 + .5*var(--ts,1)));line-height:1.1;letter-spacing:0.030em;color:var(--muted)}
 .lb i{display:block;height:4px;border:1px solid var(--pip-soft);background:rgba(0,0,0,.4)}
 .lb u{display:block;height:100%;width:100%;background:var(--bc);transition:width .3s,background .3s}
@@ -733,8 +733,6 @@ html.ingame,html.ingame body{background:transparent!important}
 .core.bar .val{stroke-width:12}
 .core.bar .bite{stroke-width:12;opacity:1}
 #k-ap.bar .trk,#k-ap.bar .ghost,#k-ap.bar .val,#k-ap.bar .bite{stroke-width:8}
-#k-hp.bar .bite{stroke:url(#hz-hp)}
-#k-ap.bar .bite{stroke:url(#hz-ap)}
 .core.bar .fort{stroke:var(--amber);stroke-width:1.5;fill:none;stroke-dasharray:none}
 .core.bar small{flex-direction:row;max-width:none;min-width:38px;line-height:1}
 .core.bar small .lbl{display:none}
@@ -819,32 +817,32 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .fav-in svg{position:absolute;left:0;top:0}
 .fav svg text{font-family:var(--f-label);font-weight:600}
 .fav .fav-lab{font-size:13px;letter-spacing:2.6px}
-.fav .fav-eqh{text-anchor:middle;font-size:12px;font-weight:700;letter-spacing:2.6px;fill:#f0eceb}
-.fav .fav-eqn{text-anchor:middle;font-size:21px;fill:#f0eceb}
+.fav .fav-eqh{text-anchor:middle;font-size:12px;font-weight:700;letter-spacing:2.6px;fill:var(--ink)}
+.fav .fav-eqn{text-anchor:middle;font-size:21px;fill:var(--ink)}
 .fav .fav-eqc{text-anchor:middle;font-size:24px;fill:#e2c08a}
-.fav .fav-eql{text-anchor:middle;font-size:11px;font-weight:500;letter-spacing:2.2px;fill:#c8b4ae}
+.fav .fav-eql{text-anchor:middle;font-size:11px;font-weight:500;letter-spacing:2.2px;fill:var(--muted)}
 .fav .fav-cnt{text-anchor:middle;font-size:13px}
-.fav .fav-num{text-anchor:middle;font-size:12px;fill:#c8b4ae}
+.fav .fav-num{text-anchor:middle;font-size:12px;fill:var(--muted)}
 .fav-sel{position:absolute;left:984px;top:190px;width:248px;box-sizing:border-box;padding:14px 18px 16px;background:rgba(8,8,7,.72);border-top:2px solid rgba(216,185,138,.75)}
 .fav-sel[hidden]{display:none}
 .fav-h{font-size:12px;letter-spacing:.22em;color:#d8b98a;font-weight:700}
-.fav-h.dim{color:#c8b4ae;margin-top:10px}
-.fav-n{font-size:26px;line-height:1.05;font-weight:600;color:#f0eceb;margin-top:6px}
-.fav-d{font-size:14px;color:#c8b4ae;margin-top:3px}
+.fav-h.dim{color:var(--muted);margin-top:10px}
+.fav-n{font-size:26px;line-height:1.05;font-weight:600;color:var(--ink);margin-top:6px}
+.fav-d{font-size:14px;color:var(--muted);margin-top:3px}
 .fav-rule{height:1px;background:rgba(216,210,194,.12);margin:12px 0 0}
 .fav-rule.m{margin:14px 0 2px}
 .fav-st{margin-top:9px}
 .fav-st div{display:flex;justify-content:space-between;align-items:baseline}
-.fav-st span{font-size:12px;letter-spacing:.16em;color:#c8b4ae;font-weight:600}
-.fav-st b{font-size:17px;font-weight:600;color:#f0eceb}
+.fav-st span{font-size:12px;letter-spacing:.16em;color:var(--muted);font-weight:600}
+.fav-st b{font-size:17px;font-weight:600;color:var(--ink)}
 .fav-st i{display:block;height:2px;margin-top:3px}
 .fav-st u{display:block;height:2px;background:#d8b98a}
 .fav-md{display:flex;justify-content:space-between;align-items:baseline;margin-top:7px}
-.fav-md span{font-size:12px;letter-spacing:.14em;color:#c8b4ae;font-weight:600}
-.fav-md b{font-size:15px;font-weight:500;color:#f0eceb}
-.fav-hint{position:absolute;right:40px;bottom:36px;display:flex;gap:26px;font-size:16px;font-weight:600;letter-spacing:.1em;color:#f0eceb}
-.fav-hint span{color:#c8b4ae}
-.fav-hint span:first-child,.fav-hint span:last-child,.fav-hint span.hot{color:#f0eceb}
+.fav-md span{font-size:12px;letter-spacing:.14em;color:var(--muted);font-weight:600}
+.fav-md b{font-size:15px;font-weight:500;color:var(--ink)}
+.fav-hint{position:absolute;right:40px;bottom:36px;display:flex;gap:26px;font-size:16px;font-weight:600;letter-spacing:.1em;color:var(--ink)}
+.fav-hint span{color:var(--muted)}
+.fav-hint span:first-child,.fav-hint span:last-child,.fav-hint span.hot{color:var(--ink)}
 .fav-hint span.hot{color:#e2c08a}
 
 /* Placement zones (EmberUI layout rules); only used once a part has been moved. */

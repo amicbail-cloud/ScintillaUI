@@ -389,7 +389,7 @@
           "id": "bWallTouch:Main",
           "text": "Touch nearby walls",
           "type": "switcher",
-          "help": "Third person, with your weapon put away: walking or standing beside a wall, your nearest hand rests on it.",
+          "help": "Third person, with your weapon put away, standing or crouched: beside a wall your nearest hand rests on it, and facing one closely you put both hands to it.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

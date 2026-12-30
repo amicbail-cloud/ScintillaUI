@@ -329,6 +329,11 @@
       '</g>' +
       '</svg>') +
       '<small><span class="lbl">' + KLABEL[key] + '</span><b></b></small>';
+    // The bar fills are named here, not in a style sheet: the in-game renderer would look for them in the sheet itself.
+    if (isBar) {
+      el.querySelector(".val").style.stroke = "url(#gr-" + key + ")";
+      el.querySelector(".bite").style.stroke = "url(#hz-" + key + ")";
+    }
     var layer = function(c) {
       var p = el.querySelector("." + c);
       return p ? p.parentNode : null;
@@ -1682,6 +1687,7 @@
   function showLoot(l) {
     S.loot = l;
     var el = $("loot");
+    stage.classList.toggle("looting", !!l);
     if (!l) {
       el.classList.remove("show");
       $("hint").classList.remove("off");
@@ -3349,6 +3355,7 @@
     hideThirdPersonAimCrosshair: false,
     showLevelBar: true,
     hudProfile: "rustlight",
+    textColour: "cream",
     clock24: false,
     textReadability: "off",
     levelUpBanner: true,
@@ -3618,6 +3625,10 @@
     }
     if (x.showWeaponLegendary !== undefined) setWeaponLegendary(S.weaponLegendary);
     updateCalm();
+    if (x.textColour !== undefined) {
+      S.settings.textColour = ["cream", "sage", "white"].indexOf(x.textColour) >= 0 ? x.textColour : "cream";
+      stage.setAttribute("data-ink", S.settings.textColour);
+    }
     if (x.textReadability !== undefined) {
       var readability = ["off", "subtle", "strong"].indexOf(x.textReadability) >= 0 ? x.textReadability : "off";
       S.settings.textReadability = readability;

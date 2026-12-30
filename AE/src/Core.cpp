@@ -235,6 +235,8 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["favouritesSpeed"] = std::max(5, get("iFavouritesSpeed", 25, 100));
     const char* profiles[] = {"rustlight", "diamondback"};
     settings["hudProfile"] = profiles[get("iHudProfile", 0, 1)];
+    const char* inks[] = {"cream", "sage", "white"};
+    settings["textColour"] = inks[get("iTextColour", 0, 2)];
     const char* weights[] = {"near", "always", "never"};
     const char* mutations[] = {"bar", "feed", "off"};
     const char* readability[] = {"off", "subtle", "strong"};

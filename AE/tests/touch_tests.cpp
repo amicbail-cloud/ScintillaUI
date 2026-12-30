@@ -67,6 +67,33 @@ int main() {
         const Mat turn = Between(now, want);
         CHECK(same(Apply(turn, now.fingers), want.fingers) && same(Apply(turn, now.palm), want.palm));
     }
+    // Straight ahead: close and facing it, nearly square on. A little further is allowed once the hands are there.
+    CHECK(FindWallAhead(30, 30, 30, false) && FindWallAhead(30, 30, 30, false)->slant == 0);
+    CHECK(std::abs(FindWallAhead(23, 37, 30, false)->slant - 0.5) < 1e-9);
+    CHECK(!FindWallAhead(10, 40, 25, false) && !FindWallAhead(30, std::nullopt, 30, false) && !FindWallAhead(30, 30, 60, false));
+    CHECK(!FindWallAhead(42, 42, 42, false) && FindWallAhead(42, 42, 42, true) && !FindWallAhead(50, 50, 50, true));
+
+    Press press;
+    for (int i = 0; i < 10; ++i) press.Step(0.02, true, wall(30));
+    CHECK(!press.on);
+    for (int i = 0; i < 100; ++i) press.Step(0.02, true, wall(24));
+    CHECK(press.on && press.amount > 0.99 && press.wall.distance == 24);
+    for (int i = 0; i < 5; ++i) press.Step(0.02, true, std::nullopt);
+    CHECK(press.on && press.amount > 0.95);
+    for (int i = 0; i < 100; ++i) press.Step(0.02, true, std::nullopt);
+    CHECK(!press.on);
+    for (int i = 0; i < 100; ++i) press.Step(0.02, true, wall(24));
+    for (int i = 0; i < 100; ++i) press.Step(0.02, false, wall(24));
+    CHECK(!press.on && press.amount < 0.02);
+
+    // A hand moving from the wall beside to the one ahead goes between the two spots.
+    const HandAt beside{1.0, {30, 10, 95}, {1, 0, 0}}, infront{1.0, {14, 30, 95}, {0, 1, 0}};
+    CHECK(Blend({}, {}).amount == 0);
+    CHECK(Blend(beside, {}).amount == 1 && same(Blend(beside, {}).point, beside.point) && Blend(beside, {}).ahead == 0);
+    CHECK(same(Blend({}, infront).point, infront.point) && same(Blend({}, infront).into, infront.into));
+    const HandAt half = Blend(beside, infront);
+    CHECK(half.amount == 1 && half.ahead == 0.5 && same(half.point, {22, 20, 95}));
+    CHECK(std::abs(Length(half.into) - 1) < 1e-9);
     std::printf("wall touch: ok\n");
     return 0;
 }

@@ -35,6 +35,20 @@
           }
         },
         {
+          "id": "iTextColour:Main",
+          "text": "Text colour",
+          "type": "dropdown",
+          "help": "The colour of the HUD's lettering. Cream is a soft off-yellow; green cream leans towards sage.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Cream",
+              "Green cream",
+              "White"
+            ]
+          }
+        },
+        {
           "text": "Quick switches",
           "type": "section"
         },

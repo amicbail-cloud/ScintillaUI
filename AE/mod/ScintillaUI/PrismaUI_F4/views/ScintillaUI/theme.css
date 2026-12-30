@@ -1,8 +1,8 @@
 /* The warm look shared by both HUD profiles: rust, slate, moss and pale gold, hairline edges, no boxes.
    Loaded after styles.css and extras.css. Lines that fade out are drawn as background gradients. */
 :root{
-  --ground:#120b07; --panel:#1b110b; --ink:#f0eceb; --muted:#c8b4ae; --line:rgba(200,180,174,.2);
-  --pip:#f0eceb; --pip-soft:rgba(200,180,174,.32);
+  --ground:#120b07; --panel:#1b110b; --ink:#f4e8c1; --ink2:#e3d6ab; --muted:#cfc095; --line:rgba(200,180,174,.2);
+  --pip:#f4e8c1; --pip-soft:rgba(200,180,174,.32);
   --hp:#8a4634; --st:#8aa6c4; --cyan:#d8b98a; --amber:#d8b98a; --rad:#c9775f; --moss:#8b9f6c;
   --glass:transparent; --edge:rgba(200,180,174,.28); --trough:rgba(10,6,4,.6);
   --shade:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,0) 45%,rgba(0,0,0,.36));
@@ -16,7 +16,7 @@
 .kbd{border:1px solid var(--edge);border-radius:2px;background:var(--trough);font-weight:500}
 .t-name,.cd{font-weight:600}
 .lname,.clip,.res,.wname{font-weight:500}
-.lmeta,.res,.xppct{color:#d9ccc5}
+.lmeta,.res,.xppct{color:var(--ink2)}
 .wname{color:var(--ink)}
 .lu-eye,.lu-sub,.lu-sub b{color:#f3e6d2;text-shadow:var(--halo)}
 .lu-hint{color:var(--ink);text-shadow:var(--halo)}
@@ -25,8 +25,6 @@
 .core.bar svg{outline:1px solid var(--edge);height:calc(14px*var(--rs,1))}
 #k-ap.bar svg{width:calc(260px*var(--rs,1));height:calc(11px*var(--rs,1))}
 .core.bar .trk{stroke:rgba(10,6,4,.62)}
-#k-hp.bar .val{stroke:url(#gr-hp)}
-#k-ap.bar .val{stroke:url(#gr-ap)}
 .core.bar .ghost{stroke:rgba(216,185,138,.55)}
 .core.bar .fort{stroke:none}
 .core.bar.fortified small b{color:#e2c08a}
@@ -41,7 +39,7 @@
 .t-bar .fill,.target.leg .t-bar .fill{background:var(--shade),linear-gradient(90deg,#3a1d16,#713625)}
 .target.leg .t-bar{outline-color:rgba(216,185,138,.6)}
 .ch-bar i,.critm.full u{background:linear-gradient(90deg,#d8b98a,#7d7062)}
-.lt-bar i,.critm u{background:linear-gradient(90deg,#7d7062,#d9ccc5)}
+.lt-bar i,.critm u{background:linear-gradient(90deg,#7d7062,var(--ink2))}
 .lb i,.critm i{border-color:var(--edge)}
 .ad-segs{gap:0;outline:1px solid var(--edge)}
 .ad-segs i{width:10px;background:var(--trough)}
@@ -53,7 +51,7 @@
 .sa-segs{gap:0;outline:1px solid var(--edge)}
 .sa-segs i{width:10px;background:var(--trough)}
 .sa-segs i.on{background:var(--shade),#7f3f2d;box-shadow:none}
-.stealth{--sc:#d9ccc5}
+.stealth{--sc:var(--ink2)}
 .stealth.danger{--sc:#cf8f63}
 
 /* rings: one thin unbroken line, with a colour for each need */
@@ -61,12 +59,12 @@
 .core:not(.bar) .trk,.core:not(.bar) .val,.core:not(.bar) .ghost,.pm-ring .trk,.pm-ring .val{stroke-width:2.4}
 .core:not(.bar) .disc,.fx .trk{fill:rgba(18,11,7,.6)}
 #k-food,#k-rest{--c:var(--moss)!important}
-#k-wt{--c:#d9ccc5!important}
+#k-wt{--c:var(--ink2)!important}
 .core:not(.bar) .fort{stroke-width:1;filter:none}
-.pm-ring .val{stroke:#d9ccc5}
+.pm-ring .val{stroke:var(--ink2)}
 .pm-pic{background:rgba(18,11,7,.6)}
 .fx .val{stroke-width:2.2;filter:none}
-.fx.med{--c:#d9ccc5}
+.fx.med{--c:var(--ink2)}
 .fx.food{--c:var(--moss)}
 .perkchip{border-radius:2px;box-shadow:none}
 
@@ -84,7 +82,7 @@
 .lt-title,.lt-carry,.lt-row.sel .lt-name{font-weight:500}
 .lt-ring{border:1.5px solid rgba(217,204,197,.6);background:rgba(18,11,7,.72)}
 .lt-row.sel .lt-ring{border-width:2.5px;border-color:#d8b98a;box-shadow:none}
-.lt-st i,.lt-eff i{color:#d9ccc5}
+.lt-st i,.lt-eff i{color:var(--ink2)}
 .lt-eff .good b{color:#b7ca9b}
 .lt-eff .hp b,.lt-eff .rad b,.lt-eff .bad b{color:#e59a82}
 .lt-unread{background:#8aa6c4;color:#120b07}
@@ -150,3 +148,18 @@
 .sc-fig.up{color:#e2c08a}
 .statcard .pop{left:calc(300px*var(--cs,1));top:calc(-28px*var(--cs,1));color:var(--amber)}
 .stage[data-profile="diamondback"] .karma{margin-left:0}
+
+/* ---------- text colour (MCM): cream unless another is chosen ---------- */
+.stage[data-ink="sage"]{--ink:#e4ecc6; --ink2:#d0dbb0; --muted:#bac79b; --pip:#e4ecc6}
+.stage[data-ink="white"]{--ink:#f0eceb; --ink2:#d9ccc5; --muted:#c8b4ae; --pip:#f0eceb}
+
+/* the drawn lettering and icons name the plain white; this turns it to the chosen colour */
+.stage [fill="#f0eceb"]{fill:var(--ink)}
+.stage [stroke="#f0eceb"]{stroke:var(--ink)}
+.stage [fill="#c8b4ae"]{fill:var(--muted)}
+
+/* ---------- reading over bright ground ---------- */
+.lt-row:not(.sel) .lt-band{background:linear-gradient(90deg,rgba(14,8,5,.46),rgba(14,8,5,.24) 55%,rgba(14,8,5,0))}
+.lt-row:not(.sel) .lt-body{opacity:1}
+/* the quest tracker sits where the loot header goes, so it steps aside while something is being looted */
+.stage.looting #tracker,.stage.looting #chal{opacity:0!important}

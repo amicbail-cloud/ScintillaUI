@@ -21,14 +21,17 @@ std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 std::atomic<float> feet{0};
 std::atomic<bool> upright{false}, itemNamed{false};  // for the note below
-std::atomic<int> handSide{0};                       // the hand reaching for a wall: -1 left, 1 right
-std::atomic<float> handAmount{0}, wallX{0}, wallY{0}, wallZ{0}, wallEast{0}, wallNorth{0};  // a point on it, and into it
+// Each hand reaching for a wall, left then right: how far it has got, a point on the wall, the way into it, and how
+// much the wall is one ahead.
+struct Reach { std::atomic<float> amount{0}, x{0}, y{0}, z{0}, east{0}, north{0}, ahead{0}; };
+Reach reach[2];
 std::atomic<int> storage{-1};                       // how the engine stores rotations, once a bone has shown it
 
 // Main thread only.
 Lean lean;
 Look look;
 Touch touch;
+Press press;
 double lastYaw = 0, lastSpeed = 0, smoothedAcceleration = 0;
 RE::NiPoint3 lastPlace;
 bool have = false;
@@ -192,11 +195,12 @@ void NoteStoop(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& hea
 
 // Lays the free hand on the wall beside: the elbow bends to the right length, the arm points at the spot, the elbow
 // drops, and the hand turns palm to the wall with the fingers up.
-void ReachOut(RE::BSFlattenedBoneTree& tree, double heading) {
-    constexpr double kPalm = 3.5, kAhead = 12.0, kDrop = 9.0;  // wrist off the wall, ahead of and below the shoulder
-    const int side = handSide.load();
-    const double amount = handAmount.load();
-    if (side == 0 || amount < 0.01) return;
+void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
+    constexpr double kPalm = 3.5, kAhead = 12.0;  // wrist off the wall and ahead of the shoulder
+    const auto& goal = reach[side < 0 ? 0 : 1];
+    const double amount = goal.amount.load(), infront = goal.ahead.load();
+    if (amount < 0.01) return;
+    const double drop = 9.0 - 5.0 * infront;  // below the shoulder, less when bracing against a wall ahead
     enum { kUpper, kFore, kTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
     static const RE::BSFixedString names[2][kCount] = {
         {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
@@ -223,17 +227,17 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading) {
     const auto place = [&](int i) { return Read(tree.bone[at[i]].world.translate); };
     const double s = amount * amount * (3 - 2 * amount);
     const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(side), up{0, 0, 1};
-    const Vec into = Unit({wallEast.load(), wallNorth.load(), 0}, outward);
-    const Vec wall{wallX.load(), wallY.load(), wallZ.load()};
+    const Vec into = Unit({goal.east.load(), goal.north.load(), 0}, outward);
+    const Vec wall{goal.x.load(), goal.y.load(), goal.z.load()};
     const Vec shoulder = place(kUpper), rest = place(kHand);
-    Vec target = shoulder + forward * kAhead - up * kDrop;
+    Vec target = shoulder + forward * kAhead - up * drop;
     target = target + into * (Dot(wall - target, into) - kPalm);
     const Vec aim = rest + (target - rest) * s;
 
     Turn(tree, arm[kFore], Matrix(BendElbow(shoulder, place(kFore), rest, Length(aim - shoulder), forward)));
     Turn(tree, arm[kUpper], Matrix(Point(place(kHand) - shoulder, aim - shoulder)));
     const Vec along = Unit(place(kHand) - shoulder);
-    const Vec pole = up * -1.0 - forward * 0.4 + outward * 0.15;
+    const Vec pole = up * -1.0 - forward * 0.4 + outward * (0.15 + 0.25 * infront);
     Turn(tree, arm[kUpper], AboutAxis(along, AngleAbout(along, place(kFore) - shoulder, pole) * s));
 
     const auto ways = [&] { return Ways(place(kHand), place(kIndex), place(kMiddle), place(kLittle), place(kThumb)); };
@@ -245,11 +249,38 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading) {
     const HandWays want{Unit(Flat(up * 0.9 + forward * 0.45, into), up), into};
     Turn(tree, arm[kHand], Matrix(Axis(Between(ways(), want)), s));
 
+    // The fingers open out flat against the wall; how far apart they are stays as the animation has it.
+    static const auto joints = [] {
+        std::array<std::array<std::array<RE::BSFixedString, 3>, 4>, 2> all;
+        for (int hand = 0; hand < 2; ++hand)
+            for (int finger = 0; finger < 4; ++finger)
+                for (int joint = 0; joint < 3; ++joint)
+                    all[hand][finger][joint] = RE::BSFixedString{
+                        std::format("{}Arm_Finger{}{}", hand == 0 ? 'L' : 'R', finger + 2, joint + 1).c_str()};
+        return all;
+    }();
+    const Vec across = Unit(Cross(want.fingers, into), outward);
+    for (const auto& finger : joints[side < 0 ? 0 : 1]) {
+        Turning last;
+        for (int joint = 0; joint < 3; ++joint) {
+            const int here = Find(tree, finger[joint]);
+            const int next = joint < 2 ? Find(tree, finger[joint + 1]) : -1;
+            if (here >= 0 && next >= 0) {
+                const Vec now = Unit(Read(tree.bone[next].world.translate) - Read(tree.bone[here].world.translate));
+                last = Point(now, Unit(want.fingers + across * Dot(now, across)));
+            }
+            // The last joint has nothing beyond it to go by, so it opens as the one before did.
+            if (here >= 0) Turn(tree, finger[joint], Matrix(last, 0.85 * s));
+        }
+    }
+
     static int notes = 0;
-    if (notes < 6 && amount > 0.98) {
-        ++notes;
-        spdlog::info("Wall touch: {} hand, wall {:.0f} from the shoulder, arm {:.0f} long, wrist {:.0f} short of its "
-            "spot", side < 0 ? "left" : "right", Dot(wall - shoulder, into),
+    static int aheadNotes = 0;
+    int& count = infront > 0.5 ? aheadNotes : notes;
+    if (count < 6 && amount > 0.98) {
+        ++count;
+        spdlog::info("Wall touch: {} hand, {} wall {:.0f} from the shoulder, arm {:.0f} long, wrist {:.0f} short of "
+            "its spot", side < 0 ? "left" : "right", infront > 0.5 ? "front" : "side", Dot(wall - shoulder, into),
             Length(place(kFore) - shoulder) + Length(place(kHand) - place(kFore)), Length(target - place(kHand)));
     }
 }
@@ -284,7 +315,8 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
     }
-    ReachOut(tree, heading);
+    ReachOut(tree, heading, -1);
+    ReachOut(tree, heading, 1);
     if (!changed.empty()) Settle(tree, data);
 }
 
@@ -308,51 +340,79 @@ void Pass(RE::BSFlattenedBoneTree* tree, RE::NiUpdateData& data, std::uint32_t f
     }
 }
 
-// What is beside the character at this height and this far ahead.
-std::optional<double> Feel(RE::PlayerCharacter& player, double heading, int side, double ahead, double height) {
+// What is in the way between two places given from the character's feet: so far ahead, so far right, so high.
+std::optional<double> Feel(RE::PlayerCharacter& player, double heading, Vec start, Vec way) {
     const auto& at = player.data.location;
-    const Vec from = Vec{at.x, at.y, at.z + height} + Forward(heading) * ahead;
-    const Vec to = from + Right(heading) * (side * kFeelLength);
+    const Vec from = Vec{at.x, at.y, at.z + start.z} + Forward(heading) * start.y + Right(heading) * start.x;
+    const Vec to = from + (Forward(heading) * way.y + Right(heading) * way.x) * kFeelLength;
     const auto point = [](Vec v) {
         return RE::NiPoint3{static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
     };
     return SurfaceBeside(player, point(from), point(to));
 }
 
-std::optional<Wall> WallBeside(RE::PlayerCharacter& player, double heading, int side) {
-    const auto back = Feel(player, heading, side, kFeelBack, kFeelHigh);
+std::optional<Wall> WallBeside(RE::PlayerCharacter& player, double heading, int side, double lower) {
+    const Vec out{static_cast<double>(side), 0, 0};
+    const auto back = Feel(player, heading, {0, kFeelBack, kFeelHigh - lower}, out);
     if (!back) return std::nullopt;
-    return FindWall(back, Feel(player, heading, side, kFeelFront, kFeelHigh),
-        Feel(player, heading, side, (kFeelBack + kFeelFront) / 2, kFeelLow));
+    return FindWall(back, Feel(player, heading, {0, kFeelFront, kFeelHigh - lower}, out),
+        Feel(player, heading, {0, (kFeelBack + kFeelFront) / 2, kFeelLow - lower}, out));
 }
 
-// Empty hands, on foot, on the ground: whether there is a wall for one of them.
+std::optional<Wall> WallAhead(RE::PlayerCharacter& player, double heading, double lower, bool touching) {
+    constexpr Vec forward{0, 1, 0};
+    const auto left = Feel(player, heading, {-kShoulder, 0, kFeelHigh - lower}, forward);
+    if (!left) return std::nullopt;
+    return FindWallAhead(left, Feel(player, heading, {kShoulder, 0, kFeelHigh - lower}, forward),
+        Feel(player, heading, {0, 0, kFeelLow - lower}, forward), touching);
+}
+
+// Empty hands, on foot or crouched, on the ground: whether there is a wall for them.
 void TouchStep(RE::PlayerCharacter& player, double dt, bool able, double speed) {
     constexpr std::uint32_t kSprinting = 0x100;
     const auto state = player.DoGetCharacterState();
-    const bool free = able && touchWanted && !player.GetWeaponMagicDrawn() && !player.IsSneaking() && speed < 420 &&
+    const bool free = able && touchWanted && !player.GetWeaponMagicDrawn() && speed < 420 &&
         (player.moveMode & kSprinting) == 0 && state != RE::IMovementState::CHARACTER_STATE::kJumping &&
         state != RE::IMovementState::CHARACTER_STATE::kInAir;
     const double heading = player.data.angle.z;
-    std::optional<Wall> left, right;
+    const double lower = player.IsSneaking() ? kFeelCrouch : 0.0;
+    std::optional<Wall> left, right, ahead;
     if (free) {
-        left = WallBeside(player, heading, -1);
-        right = WallBeside(player, heading, 1);
+        ahead = WallAhead(player, heading, lower, press.on);
+        left = WallBeside(player, heading, -1, lower);
+        right = WallBeside(player, heading, 1, lower);
     }
-    touch.Step(dt, free, left, right);
-    handSide = touch.side;
-    handAmount = static_cast<float>(touch.amount);
-    if (touch.side == 0) return;
-    const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(touch.side);
+    press.Step(dt, free, ahead);
+    // A wall ahead takes both hands, so the one beside is let go of.
+    touch.Step(dt, free && !press.on, left, right);
+
+    const Vec forward = Forward(heading), across = Right(heading);
     const auto& at = player.data.location;
-    const Vec on = Vec{at.x, at.y, at.z + kFeelHigh} + forward * ((kFeelBack + kFeelFront) / 2) +
-        outward * touch.wall.distance;
-    const Vec into = Unit(outward - forward * touch.wall.slant);
-    wallX = static_cast<float>(on.x);
-    wallY = static_cast<float>(on.y);
-    wallZ = static_cast<float>(on.z);
-    wallEast = static_cast<float>(into.x);
-    wallNorth = static_cast<float>(into.y);
+    const double height = at.z + kFeelHigh - lower;
+    for (int i = 0; i < 2; ++i) {
+        const int side = i == 0 ? -1 : 1;
+        HandAt beside, infront;
+        if (touch.side == side) {
+            const Vec outward = across * static_cast<double>(side);
+            beside = {touch.amount,
+                Vec{at.x, at.y, height} + forward * ((kFeelBack + kFeelFront) / 2) + outward * touch.wall.distance,
+                Unit(outward - forward * touch.wall.slant)};
+        }
+        if (press.on)
+            infront = {press.amount,
+                Vec{at.x, at.y, height} + across * (side * kShoulder) +
+                    forward * (press.wall.distance + press.wall.slant * side * kShoulder),
+                Unit(forward - across * press.wall.slant)};
+        const HandAt hand = Blend(beside, infront);
+        auto& out = reach[i];
+        out.x = static_cast<float>(hand.point.x);
+        out.y = static_cast<float>(hand.point.y);
+        out.z = static_cast<float>(hand.point.z);
+        out.east = static_cast<float>(hand.into.x);
+        out.north = static_cast<float>(hand.into.y);
+        out.ahead = static_cast<float>(hand.ahead);
+        out.amount = static_cast<float>(hand.amount);
+    }
 }
 
 }
@@ -453,8 +513,8 @@ void ResetPose() {
     lean = {};
     look = {};
     touch = {};
-    handSide = 0;
-    handAmount = 0;
+    press = {};
+    for (auto& hand : reach) hand.amount = 0;
     have = false;
 }
 }
