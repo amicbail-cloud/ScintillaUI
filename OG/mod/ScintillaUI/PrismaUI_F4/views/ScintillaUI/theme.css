@@ -111,12 +111,6 @@
 .fav-st i{height:4px;outline:1px solid var(--edge)}
 .fav-st i[style*="transparent"]{outline:0}
 .fav-st u{height:4px;background:linear-gradient(90deg,#7d7062,#d8b98a)}
-.favx-row{background:linear-gradient(90deg,rgba(18,11,7,.78),rgba(18,11,7,.4))}
-.favx-row.sel{background:linear-gradient(90deg,rgba(92,44,32,.85),rgba(49,25,21,.4));box-shadow:none}
-
-/* quest panel */
-.qpanel{border-top:0;background:var(--goldline) 0 0/100% 1px no-repeat,linear-gradient(90deg,rgba(18,11,7,.72),rgba(18,11,7,.5) 60%,rgba(18,11,7,0));text-shadow:var(--halo)}
-.qpanel h3{font-weight:500}
 
 /* ---------- HUD profile "Diamondback": one compact card ---------- */
 .statcard{display:none}
