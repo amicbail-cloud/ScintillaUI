@@ -123,9 +123,12 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   };
   var GOOD = "#5fe3a1", BAD = "#ff6f6f", OFFER = "#ffb347";
 
+  // There is no box behind the panel, so every word carries its own dark edge.
   function text(x, y, size, anchor, colour, words, weight) {
-    return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600)
-      + '" text-anchor="' + anchor + '" fill="' + colour + '">' + words + '</text>';
+    var at = '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600)
+      + '" text-anchor="' + anchor + '" ';
+    return at + 'fill="#10141a" stroke="#10141a" stroke-width="4" stroke-linejoin="round">'
+      + words.replace(/ fill="[^"]*"/g, "") + '</text>' + at + 'fill="' + colour + '">' + words + '</text>';
   }
   // A number with a dark edge, so it reads where it hangs off its tile.
   function marked(x, y, size, colour, words) {
@@ -150,17 +153,19 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       + (worth ? marked(x + size + 4, y + size + 3, Math.round(size * .42), colour, worth) : "");
   }
   // The score, the bar with the base marked on it, and what is around the shot: the gain or loss from the base.
-  function header(w, hit, base) {
-    var left = 24, long = w - 48, place = function(v) { return left + long * Math.max(0, Math.min(100, v)) / 100; };
+  var LONG = 312, EDGE = 8;
+  function header(left, hit, base) {
+    var place = function(v) { return left + LONG * Math.max(0, Math.min(100, v)) / 100; };
     var from = place(base), to = place(hit), gain = hit - base;
-    var out = text(w / 2, 44, 38, "middle", "#fff", hit + "%", 700) + box(left, 58, long, 8, 4, "#5a6370");
+    var out = text(left + LONG / 2, 44, 38, "middle", "#fff", hit + "%", 700)
+      + box(left - 2, 56, LONG + 4, 12, 6, "#10141a", ' fill-opacity=".6"') + box(left, 58, LONG, 8, 4, "#5a6370");
     var solid = Math.min(from, to) - (gain ? 3 : 0);
     if (solid > left) out += box(left, 58, solid - left, 8, 4, "#eef2f6");
     if (gain && Math.abs(to - from) > 1) out += box(Math.min(from, to), 58, Math.abs(to - from), 8, 4, gain > 0 ? GOOD : BAD);
     out += box(from - 1.5, 53, 3, 18, 1.5, "#fff");
     var words = "base " + base + "%" + (gain ? ' <tspan fill="' + (gain > 0 ? GOOD : BAD) + '">'
       + (gain > 0 ? "\u25B2" : "\u25BC") + Math.abs(gain) + "%</tspan>" : "");
-    return out + text(Math.max(96, Math.min(w - 96, from)), 96, 18, "middle", "#dfe5ec", words);
+    return out + text(Math.max(left + 72, Math.min(left + LONG - 72, from)), 96, 18, "middle", "#dfe5ec", words);
   }
 
   // Basic bar (1), icons (2) or expanded details (3), in one of the eight places EmberUI's parts can sit.
@@ -185,30 +190,38 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     var f = at.f || [], fx = at.fx || [];
     for (i = 0; i < f.length; i++) if (icons[f[i][0]]) items.push([f[i][0], f[i][1], f[i][2], false]);
     for (i = 0; i < fx.length; i++) if (icons[fx[i][0]]) items.push([fx[i][0], 1, fx[i][1], true]);
+    var zone = Math.max(0, Math.min(7, at.zone | 0));
+    var column = [0, 1, 2, 0, 2, 0, 1, 2][zone], line = [0, 0, 0, 1, 1, 2, 2, 2][zone];
+    // Down a side of the screen it hangs off that edge, and the icons line up inwards from it.
+    var across = function(width, inside) {
+      return column === 0 ? EDGE : column === 2 ? w - EDGE - inside : (width - inside) / 2;
+    };
     var w = 360, h = 112, n = items.length, body = "";
     if (at.view === 2) {
       var size = n ? Math.min(40, Math.floor((616 - (n - 1) * 10) / n)) : 40;
       var row = n * size + Math.max(0, n - 1) * 10;
-      w = Math.max(360, row + 40);
-      for (i = 0; i < n; i++) body += tile(items[i], (w - row) / 2 + i * (size + 10), 118, size);
+      w = Math.max(360, row + 2 * EDGE);
+      var start = across(w, row);
+      for (i = 0; i < n; i++)
+        body += tile(items[i], start + (column === 2 ? n - 1 - i : i) * (size + 10), 118, size);
       if (n) h = 118 + size + 14;
     } else if (at.view === 3) {
       for (i = 0; i < n; i++) {
-        var y = 122 + i * 44;
-        body += text(w - 74, y + 24, 20, "end", "#eef2f6", icons[items[i][0]][0]) + tile(items[i], w - 58, y, 34);
+        var y = 122 + i * 44, left = column === 0 ? EDGE : w - EDGE - 34;
+        body += text(column === 0 ? left + 50 : left - 16, y + 24, 20, column === 0 ? "start" : "end", "#eef2f6",
+          icons[items[i][0]][0]) + tile(items[i], left, y, 34);
       }
       if (n) h = 122 + n * 44 + 4;
     }
+    var head = across(w, LONG);
     if (at.res && at.view > 1) {
-      body += text(w / 2, h + 14, 18, "middle", "#dfe5ec", at.res);
+      body += text(head + LONG / 2, h + 14, 18, "middle", "#dfe5ec", at.res);
       h += 26;
     }
-    var zone = Math.max(0, Math.min(7, at.zone | 0));
-    var column = [0, 1, 2, 0, 2, 0, 1, 2][zone], line = [0, 0, 0, 1, 1, 2, 2, 2][zone];
-    panel.style.left = [48, (1920 - w) / 2, 1920 - 48 - w][column] + "px";
-    panel.style.top = [48, (tall - h) / 2, tall - 48 - h][line] + "px";
+    panel.style.left = [0, (1920 - w) / 2, 1920 - w][column] + "px";
+    panel.style.top = [0, (tall - h) / 2, tall - EDGE - h][line] + "px";
     panel.innerHTML = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" style="overflow:visible">'
-      + box(0, 0, w, h, 20, "#10141a", ' fill-opacity=".74"') + header(w, at.hit, at.fb) + body + '</svg>';
+      + header(head, at.hit, at.fb) + body + '</svg>';
   }
 
   window.hudLock = function(data) {
