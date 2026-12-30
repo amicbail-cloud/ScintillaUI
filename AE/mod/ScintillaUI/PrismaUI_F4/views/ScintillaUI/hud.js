@@ -1559,11 +1559,12 @@
       return;
     }
     // Worked out from the box's size and its parent, never from where it is now, which may be part way along a glide.
-    var width = h.offsetWidth, s = width ? h.getBoundingClientRect().width / width : 0, parent = h.offsetParent;
-    if (!s || !parent) return;
-    var at = parent.getBoundingClientRect(),
-      left = (promptAt[0] * window.innerWidth - at.left) / s,
-      top = (promptAt[1] * window.innerHeight - at.top) / s - h.offsetHeight,
+    // The scale is the parent's, measured across its whole width: the box's own is too narrow to measure finely.
+    var parent = h.offsetParent, box = h.getBoundingClientRect(), at = parent && parent.getBoundingClientRect(),
+      s = at && parent.offsetWidth ? at.width / parent.offsetWidth : 0;
+    if (!s || !box.width) return;
+    var left = (promptAt[0] * window.innerWidth - at.left) / s,
+      top = (promptAt[1] * window.innerHeight - at.top - box.height) / s,
       following = h.classList.contains("follow");
     // A few pixels of sway, as from a body settling, is not worth moving for.
     if (following && Math.abs(left - parseFloat(h.style.left)) < 4 && Math.abs(top - parseFloat(h.style.top)) < 4) return;
