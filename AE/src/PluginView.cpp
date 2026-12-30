@@ -332,7 +332,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             generation.fetch_add(1);
             Scintilla::Mods::SetEventCapture(false);
             Scintilla::Mines::SetEventCapture(false);
-            Queue(EndSession);
+            Queue([] { EndSession(); });
             break;
         case Messaging::kPostLoadGame: {
             const bool success = message->data != nullptr;

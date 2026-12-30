@@ -1,0 +1,54 @@
+#include "MoveCore.h"
+#include <cstdio>
+
+using namespace Scintilla::Movement;
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { std::printf("failed line %d: %s\n", __LINE__, #x); ++failures; } } while (0)
+
+int main() {
+    constexpr double dt = 1.0 / 60;
+    CHECK(TurnStep(3.0, dt, {}) > TurnStep(1.0, dt, {}));                    // bigger turns go faster
+    CHECK(TurnStep(1.0, dt, {true, false}) > TurnStep(1.0, dt, {}));         // sprinting turns quicker
+    CHECK(TurnStep(1.0, dt, {false, true}) < TurnStep(1.0, dt, {}) / 4);     // little steering in the air
+    CHECK(TurnStep(0.001, dt, {}) == 0.001 && TurnStep(-0.001, dt, {}) == -0.001);  // never overshoots
+    CHECK(TurnStep(-2.0, dt, {}) == -TurnStep(2.0, dt, {}));
+    CHECK(TurnStep(2.0, 0.0, {}) == 0);
+    {
+        double left = kPi - 0.01, t = 0;                                     // turning right round
+        while (std::abs(left) > 0.05 && t < 2) { left -= TurnStep(left, dt, {}); t += dt; }
+        CHECK(t > 0.12 && t < 0.6);
+    }
+    CHECK(Drive(1.0, 3.0, false) == 0.01 && Drive(1.0, 1.0, false) == 1.0 && Drive(1.0, 3.0, true) == 1.0);
+    CHECK(Drive(1.4, 0.0, false) == 1.0);
+    {
+        Bounce b;
+        CHECK(b.Filter({0, 1}, dt).y == 1);
+        CHECK(Length(b.Filter({0, -0.2}, dt)) == 0);                         // spring-back ignored
+        CHECK(b.Filter({0, -0.9}, dt).y == -0.9);                            // a real reversal is not
+        for (int i = 0; i < 30; ++i) b.Filter({0, 0}, dt);
+        CHECK(b.Filter({0, 0.2}, dt).y == 0.2);                              // a gentle walk later is fine
+    }
+    Situation s{true, true, true, true};
+    CHECK(Decide(s) == Mode::Free);
+    s.aiming = true; CHECK(Decide(s) == Mode::Strafe);
+    s.aiming = false; s.locked = true; CHECK(Decide(s) == Mode::Strafe);
+    s.locked = false; s.attacking = true; CHECK(Decide(s) == Mode::Strafe);
+    s.able = false; CHECK(Decide(s) == Mode::Off);
+    s.able = true; s.weaponOut = false; CHECK(Decide(s) == Mode::Off);
+    AttackHold hold;
+    CHECK(!hold.Step(false, dt) && hold.Step(true, dt) && hold.Step(false, 1.0) && !hold.Step(false, 1.0));
+    {
+        Follow follow;
+        CHECK(follow.Step(1.0, true, false, 0.5) == 0);        // not straight away
+        CHECK(follow.Step(1.0, true, false, 0.4) == 0);
+        const double turn = follow.Step(1.0, true, false, 0.4);
+        CHECK(turn > 0 && turn < 1.0);
+        CHECK(follow.Step(-1.0, true, false, 0.1) < 0);
+        CHECK(follow.Step(3.0, true, false, 0.1) == 0);        // running at the camera
+        CHECK(follow.Step(1.0, true, true, 0.1) == 0);         // the player is looking about
+        CHECK(follow.Step(1.0, true, false, 0.5) == 0);        // and it waits again
+        CHECK(follow.Step(1.0, false, false, 5.0) == 0);       // standing still
+    }
+    std::printf(failures ? "%d failed\n" : "movement tests passed\n", failures);
+    return failures != 0;
+}

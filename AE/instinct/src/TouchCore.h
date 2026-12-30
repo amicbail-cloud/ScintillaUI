@@ -1,0 +1,146 @@
+#pragma once
+// A free hand resting on a wall beside the character. Plain maths, no game types. The idea follows the Skyrim mods
+// that do this; the code is our own.
+#include "PoseCore.h"
+#include <optional>
+
+namespace Scintilla::Pose {
+
+// Where the feelers go, in game units: how far ahead of the body's middle, and how high above the feet.
+inline constexpr double kFeelBack = 4.0, kFeelFront = 26.0, kFeelHigh = 95.0, kFeelLow = 70.0;
+inline constexpr double kFeelReach = 56.0, kFeelLength = 80.0;  // a wall further off than the reach is left alone
+
+struct Wall {
+    double distance = 0;  // out from the body's middle, beside the hand
+    double slant = 0;     // how much further out the wall is per unit forwards
+};
+
+// Three feelers to one side: two at shoulder height, one lower. A wall is something all three meet in a line; a post,
+// a rail or a table edge is not.
+inline std::optional<Wall> FindWall(std::optional<double> back, std::optional<double> front, std::optional<double> low) {
+    if (!back || !front || !low) return std::nullopt;
+    const double slant = (*front - *back) / (kFeelFront - kFeelBack);
+    if (std::abs(slant) > 1.0) return std::nullopt;  // more than 45 degrees to the way the body faces
+    const double middle = (*back + *front) / 2;
+    if (std::abs(*low - middle) > 14.0 || middle > kFeelReach) return std::nullopt;
+    return Wall{middle, slant};
+}
+
+// Which hand is on a wall, and how far it has got there.
+struct Touch {
+    int side = 0;       // -1 left, 1 right
+    double amount = 0;  // 0 where the animation has the arm, 1 on the wall
+    Wall wall;
+    double seen = 0, lost = 0;
+
+    void Step(double dt, bool able, std::optional<Wall> left, std::optional<Wall> right) {
+        if (!able) left = right = std::nullopt;
+        const auto& mine = side < 0 ? left : right;
+        if (side != 0 && mine) {
+            lost = 0;
+            const double k = 1 - std::exp(-10.0 * dt);
+            wall.distance += (mine->distance - wall.distance) * k;
+            wall.slant += (mine->slant - wall.slant) * k;
+        } else if (side != 0)
+            lost += dt;
+        // A moment's gap, such as a window frame, does not take the hand away.
+        const bool hold = side != 0 && able && lost < 0.2;
+        amount = Approach(amount, hold ? 1.0 : 0.0, hold ? 5.0 : 7.0, dt);
+        if (side != 0 && !hold && amount < 0.02) side = 0;
+        if (side != 0) return;
+        // A new wall has to be there a little while first.
+        if (!left && !right) { seen = 0; return; }
+        seen += dt;
+        if (seen < 0.25) return;
+        side = !right || (left && left->distance <= right->distance) ? -1 : 1;
+        wall = side < 0 ? *left : *right;
+        amount = 0;
+        seen = lost = 0;
+    }
+};
+
+inline Vec Unit(Vec a, Vec otherwise = {0, 0, 1}) {
+    const double l = Length(a);
+    return l > 1e-6 ? a * (1.0 / l) : otherwise;
+}
+inline Vec Flat(Vec a, Vec normal) { return a - normal * Dot(a, normal); }  // without its part along a unit normal
+
+// The turn about a unit axis that takes `from` to `to`, both seen end on along that axis.
+inline double AngleAbout(Vec axis, Vec from, Vec to) {
+    const Vec a = Flat(from, axis), b = Flat(to, axis);
+    if (Length(a) < 1e-6 || Length(b) < 1e-6) return 0;
+    return std::atan2(Dot(Cross(a, b), axis), Dot(a, b));
+}
+
+struct Turning { Vec axis{0, 0, 1}; double angle = 0; };
+inline Mat Matrix(const Turning& t, double share = 1.0) { return AboutAxis(t.axis, t.angle * share); }
+
+// Bends the elbow (turning the forearm about it) until the wrist is `reach` from the shoulder.
+inline Turning BendElbow(Vec shoulder, Vec elbow, Vec wrist, double reach, Vec forward) {
+    const Vec up = shoulder - elbow, down = wrist - elbow;
+    const double a = Length(up), b = Length(down);
+    if (a < 1e-3 || b < 1e-3) return {};
+    const double d = std::clamp(reach, std::abs(a - b) + 0.15 * std::min(a, b), 0.97 * (a + b));
+    const double want = std::acos(std::clamp((a * a + b * b - d * d) / (2 * a * b), -1.0, 1.0));
+    const double now = std::acos(std::clamp(Dot(up, down) / (a * b), -1.0, 1.0));
+    // A straight arm has no bend to go by: it folds with the wrist coming forwards.
+    Vec axis = Cross(up, down);
+    axis = Length(axis) > 0.02 * a * b ? Unit(axis) : Unit(Cross(Unit(down * -1.0), forward));
+    return {axis, want - now};
+}
+
+// The turn that points `from` along `to`.
+inline Turning Point(Vec from, Vec to) {
+    const Vec a = Unit(from), b = Unit(to);
+    const Vec axis = Cross(a, b);
+    const double s = Length(axis), c = Dot(a, b);
+    if (s < 1e-6) {
+        if (c > 0) return {};
+        return {Unit(Cross(a, std::abs(a.z) < 0.9 ? Vec{0, 0, 1} : Vec{1, 0, 0})), std::numbers::pi};
+    }
+    return {axis * (1.0 / s), std::atan2(s, c)};
+}
+
+// Axis and angle of a rotation, so that part of it can be taken.
+inline Turning Axis(const Mat& m) {
+    double w, x, y, z;
+    const double trace = m[0][0] + m[1][1] + m[2][2];
+    if (trace > 0) {
+        const double s = std::sqrt(trace + 1) * 2;
+        w = s / 4; x = (m[2][1] - m[1][2]) / s; y = (m[0][2] - m[2][0]) / s; z = (m[1][0] - m[0][1]) / s;
+    } else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) {
+        const double s = std::sqrt(1 + m[0][0] - m[1][1] - m[2][2]) * 2;
+        w = (m[2][1] - m[1][2]) / s; x = s / 4; y = (m[0][1] + m[1][0]) / s; z = (m[0][2] + m[2][0]) / s;
+    } else if (m[1][1] > m[2][2]) {
+        const double s = std::sqrt(1 + m[1][1] - m[0][0] - m[2][2]) * 2;
+        w = (m[0][2] - m[2][0]) / s; x = (m[0][1] + m[1][0]) / s; y = s / 4; z = (m[1][2] + m[2][1]) / s;
+    } else {
+        const double s = std::sqrt(1 + m[2][2] - m[0][0] - m[1][1]) * 2;
+        w = (m[1][0] - m[0][1]) / s; x = (m[0][2] + m[2][0]) / s; y = (m[1][2] + m[2][1]) / s; z = s / 4;
+    }
+    if (w < 0) { w = -w; x = -x; y = -y; z = -z; }
+    const double l = std::sqrt(x * x + y * y + z * z);
+    if (l < 1e-9) return {};
+    return {{x / l, y / l, z / l}, 2 * std::atan2(l, w)};
+}
+
+// Which way the fingers point and the palm faces, told from where the finger bones are. `tip` is the thumb's, which
+// lies to the palm's side of the hand.
+struct HandWays { Vec fingers, palm; };
+inline HandWays Ways(Vec wrist, Vec index, Vec middle, Vec little, Vec thumbTip) {
+    const Vec fingers = Unit(middle - wrist);
+    Vec palm = Unit(Flat(Cross(fingers, index - little), fingers));
+    if (Dot(palm, thumbTip - wrist) < 0) palm = palm * -1.0;
+    return {fingers, palm};
+}
+
+// The rotation taking one pair of ways to another.
+inline Mat Between(const HandWays& from, const HandWays& to) {
+    const auto frame = [](const HandWays& h) {
+        const Vec f = Unit(h.fingers), p = Unit(Flat(h.palm, f)), q = Cross(f, p);
+        return Mat{{{f.x, p.x, q.x}, {f.y, p.y, q.y}, {f.z, p.z, q.z}}};
+    };
+    return Multiply(frame(to), Transpose(frame(from)));
+}
+
+}

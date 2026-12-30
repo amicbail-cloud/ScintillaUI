@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <array>
 #include "Core.h"
 #include "Pipboy.h"
@@ -43,6 +44,7 @@ void ResetCompass();
 std::string Untranslate(std::string text);
 Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters = 100);
 Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string* log);
+unsigned PadButtons();  // the buttons held on any connected controller, as XInput numbers them
 Json ReadEnemies();
 void LogCompassSettings();
 std::map<std::string, float> ReadIllnesses(float timescale);
@@ -89,6 +91,8 @@ struct NativeHudRequest {
     bool favouritesList = false;
 };
 NativeHudSnapshot LatestNativeHud();
+// Just above the thing under the crosshair, as shares of the screen; third person only. Main thread.
+std::optional<std::array<double, 2>> PromptPlace();
 void RequestNativeHud(NativeHudRequest request);
 void ResetNativeHud();
 void SetNativeHudLoading(bool loading);

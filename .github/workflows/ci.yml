@@ -28,6 +28,20 @@ jobs:
       - run: node --check "mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/extras.js"
       - run: pip install pytest playwright jsonschema
       - run: python -m playwright install --with-deps chromium
+      - name: Lock-on logic tests
+        if: matrix.variant == 'AE'
+        run: |
+          g++ -std=c++23 -Iinstinct/src tests/lockon_tests.cpp -o /tmp/lockon_tests && /tmp/lockon_tests
+          g++ -std=c++23 -Iinstinct/src tests/accuracy_tests.cpp -o /tmp/accuracy_tests && /tmp/accuracy_tests
+          g++ -std=c++23 -Iinstinct/src tests/movement_tests.cpp -o /tmp/movement_tests && /tmp/movement_tests
+          g++ -std=c++23 -Iinstinct/src tests/pose_tests.cpp -o /tmp/pose_tests && /tmp/pose_tests
+          g++ -std=c++23 -Iinstinct/src tests/cover_tests.cpp -o /tmp/cover_tests && /tmp/cover_tests
+          g++ -std=c++23 -Iinstinct/src tests/head_tests.cpp -o /tmp/head_tests && /tmp/head_tests
+          g++ -std=c++23 -Iinstinct/src tests/perks_tests.cpp -o /tmp/perks_tests && /tmp/perks_tests
+          g++ -std=c++23 -Iinstinct/src tests/tally_tests.cpp -o /tmp/tally_tests && /tmp/tally_tests
+          g++ -std=c++23 -Iinstinct/src tests/touch_tests.cpp -o /tmp/touch_tests && /tmp/touch_tests
+          g++ -std=c++23 tests/damage_tests.cpp -o /tmp/damage_tests && /tmp/damage_tests
+          for f in damage.js fx-engine.js; do cmp mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/$f mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/$f; done
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q
 
@@ -110,10 +124,15 @@ jobs:
           name: ae-dll
           path: AE/build/ae-experimental/ScintillaUI.dll
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instinct-dll
+          path: AE/build/ae-experimental/WastelandInstinct.dll
+          if-no-files-found: error
 
   # Installable zips for trying a branch in game, without publishing a release.
   test-package:
-    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
     needs: [hud, og-build, ae-build]
     runs-on: windows-2022
     strategy:
@@ -145,6 +164,29 @@ jobs:
         with:
           name: ScintillaUI-test-${{ matrix.variant }}
           path: ${{ matrix.variant }}/mod/ScintillaUI
+          if-no-files-found: error
+
+  instinct-package:
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
+    needs: [hud, ae-build]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: instinct-dll
+          path: dl
+      - name: Assemble the mod folder
+        shell: pwsh
+        run: |
+          $mod = 'AE/mod/WastelandInstinct'
+          New-Item -ItemType Directory -Force -Path (Join-Path $mod 'F4SE/Plugins'), (Join-Path $mod 'licenses') | Out-Null
+          Copy-Item -LiteralPath 'dl/WastelandInstinct.dll', 'AE/ae/WastelandInstinct.ini' -Destination (Join-Path $mod 'F4SE/Plugins') -Force
+          Copy-Item -LiteralPath 'LICENSE', 'LICENSE-EXCEPTIONS.md' -Destination (Join-Path $mod 'licenses') -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WastelandInstinct-test-AE
+          path: AE/mod/WastelandInstinct
           if-no-files-found: error
 
   release:

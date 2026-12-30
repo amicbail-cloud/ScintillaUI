@@ -18,7 +18,7 @@ ALL_CONTROLS = [c for page in [_CONFIG] + _CONFIG.get("pages", []) for c in page
 ELEMENTS = dict(zip(['iHealth', 'iStamina', 'iStatusIcons', 'iLevelBar', 'iLocation', 'iCompass', 'iQuestTracker', 'iCompanions', 'iWeapon', 'iLimbs', 'iEffects', 'iCrosshair'], ['health', 'stamina', 'status', 'level', 'location', 'compass', 'tracker', 'companions', 'weapon', 'limbs', 'effects', 'crosshair']))
 # checked by McmElementTests
 LAYOUT_KEYS = {f"i{p}{k}" for p in "Compass Enemy Banner Notifications Tracker Location Level Bars Limbs Equipment".split() for k in ("Zone", "Order")}
-PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "iFxStyle", "iFxWeapons", "iFxBars"}
+PLUGIN_ONLY = {"bTestInvisible", "bTestWeapons", "bQuickLootFirst", "PerkChoicesKey", "iHideHudButton", "HideHudKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "iFxStyle", "iFxWeapons", "iFxBars"}
 CONTROLS = [c for c in ALL_CONTROLS if c["id"].split(":")[0] not in PLUGIN_ONLY]
 BOOLS = dict(zip(
     "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder iClockFormat".split(),
@@ -203,7 +203,7 @@ class McmRegressionTests(unittest.TestCase):
             self.assertEqual(result["settings"], self.defaults, "The switch never changes the HUD page")
         binds = json.loads((MCM / "keybinds.json").read_text(encoding="utf-8"))
         self.assertEqual(binds["modName"], "ScintillaUI")
-        self.assertEqual([b["id"] for b in binds["keybinds"]], ["PerkChoicesKey"])
+        self.assertEqual([b["id"] for b in binds["keybinds"]], ["PerkChoicesKey", "HideHudKey"])
         self.assertNotIn("PerkChoicesKey", (MCM / "settings.ini").read_text(encoding="utf-8"), "No default key: the player picks it")
 
     def test_calm_defaults_and_each_native_rule_in_browser(self):

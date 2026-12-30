@@ -10,6 +10,16 @@
         "function": "PerkChoicesKey",
         "params": []
       }
+    },
+    {
+      "id": "HideHudKey",
+      "desc": "ScintillaUI: hide or show the HUD",
+      "action": {
+        "type": "CallGlobalFunction",
+        "script": "ScintillaUI",
+        "function": "HideHudKey",
+        "params": []
+      }
     }
   ]
 }

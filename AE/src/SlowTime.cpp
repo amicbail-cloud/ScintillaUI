@@ -39,7 +39,13 @@ void FavouriteButtonsTick() {
     auto& mappings = context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)];
     if (mappings.empty()) return;
     const auto* ui = RE::UI::GetSingleton();
-    const bool rightOnly = favouritesRightOnly && !(ui && ui->GetMenuOpen(RE::BSFixedString("DialogueMenu")));
+    const bool talking = ui && ui->GetMenuOpen(RE::BSFixedString("DialogueMenu"));
+    const bool rightOnly = favouritesRightOnly && !talking;
+    // The D-pad direction that hides the HUD is that button's alone.
+    const auto hides = talking || hideHudPad > 0x4 ? 0 : static_cast<std::int32_t>(hideHudPad);
+    const auto taken = [&](std::int32_t key) {
+        return (rightOnly && (key == 0x1 || key == 0x2 || key == 0x4)) || (hides && key == hides);
+    };
     for (auto& mapping : mappings) {
         const std::string name = mapping.eventID.c_str();
         const auto key = mapping.inputKey;
@@ -47,11 +53,12 @@ void FavouriteButtonsTick() {
             spdlog::info("Favourites: D-pad 0x{:X} is bound to '{}'", key, name);
         const bool favourite = _strnicmp(name.c_str(), "Quickkey", 8) == 0 || _strnicmp(name.c_str(), "Favorite", 8) == 0;
         if (!favourite) continue;
-        if (rightOnly && (key == 0x1 || key == 0x2 || key == 0x4)) {
+        if (taken(key)) {
             removed[name] = key;
             mapping.inputKey = RE::ControlMap::kInvalid;
-        } else if (!rightOnly && key == static_cast<std::int32_t>(RE::ControlMap::kInvalid)) {
-            if (const auto found = removed.find(name); found != removed.end()) mapping.inputKey = found->second;
+        } else if (key == static_cast<std::int32_t>(RE::ControlMap::kInvalid)) {
+            if (const auto found = removed.find(name); found != removed.end() && !taken(found->second))
+                mapping.inputKey = found->second;
         }
     }
     listed = true;

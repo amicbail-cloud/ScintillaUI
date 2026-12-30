@@ -2,6 +2,8 @@
 #include "Mods.h"
 #include "Transfer.h"
 #include "UiMailbox.h"
+#include "DamageCore.h"
+#include "PadSlots.h"
 #include <format>
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
@@ -18,9 +20,11 @@
 #include <cstring>
 #include <chrono>
 #include <map>
+#include <mutex>
 #include <numbers>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <functional>
 #include <array>
 #include <string_view>
@@ -107,6 +111,25 @@ Equipped ReadEquipped(RE::Actor& actor) {
         }
     }
     return out;
+}
+
+bool HasKeyword(const RE::BGSKeywordForm& form, std::initializer_list<std::string_view> names);
+
+// Which reticle the HUD draws. Mods change a gun's role, so its instance data is read first.
+const char* ReticleType(const Equipped& eq) {
+    if (!eq.weapon) return eq.thrown ? "thrown" : "melee";
+    if (!IsGun(*eq.weapon)) return "melee";
+    const RE::TESObjectWEAP::InstanceData& data = eq.instance ? *eq.instance : eq.weapon->weaponData;
+    const auto has = [&](std::initializer_list<std::string_view> names) {
+        return (data.keywords && HasKeyword(*data.keywords, names)) || HasKeyword(*eq.weapon, names);
+    };
+    if (has({"WeaponTypeMissileLauncher", "WeaponTypeFatman"})) return "launcher";
+    if (has({"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMinigun"})) return "heavy";
+    if (has({"WeaponTypeShotgun"})) return "shotgun";
+    if (data.flags.all(RE::WEAPON_FLAGS::kHasScope) || has({"HasScope", "WeaponTypeSniper"})) return "marksman";
+    if (data.flags.all(RE::WEAPON_FLAGS::kAutomatic) || has({"WeaponTypeAutomatic"})) return "automatic";
+    if (has({"WeaponTypePistol"})) return "pistol";
+    return "rifle";
 }
 
 struct InventoryRead {
@@ -251,6 +274,7 @@ bool IsAds() {
     return gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
 }
 
+
 bool IsSneaking() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     return player && player->IsSneaking();
@@ -332,6 +356,7 @@ Json ReadSlow(Raw& raw) {
     const auto inv = ReadInventory(*player, eq);
     out["weapon"] = CleanName(!inv.weaponName.empty() ? inv.weaponName : Name(eq.weapon), true);
     out["weaponLegendary"] = inv.legendary;
+    out["weaponType"] = ReticleType(eq);
     out["clip"] = eq.clip;
     out["clipMax"] = eq.clipMax;
     out["reserve"] = eq.clipMax > 0 ? std::max(0, inv.ammo - eq.clip) : 0;
@@ -671,7 +696,7 @@ Json ReadQuests(const Pipboy::Snapshot& pip, double locationRangeMeters) {
 
 namespace {
 // What the game's quick-loot list leaves out: each item's icon group, effect, weight and value.
-struct LootStack { RE::TESBoundObject* object; std::string name; std::uint32_t count; bool used = false; };
+struct LootStack { RE::TESBoundObject* object; std::string name; std::uint32_t count; RE::BSTSmartPointer<RE::ExtraDataList> extra; bool used = false; };
 
 std::string LowerCase(std::string text) {
     for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -740,6 +765,67 @@ void LootDetail(Json& out, RE::TESBoundObject* object, const std::string& name) 
     out["ic"] = icon;
     if (weight >= 0.0F) out["w"] = std::round(weight * 10.0F) / 10.0F;
     if (value >= 0) out["v"] = value;
+}
+namespace { Json FavouriteMods(const RE::ExtraDataList* extra); }  // defined with the favourites wheel, one level down
+
+// What the loot list says about a row beyond its figures: a gun's fitted mods and ammunition, what junk breaks down
+// into, how many are already carried, and whether a magazine or holotape has been read.
+void LootMore(Json& out, RE::TESBoundObject* object, const RE::ExtraDataList* extra, RE::FavoritesManager& favorites,
+    const std::unordered_map<const RE::TESForm*, std::uint32_t>& carried) {
+    const auto have = [&](const RE::TESForm* form) -> std::uint32_t {
+        const auto it = carried.find(form);
+        return it == carried.end() ? 0U : it->second;
+    };
+    if (auto* weapon = object->As<RE::TESObjectWEAP>()) {
+        Json mods = Json::array();
+        for (const auto& mod : FavouriteMods(extra)) {
+            const auto name = mod[1].get<std::string>();
+            // The parts a gun comes with say nothing about it.
+            if (name.starts_with("Standard") || name.starts_with("No ") || mods.size() >= 4) continue;
+            mods.push_back(name);
+        }
+        if (!mods.empty()) out["mods"] = std::move(mods);
+        const auto* data = extra ? extra->GetByType<RE::ExtraInstanceData>() : nullptr;
+        const auto* instance = data ? static_cast<const RE::TESObjectWEAP::InstanceData*>(data->data.get()) : nullptr;
+        const RE::TESAmmo* ammo = instance ? instance->ammo : weapon->weaponData.ammo;
+        const auto type = TypeOf(*weapon);
+        if (ammo && type != RE::WEAPON_TYPE::kGrenade && type != RE::WEAPON_TYPE::kMine) {
+            const auto name = CleanName(Name(ammo), true);
+            if (!name.empty()) { out["ammo"] = name; out["have"] = have(ammo); }
+        }
+    } else if (object->As<RE::AlchemyItem>() || object->As<RE::TESAmmo>()) {
+        out["have"] = have(object);
+    } else if (auto* misc = object->As<RE::TESObjectMISC>()) {
+        if (!misc->componentData) return;
+        Json parts = Json::array();
+        for (const auto& [form, amount] : *misc->componentData) {
+            if (!form || parts.size() >= 6) continue;
+            const auto name = CleanName(Name(form), true);
+            if (name.empty()) continue;
+            Json part{{"n", name}, {"q", std::max<std::uint32_t>(1, amount.i)}};
+            const auto* component = form->As<RE::BGSComponent>();
+            // Tagged for search, as set at a workbench.
+            if (component && favorites.favoritedComponents.find(component) != favorites.favoritedComponents.end())
+                part["tag"] = true;
+            parts.push_back(std::move(part));
+        }
+        if (!parts.empty()) out["parts"] = std::move(parts);
+    } else if (auto* book = object->As<RE::TESObjectBOOK>()) {
+        // A magazine teaches a perk. The game keeps "read" as a bit beside that.
+        bool magazine = (book->data.flags & 0x10) != 0;
+        book->ForEachKeyword([&](RE::BGSKeyword* keyword) {
+            if (keyword && std::string_view(keyword->formEditorID.c_str()).find("PerkMag") != std::string_view::npos)
+                magazine = true;
+            return magazine ? RE::BSContainer::ForEachResult::kStop : RE::BSContainer::ForEachResult::kContinue;
+        });
+        if (magazine && !(book->data.flags & 0x08)) out["unread"] = true;
+        static std::set<const RE::TESForm*> told;
+        if (told.size() < 12 && told.insert(book).second)
+            spdlog::info("Loot: book '{}' flags {:02x}, magazine {}", Name(book),
+                static_cast<unsigned>(static_cast<std::uint8_t>(book->data.flags)), magazine);
+    } else if (auto* note = object->As<RE::BGSNote>()) {
+        if (!note->hasBeenRead) out["unread"] = true;
+    }
 }
 }
 
@@ -820,9 +906,16 @@ Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string
             std::uint32_t id = 0;
             for (auto* stack = entry.stackData.get(); stack; stack = stack->nextStack.get(), ++id) {
                 const char* text = entry.GetDisplayFullName(id);
-                stacks.push_back({entry.object, text && *text ? ToUtf8(text) : Name(entry.object), stack->GetCount()});
+                stacks.push_back({entry.object, text && *text ? ToUtf8(text) : Name(entry.object), stack->GetCount(), stack->extra});
             }
         }
+    }
+    std::unordered_map<const RE::TESForm*, std::uint32_t> carried;
+    if (player->inventoryList) {
+        auto& own = *player->inventoryList;
+        RE::BSAutoReadLock ownLock{own.rwLock};
+        for (const auto& entry : own.data)
+            if (entry.object) carried[entry.object] += entry.GetCount();
     }
     Json items = Json::array();
     for (std::uint32_t i = 0; i < d.itemData.size(); ++i) {
@@ -842,6 +935,7 @@ Json ReadLoot(const std::function<std::string(const char*)>& keyFor, std::string
         if (match) {
             match->used = true;
             LootDetail(item, match->object, raw);
+            LootMore(item, match->object, match->extra.get(), *favorites, carried);
         }
         items.push_back(std::move(item));
     }
@@ -1426,9 +1520,15 @@ void LogFloatingNodes(RE::Scaleform::GFx::Movie* movie) {
 namespace {
 // The game can leave its prompt's text in place after you look away, so ask what the crosshair is on.
 std::atomic_bool pickSeen{ false }, pickEmpty{ false };
+std::mutex pickGuard;
+RE::ObjectRefHandle picked;
 class PickWatch final : public RE::BSTEventSink<RE::PickRefUpdateEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::PickRefUpdateEvent& a_event, RE::BSTEventSource<RE::PickRefUpdateEvent>*) override {
         const bool empty = !a_event.pickRef;
+        {
+            std::scoped_lock lock{ pickGuard };
+            picked = a_event.pickRef;
+        }
         if (!empty) pickSeen = true;
         if (pickEmpty.exchange(empty) != empty) {
             static int logged = 0;
@@ -2036,7 +2136,7 @@ void SetPlayerInputBlocked(bool block, bool& held) {
 }
 
 // The pad, read straight from XInput so the wheel can be aimed like a radial menu and driven without the game's own menu.
-struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; };
+struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = false; BYTE lt = 0, rt = 0; double lx = 0, ly = 0; };
 [[maybe_unused]] PadReading ReadPad() {
     struct Pad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
     struct State { DWORD packet; Pad pad; };
@@ -2051,13 +2151,24 @@ struct PadReading { double x = 0, y = 0; WORD buttons = 0; bool connected = fals
     }();
     PadReading best;
     if (!read) return best;
+    static std::mutex slotGuard;
+    static Scintilla::Pad::Slots slots;
+    std::scoped_lock slotLock{slotGuard};
+    const double now = static_cast<double>(GetTickCount64()) / 1000.0;
     for (DWORD index = 0; index < 4; ++index) {
+        if (!slots.Ask(index, now)) continue;
         State state{};
-        if (read(index, &state) != 0) continue;
+        const bool connected = read(index, &state) == 0;
+        slots.Answer(index, connected, now);
+        if (!connected) continue;
         best.connected = true;
         best.buttons |= state.pad.buttons;
+        best.lt = std::max(best.lt, state.pad.lt);
+        best.rt = std::max(best.rt, state.pad.rt);
         const double x = state.pad.rx / 32767.0, y = state.pad.ry / 32767.0;
         if (std::hypot(x, y) > std::hypot(best.x, best.y)) { best.x = x; best.y = y; }
+        const double lx = state.pad.lx / 32767.0, ly = state.pad.ly / 32767.0;
+        if (std::hypot(lx, ly) > std::hypot(best.lx, best.ly)) { best.lx = lx; best.ly = ly; }
     }
     return best;
 }
@@ -2400,7 +2511,40 @@ void ScheduleNativeHud() {
 }
 }
 
+
 NativeHudSnapshot LatestNativeHud() { return nativeHud.Latest().value_or(NativeHudSnapshot{}); }
+
+unsigned PadButtons() { return ReadPad().buttons; }
+
+std::optional<std::array<double, 2>> PromptPlace()
+{
+#if defined(SCINTILLA_AE)
+    auto* pc = RE::PlayerCamera::GetSingleton();
+    if (!pc || !pc->currentState || pc->currentState->id.get() != RE::CameraStates::k3rdPerson) return std::nullopt;
+    RE::ObjectRefHandle handle;
+    {
+        std::scoped_lock lock{ pickGuard };
+        handle = picked;
+    }
+    const auto ref = handle.get();
+    auto* model = ref ? ref->Get3D() : nullptr;
+    auto* camera = RE::Main::WorldRootCamera();
+    if (!model || !camera) return std::nullopt;
+    const auto& bound = model->worldBound;
+    // Doors and people are tall: the box goes a little above their middle, not above their top.
+    const double above = bound.center.z + std::min(static_cast<double>(bound.fRadius), 40.0) + 4.0;
+    const auto at = Scintilla::Damage::Project(camera->worldToCam, bound.center.x, bound.center.y, above);
+    if (!at) return std::nullopt;
+    static int logged = 0;
+    if (logged < 6) {
+        ++logged;
+        spdlog::info("Prompt: floating at {:.2f}, {:.2f} over {:08X}", at->x, at->y, ref->GetFormID());
+    }
+    return std::array<double, 2>{ std::clamp(at->x, 0.12, 0.88), std::clamp(at->y, 0.2, 0.85) };
+#else
+    return std::nullopt;
+#endif
+}
 void RequestNativeHud(NativeHudRequest request) {
 #if defined(SCINTILLA_AE)
     request.hideText &= AE::Enabled("bHideVanilla") && AE::Enabled("bNativeHudText");

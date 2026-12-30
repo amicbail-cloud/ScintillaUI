@@ -1424,6 +1424,16 @@
       mx.textContent = "×" + list.length;
     } else if (mx) mx.remove();
   }
+  function drawReticle() {
+    var ring = $("ring"),
+      d = window.ScintillaReticle.path(ring._type, ring._g === undefined ? 8 : ring._g);
+    ring.classList.toggle("typed", d !== null);
+    $("retPath").setAttribute("d", d || "");
+  }
+  function setWeaponType(type) {
+    $("ring")._type = type;
+    drawReticle();
+  }
   function setSpread(c) {
     var g = c && c.spread !== undefined ? clamp(+c.spread, 4, 260) : 8,
       ring = $("ring");
@@ -1432,6 +1442,7 @@
     $("cross").classList.toggle("nodot", !!c && c.dot === false);
     if (ring._g === g) return;
     ring._g = g;
+    drawReticle();
     var q = function(sel) {
       return ring.querySelector(sel);
     };
@@ -1523,7 +1534,19 @@
 
   window.ScintillaIcon = packIcon;
 
-  var promptTimer = 0;
+  var promptTimer = 0, promptAt = null;
+  // In third person the box can sit just above the thing itself: promptAt is that point, as shares of the screen.
+  // Without one it stays where the style sheet puts it.
+  function placePrompt() {
+    var h = $("hint");
+    h.style.left = h.style.top = "";
+    if (!promptAt || h.hidden) return;
+    var r = h.getBoundingClientRect(), s = h.offsetWidth ? r.width / h.offsetWidth : 0;
+    if (!s) return;
+    var left = h.offsetLeft, top = h.offsetTop;
+    h.style.left = left + (promptAt[0] * window.innerWidth - (r.left + r.width / 2)) / s + "px";
+    h.style.top = top + (promptAt[1] * window.innerHeight - r.bottom) / s + "px";
+  }
   function setPrompt(p) {
     var h = $("hint");
     clearTimeout(promptTimer);
@@ -1545,6 +1568,7 @@
       h.classList.remove("multi", "crime");
     }
     h.hidden = false;
+    placePrompt();
   }
 
   // Quick loot. Rows sit on a shallow arc (a circle of radius LOOT.r): the chosen row is level with the crosshair and nearest
@@ -1554,16 +1578,43 @@
     lootSig = "";
   var LOOT_HEART = '<svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
 
-  function lootY(d) {
-    if (d === 0) return LOOT.cy;
-    var a = Math.abs(d),
-      y = LOOT.hs / 2 + LOOT.gap + LOOT.hn / 2 + (a > 1 ? (a - 1) * (LOOT.hn + LOOT.gap) : 0);
-    return LOOT.cy + (d < 0 ? -y : y);
+  // The lines a row has under its name: fitted mods or what junk breaks down into, and the ammunition carried.
+  function lootMore(i) {
+    var lines = [];
+    if (i.mods && i.mods.length) lines.push(i.mods.map(esc).join(" \u00b7 "));
+    else if (i.parts && i.parts.length) lines.push(i.parts.map(function(part) {
+      var text = esc(part.n) + " \u00d7" + (+part.q || 1);
+      return part.tag ? '<b class="lt-tag">\u25cf ' + text + " (tagged)</b>" : text;
+    }).join(" \u00b7 "));
+    if (i.ammo) lines.push("You carry " + (+i.have || 0) + " \u00d7 " + esc(i.ammo));
+    return lines;
   }
 
-  function lootX(d) {
-    var y = Math.abs(lootY(d) - LOOT.cy);
-    return LOOT.x0 + (LOOT.r - Math.sqrt(LOOT.r * LOOT.r - y * y));
+  // The chosen row shows every line; the ones beside it only the first, so the list still fits.
+  function lootHeight(item, chosen) {
+    var n = lootMore(item).length;
+    return chosen ? LOOT.hs + 26 * n : LOOT.hn + (n ? 18 : 0);
+  }
+
+  // Where each row near the choice sits, stacked outwards from the choice at the crosshair's height.
+  function lootPlaces(items, sel) {
+    var at = {}, side, k, edge, h;
+    h = lootHeight(items[sel], true);
+    at[sel] = { y: LOOT.cy, h: h };
+    for (side = -1; side <= 1; side += 2) {
+      edge = LOOT.cy + side * h / 2;
+      for (k = sel + side; k >= 0 && k < items.length && Math.abs(k - sel) <= LOOT.reach; k += side) {
+        var own = lootHeight(items[k], false);
+        at[k] = { y: edge + side * (LOOT.gap + own / 2), h: own };
+        edge += side * (LOOT.gap + own);
+      }
+    }
+    return at;
+  }
+
+  function lootX(y) {
+    var off = Math.min(Math.abs(y - LOOT.cy), LOOT.r - 10);
+    return LOOT.x0 + (LOOT.r - Math.sqrt(LOOT.r * LOOT.r - off * off));
   }
 
   function lootNum(n, plus) {
@@ -1582,14 +1633,16 @@
       stat = function(label, v) {
         return '<div class="lt-st"><i>' + label + "</i><b>" + (v === undefined ? "\u2013" : v) + "</b></div>";
       };
+    var more = lootMore(i).map(function(line) { return '<div class="lt-more">' + line + "</div>"; }).join(""),
+      held = !i.ammo && i.have > 0 ? '<span class="lt-have">You carry ' + (+i.have) + "</span>" : "";
     return '<div class="lt-band"></div><div class="lt-ico"><div class="lt-ring"><svg viewBox="-34 -34 68 68">' + glyph + "</svg></div></div>" +
       '<div class="lt-body"><div class="lt-name"><span>' + (i.leg ? '<i class="lleg">\u2605</i>' : "") + esc(i.n) + (i.q > 1 ? " (" + i.q + ")" : "") + "</span>" +
-      (i.fav ? '<span class="lt-fav">' + LOOT_HEART + "</span>" : "") + (i.better ? '<span class="lt-better">BETTER</span>' : "") + "</div>" +
+      (i.fav ? '<span class="lt-fav">' + LOOT_HEART + "</span>" : "") + (i.better ? '<span class="lt-better">BETTER</span>' : "") + (i.unread ? '<span class="lt-unread">UNREAD</span>' : "") + held + "</div>" + more +
       '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : weightText(i.w)) + stat("V/W", vw) + "</div></div>";
   }
 
   function lootLayout(items, sel) {
-    var list = $("lList"), k, d, a, el, h, dc;
+    var list = $("lList"), k, d, a, el, place, places = items.length ? lootPlaces(items, sel) : {};
     for (k in lootRows) {
       if (Math.abs(+k - sel) > LOOT.reach) {
         lootRows[k].remove();
@@ -1607,10 +1660,9 @@
       el = lootRows[k];
       d = k - sel;
       a = Math.abs(d);
-      dc = Math.max(-LOOT.reach, Math.min(LOOT.reach, d));
-      h = d === 0 ? LOOT.hs : LOOT.hn;
-      el.style.height = h + "px";
-      el.style.transform = "translate(" + lootX(dc).toFixed(1) + "px," + (lootY(dc) - h / 2).toFixed(1) + "px)";
+      place = places[k];
+      el.style.height = place.h + "px";
+      el.style.transform = "translate(" + lootX(place.y).toFixed(1) + "px," + (place.y - place.h / 2).toFixed(1) + "px)";
       el.style.opacity = a === 0 ? 1 : a === 1 ? 0.92 : a === 2 ? 0.62 : 0;
       el.classList.toggle("sel", d === 0);
     }
@@ -1627,15 +1679,15 @@
     $("lName").textContent = l.name || "Container";
     var items = l.locked ? [] : l.items || [],
       sel = Math.max(0, Math.min(l.sel || 0, items.length - 1)),
-      sig = items.map(function(i) {
-        return i.n + "|" + i.q;
-      }).join("\n");
+      sig = JSON.stringify(items);
     if (sig !== lootSig) {
       lootSig = sig;
       for (var k in lootRows) lootRows[k].remove();
       lootRows = {};
     }
     lootLayout(items, sel);
+    // Taller rows need the container's name a little higher.
+    el.classList.toggle("tall", items.some(function(i) { return lootMore(i).length > 0; }));
     $("lEmpty").textContent = l.locked ? "Locked" : items.length ? "" : "Empty";
     var w = S.weight || {},
       cur = +w.cur || 0,
@@ -3636,6 +3688,7 @@
     if (d.favourites !== undefined) setFavourites(d.favourites);
     if (d.target !== undefined) setTarget(d.target);
     if (d.crosshair !== undefined) setSpread(d.crosshair);
+    if (d.weaponType !== undefined) setWeaponType(d.weaponType);
     if (d.hit && !d.snapshot) hitmark(!!d.hit.kill);
     if (d.damage && !d.snapshot) damageFrom(d.damage.angle);
     if (d.threats !== undefined) renderThreats(d.threats);
@@ -3649,7 +3702,9 @@
     }
     if (d.targetMutated) targetMutated(d.targetMutated);
     if (d.loot !== undefined) showLoot(d.loot);
+    if (d.promptAt !== undefined) promptAt = d.promptAt;
     if (d.prompt !== undefined) setPrompt(d.prompt);
+    else if (d.promptAt !== undefined) placePrompt();
     if (d.stealth) setStealth(d.stealth);
     if (d.context) setContext(d.context);
     if (d.survival) setSurvival(d.survival);
@@ -3659,6 +3714,7 @@
     if (d.illness) catchIllness(d.illness.id, d.illness.hoursLeft, d.illness.quiet);
     if (d.cure) cureIllness(d.cure === true ? null : d.cure);
     if (d.paused !== undefined) fxPaused = !!d.paused;
+    if (d.hudOff !== undefined) document.documentElement.classList.toggle("hud-off", !!d.hudOff);
     if (d.effects) syncEffects(d.effects);
     if (d.effect) addEffect(d.effect);
     if (d.effectRemove) removeEffect(d.effectRemove, !!d.announce);

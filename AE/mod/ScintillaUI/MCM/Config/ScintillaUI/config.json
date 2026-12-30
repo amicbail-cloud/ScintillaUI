@@ -263,6 +263,36 @@
           "type": "section"
         },
         {
+          "text": "Hide button",
+          "type": "section"
+        },
+        {
+          "id": "iHideHudButton:Main",
+          "text": "Hide the whole HUD (controller)",
+          "type": "dropdown",
+          "help": "Hold the button for a moment to hide the HUD, and again to bring it back. Conversations, loot lists, favourites and subtitles still show. Does nothing while a menu or loot list is open. A D-pad direction chosen here is taken from your favourites. Stick clicks still do their usual job too.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Off",
+              "Hold D-pad down",
+              "Hold D-pad left",
+              "Hold D-pad up",
+              "Hold left stick click",
+              "Hold right stick click"
+            ]
+          }
+        },
+        {
+          "id": "HideHudKey",
+          "text": "Hide HUD key (keyboard)",
+          "type": "hotkey",
+          "help": "Press to hide or show the HUD. No key is set by default.",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
           "text": "Scintilla shows, dims or hides each part of the HUD depending on what's on screen. Recommended uses Scintilla's rules; the other two override them for that situation.",
           "type": "text"
         },
@@ -970,6 +1000,31 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Damage numbers"
+        },
+        {
+          "id": "bDamageNumbers:Main",
+          "text": "Damage numbers",
+          "type": "switcher",
+          "help": "A number rises from whoever you hit, one for each pellet. Burning, cryo, plasma and other weapons give it their effect. Effects go by English weapon names.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iDamageNumberSize:Main",
+          "text": "Damage number size (%)",
+          "type": "slider",
+          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
+          "valueOptions": {
+            "min": 33,
+            "max": 200,
+            "step": 1,
+            "sourceType": "ModSettingInt"
+          }
         }
       ]
     },
@@ -1044,6 +1099,15 @@
         {
           "text": "Transfer screen",
           "type": "section"
+        },
+        {
+          "id": "bFloatingPrompt:Main",
+          "text": "Name floats over the item (third person)",
+          "type": "switcher",
+          "help": "The name and button for what you are looking at sit just above the thing itself, instead of the middle of the screen.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
         },
         {
           "id": "bItemInfo:Main",
@@ -1387,6 +1451,33 @@
           "text": "Legendary effects on weapon",
           "type": "switcher",
           "help": "Show the equipped weapon's legendary effects above the ammo counter. Off hides that line; the weapon name and ammo stay.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Testing",
+      "content": [
+        {
+          "text": "For trying things out. These change your game, so use a spare save.",
+          "type": "text"
+        },
+        {
+          "id": "bTestInvisible:Main",
+          "text": "Hide me from enemies",
+          "type": "switcher",
+          "help": "On: enemies can't detect you. Best turned on before a fight starts. Turn it off again before you carry on playing. Takes effect when you close the menu.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bTestWeapons:Main",
+          "text": "Give me one of each weapon",
+          "type": "switcher",
+          "help": "Turning this on adds one of each kind of weapon, with ammo, when you close the menu. To get another set, turn it off, close the menu, then turn it on again.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

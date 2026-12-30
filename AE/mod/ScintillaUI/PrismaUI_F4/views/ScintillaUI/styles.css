@@ -142,6 +142,12 @@ body{font-family:var(--f-label)}
 .ring .l{width:9px;height:2px;top:-1px;left:-17px}
 .ring .r{width:9px;height:2px;top:-1px;left:8px}
 .cross.noring .ring,.cross.nodot .dot{display:none}
+/* per-weapon reticles: drawn around 0,0; the plain ticks stay for an unknown weapon */
+#ret{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;display:none;color:var(--ink)}
+#ret path{fill:none;stroke:currentColor;stroke-width:2;opacity:.75;filter:drop-shadow(0 0 1px #000)}
+.ring.typed #ret{display:block}
+.ring.typed i{display:none}
+.combat #ret{color:var(--pip)}
 .cross .dot{position:absolute;width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%;background:var(--ink)}
 .hit{position:absolute;left:-16px;top:-16px;width:32px;height:32px;opacity:0;color:var(--ink);transition:opacity .25s}
 .hit.on{opacity:var(--hit,1);transition:none}
@@ -264,6 +270,13 @@ body{font-family:var(--f-label)}
 .lt-st b,.lt-eff b{font-weight:500}
 .lt-row.sel .lt-st b,.lt-row.sel .lt-eff b{font-weight:600}
 .lt-eff .good b{color:#7fd08a}.lt-eff .bad b{color:var(--hp)}
+.lt-more{font-size:19px;line-height:1.1;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--st);transition:font-size .3s}
+.lt-row:not(.sel) .lt-more+.lt-more{display:none}
+.lt-row.sel .lt-more{font-size:23px;margin-top:4px}
+.lt-more .lt-tag{font-weight:700;color:var(--amber)}
+.lt-have{font-size:.66em;font-weight:500;color:var(--st)}
+.lt-unread{font-size:.55em;font-weight:700;letter-spacing:.08em;line-height:1;padding:3px 7px 2px;background:var(--st);color:#10110d;text-shadow:none}
+.loot.tall .lt-head{top:196px}
 .lt-empty{position:absolute;left:1200px;top:520px;font-size:34px;color:var(--muted)}
 .lt-keys{position:absolute;left:1200px;top:806px;display:flex;gap:42px;align-items:center;font-size:31px;font-weight:500;color:var(--ink)}
 .lt-key{display:flex;align-items:center;gap:12px;white-space:nowrap}
@@ -868,3 +881,10 @@ html.ingame body,html.ingame body *{pointer-events:none!important}
 .stage .msg,.stage .target,.stage .feed,.stage .rcol,.stage .lvlup,.stage .qbanner,.stage .qpanel,.stage .perkpop,.stage .compass,.stage .limbbox,.stage .zone.T{margin-top:calc(-1 * var(--drop,0px))}
 .stage .vitals,.stage .kit,.stage .critm,.stage .fusion,.stage .stealth,.stage .subs,.stage .zone.B{margin-bottom:calc(-1 * var(--drop,0px))}
 .stage .dlg{margin-top:var(--drop,0px)}
+/* The hide button: everything goes but what is being used (conversation, favourites, loot list) and subtitles. */
+.hud-off #stage .cg:not([data-g="cross"]):not([data-g="subs"]),
+.hud-off #stage .cg[data-g="cross"]>:not(#loot),
+.hud-off #stage .cgi:not([data-g="subs"]),
+.hud-off #stage>:not(#dlg):not(#fav):not(.zone):not(.cg),
+.hud-off #stage .zone>:not(.cg),
+.hud-off #damageNumbers{opacity:0!important}
