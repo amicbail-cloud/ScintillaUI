@@ -88,6 +88,8 @@ PerkState ReadPerks(RE::PlayerCharacter& player) {
                     case 0x226454: w.shotgun = true; break;
                     case 0x9F425: w.hasScope = true; break;
                     case 0x1D604C: w.bigStagger = true; break;
+                    case 0x247AB9: w.vatsEnhanced = true; break;
+                    case 0x1F04BC: w.stalker = true; break;
                     default: break;
                 }
                 return RE::BSContainer::ForEachResult::kContinue;

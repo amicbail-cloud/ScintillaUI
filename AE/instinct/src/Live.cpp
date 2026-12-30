@@ -47,7 +47,7 @@ bool HasKeyword(const RE::BGSKeywordForm& form, std::initializer_list<std::strin
 }
 
 // Mods change a gun's role, so its instance data is read first.
-const char* ReticleType(const Equipped& eq) {
+const char* ReticleType(const Equipped& eq, bool scopesApart) {
     if (!eq.weapon || eq.weapon->weaponData.type.get() != RE::WEAPON_TYPE::kGun) return "melee";
     const RE::TESObjectWEAP::InstanceData& data = eq.instance ? *eq.instance : eq.weapon->weaponData;
     const auto has = [&](std::initializer_list<std::string_view> names) {
@@ -56,7 +56,7 @@ const char* ReticleType(const Equipped& eq) {
     if (has({"WeaponTypeMissileLauncher", "WeaponTypeFatman"})) return "launcher";
     if (has({"WeaponTypeHeavyGun", "WeaponTypeFlamer", "WeaponTypeMinigun"})) return "heavy";
     if (has({"WeaponTypeShotgun"})) return "shotgun";
-    if (Scintilla::Scope::Scoped(data) || has({"HasScope", "WeaponTypeSniper"})) return "marksman";
+    if (scopesApart && (Scintilla::Scope::Scoped(data) || has({"HasScope", "WeaponTypeSniper"}))) return "marksman";
     if (data.flags.all(RE::WEAPON_FLAGS::kAutomatic) || has({"WeaponTypeAutomatic"})) return "automatic";
     if (has({"WeaponTypePistol"})) return "pistol";
     return "rifle";
@@ -72,7 +72,8 @@ PadAim ReadPadAim() {
         pad.lx, pad.ly};
 }
 
-std::string_view WeaponType() {
+namespace {
+std::string_view Kind(bool scopesApart) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* process = player ? player->currentProcess : nullptr;
     auto* middleHigh = process ? process->middleHigh : nullptr;
@@ -87,8 +88,12 @@ std::string_view WeaponType() {
             break;
         }
     }
-    return ReticleType(held);
+    return ReticleType(held, scopesApart);
 }
+}
+
+std::string_view WeaponType() { return Kind(true); }
+std::string_view WeaponClass() { return Kind(false); }
 
 NativeHudSnapshot LatestNativeHud() {
     const auto* ui = RE::UI::GetSingleton();

@@ -52,7 +52,7 @@
           "id": "iLockOnHoldButton:Main",
           "text": "Hold target button",
           "type": "dropdown",
-          "help": "Press to stay on one target and pick body parts with the right stick; press again to let go. If another lock-on job has this button, a free one is used.",
+          "help": "Press to stay on one target and pick body parts with the right stick; press again to let go. If another lock-on job has this button, a free one is used. With a scoped gun on the left stick click, tap to hold the target; keep it pressed to hold your breath.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
@@ -386,7 +386,7 @@
           "id": "bPerkAccuracy:Main",
           "text": "Perk accuracy",
           "type": "switcher",
-          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
+          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Rifleman, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

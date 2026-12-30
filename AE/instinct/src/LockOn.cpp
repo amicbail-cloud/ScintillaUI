@@ -8,6 +8,7 @@
 #include "LockOnCore.h"
 #include "AccuracyCore.h"
 #include "Effects.h"
+#include "Situation.h"
 #include "Live.h"
 
 // Third-person target lock, held on the normal aim button. A hook on the player's per-frame update turns the character until the
@@ -35,9 +36,12 @@ struct Held {
     bool first = true;
     Flick flick;
     StickFlick stick;
-    std::uint32_t timed = 0;               // the target that aimed and targetSpeed belong to
-    double aimed = 0, targetSpeed = 0;
+    std::uint32_t timed = 0;               // the target that the settling and its movement belong to
+    double unsettled = 1, targetSpeed = 0;
+    double targetX = 0, targetY = 0;       // its movement, metres a second
     Point targetWas;
+    const RE::TESObjectWEAP* gun = nullptr;  // the gun whose rounds are being counted
+    std::uint32_t rounds = 0;
     bool committed = false;                // the bumper is holding this target, and the stick picks its parts
     Zone zone = Zone::Torso;
     int part = -1;                         // the body part type aimed at; -1 is the torso
@@ -73,6 +77,8 @@ struct {
 Point playerWas;
 Notice notice;
 double playerSpeed = 0;
+bool breathing = false;                     // holding breath through a scope
+double tapFor = 0;                          // how long the hold button has been down with a scoped gun
 bool spread = true, showOdds = true, badModelLogged = false;
 bool icons = true, iconsCorner = false, iconsWhite = false;  // what is helping or hurting, by the ring or top right
 bool aimReadout = true, aimPercent = true, iconsExpanded = false;
@@ -131,6 +137,7 @@ struct Gun {
     RE::TESObjectWEAP* weapon = nullptr;
     RE::TESObjectWEAP::InstanceData* instance = nullptr;
     RE::AimModel* aim = nullptr;
+    std::uint32_t rounds = 0;  // in the magazine
 };
 
 Gun ReadGun(RE::PlayerCharacter& player) {
@@ -146,6 +153,7 @@ Gun ReadGun(RE::PlayerCharacter& player) {
         out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
         auto* state = equipped.data ? RE::fallout_cast<RE::EquippedWeaponData*>(equipped.data.get()) : nullptr;
         out.aim = state ? state->aimModel : nullptr;
+        out.rounds = state ? state->ammoCount : 0;
         if (out.aim && out.aim->actor != &player) {
             if (!badModelLogged) spdlog::warn("Lock-on: the aim model did not check out, spread left alone");
             badModelLogged = true;
@@ -198,9 +206,8 @@ int PerkRank(RE::PlayerCharacter& player, std::string_view type) {
     constexpr Ranks rifleman{0x4A0B6, 0x4A0B7, 0x4A0B8, 0x6FA20, 0x65E52};
     constexpr Ranks commando{0x4A0C5, 0x4A0C6, 0x4A0C7, 0x6FA24, 0x65E0D};
     constexpr Ranks heavy{0x4A0D6, 0x4A0D7, 0x4A0D8, 0x65E2A, 0x65E2B};
-    const Ranks* ranks = type == "pistol" ? &gunslinger : type == "automatic" ? &commando : type == "heavy" ? &heavy
-        : type == "launcher" ? nullptr : &rifleman;
-    if (!ranks) return 0;
+    const Ranks* ranks = type == "pistol" ? &gunslinger : type == "automatic" ? &commando
+        : type == "heavy" || type == "launcher" ? &heavy : &rifleman;
     for (int i = 4; i >= 0; --i)
         if (auto* perk = RE::TESForm::GetFormByID<RE::BGSPerk>((*ranks)[i]); perk && player.GetPerkRank(perk) > 0) return i + 1;
     return 0;
@@ -218,7 +225,7 @@ double Perception(RE::PlayerCharacter& player) {
     return values && values->perception ? player.GetActorValue(*values->perception) : 5.0;
 }
 
-// A head or a limb is a smaller thing to hit than the body.
+// How wide a circle the chance is measured on: a head or a limb is a smaller thing than the body.
 double ZoneSize(Zone zone) { return zone == Zone::Torso ? 1.0 : zone == Zone::Head ? 0.4 : 0.45; }
 
 struct Odds {
@@ -242,76 +249,102 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
 
     if (held.timed != held.id) {
         held.timed = held.id;
-        held.aimed = held.targetSpeed = 0;
+        held.unsettled = 1;
+        held.targetSpeed = held.targetX = held.targetY = 0;
         held.targetWas = {target.data.location.x, target.data.location.y, target.data.location.z};
     }
-    if (held.unseen == 0 && wasAiming) held.aimed += dt;  // no steadying without the sights up
-    held.targetSpeed = Speed(held.targetSpeed, target.data.location, held.targetWas, dt);
+    // The target's movement, and how much of it goes across the view.
+    const Point was = held.targetWas;
+    const auto& is = target.data.location;
+    held.targetSpeed = Speed(held.targetSpeed, is, held.targetWas, dt);
+    if (dt > 0 && std::hypot(is.x - was.x, is.y - was.y) / kUnitsPerMeter <= 3.0) {
+        held.targetX += ((is.x - was.x) / kUnitsPerMeter / dt - held.targetX) * Ease(6.0, dt);
+        held.targetY += ((is.y - was.y) / kUnitsPerMeter / dt - held.targetY) * Ease(6.0, dt);
+    }
 
     Scintilla::Accuracy::Conditions c;
-    c.type = Scintilla::Live::WeaponType();
+    c.type = Scintilla::Live::WeaponClass();
     const auto& at = player.data.location;
     const double distance = std::hypot(point.x - at.x, point.y - at.y, point.z - (at.z + 100.0));
     c.meters = distance / kUnitsPerMeter;
-    c.targetSpeed = held.targetSpeed;
+    if (const double flat = std::hypot(is.x - at.x, is.y - at.y); flat > 1)
+        c.across = std::abs(held.targetX * (is.y - at.y) - held.targetY * (is.x - at.x)) / flat;
     c.playerSpeed = playerSpeed;
-    c.aimSeconds = held.aimed;
+    c.jumping = player.IsJumping();
     c.crouched = player.IsSneaking();
+    c.braced = Anchored() && CurrentLean().blend >= 0.5;
+    c.tight = TightSpace(player, dt);
+    c.crippledArms = CrippledArms(player);
     c.perkRank = perkAccuracy ? PerkRank(player, c.type) : 0;
     c.level = player.GetLevel();
     c.perception = Perception(player);
-    if (gun.aim) {
-        const auto& own = saved.model == gun.aim ? saved.data : gun.aim->aimModelData;
-        c.sightedCone = std::max(0.0f, own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier);
-    }
+    const auto& own = gun.aim ? (saved.model == gun.aim ? saved.data : gun.aim->aimModelData) : saved.data;
+    if (gun.aim) c.sightedCone = std::max(0.0f, own.aimModelMinConeDegrees * own.aimModelConeIronSightsMultiplier);
 
     const PerkState perks = ReadPerks(player);
     Scintilla::Perks::Weapon hand = perks.weapon;
-    hand.hasScope = hand.hasScope || c.type == "marksman";
+    const GunFacts facts = ReadGunFacts(*gun.weapon, gun.instance, gun.aim ? &own : nullptr, hand.hasScope);
+    hand.hasScope = facts.scoped;
+    c.scope = facts.scope;
+    c.barrel = facts.barrel;
+    c.breath = breathing;
     const auto aimedPart = AimedPart(held.zone);
     held.focus.Step(held.id, aimedPart, wasAiming && held.unseen == 0, dt);
     if (perkAccuracy) {
         c.perkWiden = Scintilla::Perks::RangeBonus(hand, perks.ranks);
         c.moveScale = Scintilla::Perks::MoveScale(hand, perks.ranks);
-        c.settleScale = Scintilla::Perks::SettleScale(hand, perks.ranks);
     }
+
+    // The aim settles while the sights are on a target in view, and each round fired unsettles it again.
+    if (held.gun != gun.weapon) {
+        held.gun = gun.weapon;
+        held.rounds = gun.rounds;
+    }
+    const int shots = gun.rounds < held.rounds ? static_cast<int>(std::min(held.rounds - gun.rounds, 5U)) : 0;
+    held.rounds = gun.rounds;
+    const double settle = Scintilla::Accuracy::SettleSeconds(c.type, c.perkRank) *
+        (perkAccuracy ? Scintilla::Perks::SettleScale(hand, perks.ranks) : 1.0);
+    held.unsettled = Scintilla::Accuracy::Unsettle(held.unsettled, held.unseen == 0 && wasAiming ? dt : 0.0, settle,
+        shots, facts.recoil);
+    c.unsettled = held.unsettled;
+
+    c.cover = BehindCover(player, target, {static_cast<float>(point.x), static_cast<float>(point.y),
+        static_cast<float>(point.z)}, dt);
+    c.state = ReadTargetState(player, target, held.targetSpeed);
+    c.size = CreatureSize(target);
+    c.part = PartOdds(target, held.part);
+    c.vatsEnhanced = hand.vatsEnhanced;
+    c.stalker = hand.stalker && !player.IsInCombat();
+    c.mentats = Mentats(player);
 
     auto* model = target.Get3D();
     const double size = (model ? std::clamp(model->worldBound.fRadius * 0.35, 10.0, 60.0) : 28.0) * ZoneSize(held.zone);
-    c.size = size / 28.0;  // a person's body
-    const RE::TESObjectWEAP::InstanceData& data = gun.instance ? *gun.instance : gun.weapon->weaponData;
-    const int pellets = data.rangedData ? std::clamp<int>(data.rangedData->numProjectiles, 1, 30) : 1;
 
-    // The cone that gives a chance, and the chance that cone really gives once held within what the game can do.
+    // The cone that gives a chance, and the chance that cone really gives once held within what the game can do. Each
+    // pellet of a shotgun scatters in it on its own.
     const auto cone = [&](double chance) {
-        const double r = Scintilla::Accuracy::CircleFor(chance, size, pellets);
+        const double r = Scintilla::Accuracy::CircleFor(chance, size);
         return std::clamp(std::atan2(r, std::max(distance, 1.0)) * 180.0 / std::numbers::pi * spreadScale, 0.2, 25.0);
     };
     const auto lands = [&](double chance) {
         const double r = std::max(Scintilla::Accuracy::SpreadRadius(cone(chance), distance),
             Scintilla::Accuracy::LeastRadius(size));
-        return Scintilla::Accuracy::HitChance(r, size, pellets);
+        return Scintilla::Accuracy::HitChance(r, size);
     };
     const auto percent = [&](double chance) { return static_cast<int>(std::lround(lands(chance) * 100)); };
 
     Odds odds;
-    double chance = Scintilla::Accuracy::Chance(c);
-    odds.factors = Scintilla::Accuracy::Factors(c);
-    odds.base = Scintilla::Accuracy::Breakdown(c, odds.factors, percent);
-
-    // Points a perk adds go on top, and the circle tightens to match.
-    if (perkAccuracy)
-        if (const double bonus = Scintilla::Perks::Bonus(hand, perks.ranks, aimedPart, held.focus.Ready(), chance);
-            bonus > 0) {
-            const int before = percent(chance);
-            chance = std::min(chance + bonus, Scintilla::Accuracy::kBestChance);
-            if (const int gained = percent(chance) - before; gained > 0)
-                odds.factors.push_back({"perk", 1, gained});
-        }
+    // Points a perk adds go on after everything else has grown or shrunk the bar, but before distance.
+    const double points = perkAccuracy
+        ? Scintilla::Perks::Bonus(hand, perks.ranks, aimedPart, held.focus.Ready(), Scintilla::Accuracy::Grown(c))
+        : 0.0;
+    const double chance = Scintilla::Accuracy::Aim(c, points);
+    odds.base = Scintilla::Accuracy::Breakdown(c, odds.factors, points, percent);
 
     const double degrees = cone(chance);
     odds.radius = std::max(Scintilla::Accuracy::SpreadRadius(degrees, distance), Scintilla::Accuracy::LeastRadius(size));
-    odds.chance = lands(chance);
+    // A wall in the way does its own blocking, so cover takes from the number shown and not from the spread.
+    odds.chance = std::lround(percent(chance) * (c.cover ? Scintilla::Accuracy::kCoverShare : 1.0)) / 100.0;
     odds.band = Scintilla::Accuracy::RangeName(c.meters);
 
     // Held steady on one part, the game's own perk roll for what that part allows is made likelier.
@@ -341,9 +374,9 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
         if (!saved.model) {
             saved.model = gun.aim;
             saved.data = gun.aim->aimModelData;
-            spdlog::info("Lock-on: gun spread {:.2f} to {:.2f} degrees, sights x{:.2f}, type {}, perk rank {}",
-                saved.data.aimModelMinConeDegrees, saved.data.aimModelMaxConeDegrees,
-                saved.data.aimModelConeIronSightsMultiplier, c.type, c.perkRank);
+            spdlog::info("Lock-on: gun spread {:.2f} to {:.2f} degrees, sights x{:.2f}, type {}, perk rank {}, scope {:.1f}x, "
+                "barrel {:.2f}, recoil {:.2f}", saved.data.aimModelMinConeDegrees, saved.data.aimModelMaxConeDegrees,
+                saved.data.aimModelConeIronSightsMultiplier, c.type, c.perkRank, facts.scope, facts.barrel, facts.recoil);
         }
         SetSpread(*gun.aim, degrees);
     }
@@ -567,7 +600,8 @@ bool Invisible(const RE::TESObjectREFR& ref) {
 
 // One ray on the line-of-sight layer. Only scenery blocks it: the player's own body, other actors and invisible volumes
 // are stepped past, never taken as proof of a clear view.
-bool Clear(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const Point& from, const Point& to, std::string* why) {
+bool Clear(RE::PlayerCharacter& player, RE::TESObjectREFR* target, const Point& from, const Point& to, std::string* why,
+    double* blockedAt = nullptr) {
     auto* cell = player.GetParentCell();
     if (!cell) return true;
     const double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
@@ -586,7 +620,7 @@ bool Clear(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const Point& 
         if (!pick.HasHit()) return true;
         const double at = start + (1.0 - start) * pick.GetHitFraction();
         auto* ref = hit ? RE::TESObjectREFR::FindReferenceFor3D(hit) : nullptr;
-        if (ref == &target || (1.0 - at) * length <= kNearTarget) return true;
+        if (target && (ref == target || (1.0 - at) * length <= kNearTarget)) return true;
         const bool body = ref && (ref == &player || ref->As<RE::Actor>());
         if (!body && !(ref && Invisible(*ref))) {
             if (why) {
@@ -595,6 +629,7 @@ bool Clear(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const Point& 
                     ref ? ref->GetFormID() : 0, base ? base->GetFormTypeString() : "none",
                     at * length / kUnitsPerMeter, length / kUnitsPerMeter);
             }
+            if (blockedAt) *blockedAt = at * length;
             return false;
         }
         start = at + (body ? kStepPast : kStepVolume) / length;
@@ -612,13 +647,13 @@ bool Visible(RE::PlayerCharacter& player, RE::Actor& target, const Point& eye, c
         const auto& bound = model->worldBound;
         upper = {bound.center.x, bound.center.y, bound.center.z + bound.fRadius * 0.5};
     }
-    if (Clear(player, target, eye, point, why) || Clear(player, target, eye, upper, nullptr)) return true;
+    if (Clear(player, &target, eye, point, why) || Clear(player, &target, eye, upper, nullptr)) return true;
     auto* model = player.Get3D();
     const auto* node = model ? model->GetObjectByName("HEAD") : nullptr;
     if (!node) return false;
     const auto& at = node->world.translate;
     const Point head{at.x, at.y, at.z};
-    return Clear(player, target, head, point, nullptr) || Clear(player, target, head, upper, nullptr);
+    return Clear(player, &target, head, point, nullptr) || Clear(player, &target, head, upper, nullptr);
 }
 
 bool Valid(RE::PlayerCharacter& player, RE::Actor& actor) {
@@ -782,9 +817,27 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         remembered.left = 0;
     } else
         remembered.left = std::max(0.0, remembered.left - dt);
-    // One press holds the target under the lock, the next lets it go.
-    const bool holdDown = (pad.buttons & Mask(binds.hold)) != 0 || (GetAsyncKeyState('Q') & 0x8000) != 0;
-    if (holdDown && !holdWasDown && held.id && !melee) modifier = !modifier;
+    // With a scope up, holding the left stick click holds the breath.
+    const bool scoped = !melee && ScopedGun(player);
+    const bool stick = (pad.buttons & Mask(PadButton::LeftStick)) != 0;
+    const bool breathButton = stick || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    const bool sniper = perkAccuracy && breathButton && ReadPerks(player).ranks.sniper >= 1;
+    breathing = BreathStep(player, scoped && locking && aiming && held.id, breathButton, sniper, dt);
+    // One press holds the target under the lock, the next lets it go. Where that button also holds the breath, a short
+    // press does it on letting go, so a long one is left to the breathing.
+    const bool shared = scoped && binds.hold == PadButton::LeftStick;
+    const bool holdPad = (pad.buttons & Mask(binds.hold)) != 0, holdKey = (GetAsyncKeyState('Q') & 0x8000) != 0;
+    const bool holdDown = (holdPad && !shared) || holdKey;
+    bool toggle = holdDown && !holdWasDown;
+    if (shared) {
+        if (holdPad) tapFor += dt;
+        else {
+            toggle = toggle || (tapFor > 0 && tapFor < kBreathAfter);
+            tapFor = 0;
+        }
+    } else
+        tapFor = 0;
+    if (toggle && held.id && !melee) modifier = !modifier;
     holdWasDown = holdDown;
     swapWas = swapButton;
     swapButton = (pad.buttons & Mask(binds.swap)) != 0;
@@ -838,7 +891,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
         if (!looking) return;
-        const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponType()));
+        const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponClass()));
         std::vector<Candidate> noticed;
         for (const auto& c : inView)
             if (notice.Ready(c.id, needed)) noticed.push_back(c);
@@ -1015,6 +1068,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         if (enabled && aimingOn && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
             wanted |= Mask(binds.lock);
         if (held.id && !meleeNow) wanted |= Mask(binds.hold);
+        if (held.id && !meleeNow && ScopedGun(*player)) wanted |= Mask(PadButton::LeftStick);  // breath, not sprint
         if (movementOn && lockingThirdPerson) wanted |= Mask(binds.swap);
         if (ScopedAim()) wanted |= Mask(PadButton::Up);
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
@@ -1026,7 +1080,13 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 }
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
-    return Clear(player, target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
+    return Clear(player, &target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
+}
+
+std::optional<double> WallDistance(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to) {
+    double at = 0;
+    if (Clear(player, nullptr, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr, &at)) return std::nullopt;
+    return at;
 }
 
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes) {
@@ -1099,6 +1159,9 @@ void ResetLockOn() {
     ResetSelect();
     ResetScope();
     ResetEffects();
+    ResetSituation();
+    breathing = false;
+    tapFor = 0;
     remembered.left = 0;
     shot.id = 0;
     lockingThirdPerson = false;

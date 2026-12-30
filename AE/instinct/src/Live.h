@@ -7,6 +7,7 @@ struct PadAim { double x = 0, y = 0; unsigned buttons = 0; bool aim = false, att
 void SetAimHeld(bool on);  // the plugin is aiming for the player, as if the left trigger were held
 PadAim ReadPadAim();  // the sticks and the buttons held, straight from the controller
 std::string_view WeaponType();  // the kind of gun held, or "melee"
+std::string_view WeaponClass();  // the same with a scope left out of it, as perks and sweet spots see it
 struct NativeHudSnapshot { bool hidden = false; };
 NativeHudSnapshot LatestNativeHud();  // whether the game's own HUD is put away
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "Core.h"
 
 namespace RE {
@@ -13,4 +14,6 @@ void InstallLockOn();
 void ResetLockOn();
 // A clear line to a thing, past people and invisible volumes.
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to);
+// How far along the line the first wall is, game units; nothing if the whole line is clear. People do not count.
+std::optional<double> WallDistance(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to);
 }

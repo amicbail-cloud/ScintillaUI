@@ -11,6 +11,7 @@ struct Weapon {
     bool pistol = false, rifle = false, automatic = false, heavy = false, shotgun = false;
     bool hasScope = false;    // HasScope
     bool bigStagger = false;  // BigStagger
+    bool vatsEnhanced = false, stalker = false;  // legendary effects, by their keywords
 };
 
 // Ranks held.
