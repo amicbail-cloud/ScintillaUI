@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <numbers>
 #include <algorithm>
+#include <iterator>
 #include <span>
 #include <vector>
 
@@ -89,6 +90,34 @@ struct Gather {
         if (on && (stick > kStickMoved || std::abs(std::remainder(camera - heading, 2.0 * std::numbers::pi)) > kLookMoved ||
                 std::hypot(px - x, py - y) > kStepMoved))
             on = false;
+    }
+};
+
+// Circles over the things that can be used: faint far off, plainer the closer the character comes.
+inline constexpr double kMarkRange = 1050.0;  // game units, about 15 m
+inline constexpr std::size_t kMarkMost = 40;  // the nearest ones, so a junk yard does not fill the screen
+
+inline double MarkOpacity(double distance) {
+    struct Point { double at, solid; };
+    constexpr Point curve[]{{105, 0.75}, {210, 0.50}, {840, 0.15}, {kMarkRange, 0.0}};  // 1.5, 3, 12 and 15 m
+    if (distance <= curve[0].at) return curve[0].solid;
+    for (std::size_t i = 1; i < std::size(curve); ++i)
+        if (distance <= curve[i].at) {
+            const auto& a = curve[i - 1];
+            const auto& b = curve[i];
+            return a.solid + (b.solid - a.solid) * (distance - a.at) / (b.at - a.at);
+        }
+    return 0.0;
+}
+
+// Whether a marked thing is in sight. Nothing shows before it has been checked, and one blocked check does not take
+// away a thing that was seen: a line grazing an edge would otherwise make it blink.
+struct Sighting {
+    bool shown = false;
+    int blocked = 0;
+    void Checked(bool clear) {
+        if (clear) { shown = true; blocked = 0; }
+        else if (++blocked >= 2) shown = false;
     }
 };
 

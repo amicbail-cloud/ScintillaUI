@@ -14,11 +14,15 @@ struct SelectOptions {
     bool skipClutter = true;   // nor are chairs, beds and junk worth nothing
     bool floatName = true;     // without ScintillaUI, the game's own item name sits over the item
     unsigned next = 0x0004;    // the pad button that steps to the next thing close by; 0 for none
+    bool circles = true;       // a small circle over each thing in sight that can be used
+    double circleSize = 1.0;
 };
 void ConfigureSelect(const SelectOptions& chosen);
 void InstallSelect();
 void SelectStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetSelect();
+void ClearCircles();    // takes every circle down at once, as when a menu opens
+bool CirclesShowing();  // the overlay has to stay up while there are any
 // Where the thing named by the prompt is, if there is one.
 std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player);
 // Someone close by who is talking to the character, as a point to look at.

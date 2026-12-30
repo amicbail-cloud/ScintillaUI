@@ -7,6 +7,7 @@
 #include "Mods.h"
 #include "Live.h"
 #include "FloatName.h"
+#include "Damage.h"
 #include "../../src/DamageCore.h"
 #include <REL/Trampoline.h>
 
@@ -44,6 +45,20 @@ RE::ObjectRefHandle interesting, talker;
 double interestWait = 0, talkerWait = 0, talking = 0, interestStep = 0;
 unsigned talkReports = 0, glanceReports = 0;
 unsigned reports = 0;
+
+struct Mark {
+    RE::ObjectRefHandle ref;
+    std::uint32_t id = 0;
+    Sighting sight;
+    std::uint64_t checked = 0;  // when its line of sight was last looked along; 0 for never
+    double distance = 0;
+};
+std::vector<Mark> marks;
+double markWait = 0;
+std::uint64_t markTurn = 0;
+std::string marksSent;       // the last thing sent to the page, so an unchanged picture is not sent again
+bool marksShowing = false;
+constexpr int kSightsAFrame = 4;
 
 using Find = RE::TESObjectREFR* (*)(RE::NiAVObject*);
 Find activateOriginal = nullptr, sightOriginal = nullptr;
@@ -189,6 +204,97 @@ void Label(RE::PlayerCharacter& player, const RE::NiCamera* view) {
                 at = std::array<double, 2>{std::clamp(p->x, 0.12, 0.88), std::clamp(p->y, 0.2, 0.85)};
     }
     FloatName(at);
+}
+
+// Whether ScintillaUI's own button has put the HUD away.
+bool HudPutAway() {
+    const auto module = GetModuleHandleW(L"ScintillaUI.dll");
+    if (!module) return false;
+    static const auto hidden = reinterpret_cast<bool (*)()>(GetProcAddress(module, "ScintillaHudHidden"));
+    return hidden && hidden();
+}
+
+// Things get a circle; living people do not, and neither does a plant already picked.
+bool Markable(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    if (!Usable(player, ref) || !Worth(ref)) return false;
+    if (auto* actor = ref.As<RE::Actor>()) return actor->IsDead(false);
+    const auto* base = ref.GetObjectReference();
+    constexpr std::uint32_t kPicked = 1 << 13;
+    return !(base->GetFormType() == RE::ENUM_FORM_ID::kFLOR && (ref.GetFormFlags() & kPicked));
+}
+
+// Which things are close enough to be marked. What was already known about each is kept.
+void GatherMarks(RE::PlayerCharacter& player) {
+    auto* world = RE::TES::GetSingleton();
+    if (!world) return;
+    const auto& at = player.data.location;
+    std::vector<Mark> next;
+    world->ForEachReferenceInRange(at, static_cast<float>(kMarkRange), [&](RE::TESObjectREFR* ref) {
+        if (!ref || !Markable(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
+        const auto p = Where(*ref);
+        const double distance = std::hypot(p.x - at.x, p.y - at.y, p.z - (at.z + 40.0F));
+        if (distance >= kMarkRange) return RE::BSContainer::ForEachResult::kContinue;
+        Mark mark{RE::ObjectRefHandle{ref->GetHandle()}, ref->GetFormID()};
+        mark.distance = distance;
+        for (const auto& old : marks)
+            if (old.id == mark.id) { mark.sight = old.sight; mark.checked = old.checked; break; }
+        next.push_back(std::move(mark));
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    std::sort(next.begin(), next.end(), [](const Mark& a, const Mark& b) { return a.distance < b.distance; });
+    if (next.size() > kMarkMost) next.resize(kMarkMost);
+    marks = std::move(next);
+}
+
+// Once a frame while the circles are wanted: looks along a few lines of sight, the longest unlooked-at first, and
+// sends the page where each circle goes.
+void MarkStep(RE::PlayerCharacter& player, float delta, const RE::NiCamera& view) {
+    if ((markWait -= delta) <= 0) {
+        markWait = 0.3;
+        GatherMarks(player);
+    }
+
+    struct Placed { Mark* mark; RE::TESObjectREFR* ref; Scintilla::Damage::Screen at; RE::NiPoint3 point; };
+    std::vector<Placed> placed;
+    for (auto& mark : marks) {
+        const auto ref = mark.ref.get();
+        if (!ref || ref->IsDisabled() || ref->IsDeleted() || !ref->Get3D()) continue;
+        const auto point = Sighted(*ref);
+        if (const auto at = Scintilla::Damage::Project(view.worldToCam, point.x, point.y, point.z))
+            placed.push_back({&mark, ref.get(), *at, point});
+    }
+
+    std::vector<Placed*> stale;
+    for (auto& item : placed) stale.push_back(&item);
+    std::stable_sort(stale.begin(), stale.end(),
+        [](const Placed* a, const Placed* b) { return a->mark->checked < b->mark->checked; });
+    const RE::NiPoint3 eye = view.world.translate;
+    for (std::size_t i = 0; i < stale.size() && i < kSightsAFrame; ++i) {
+        stale[i]->mark->checked = ++markTurn;
+        stale[i]->mark->sight.Checked(CanSee(player, *stale[i]->ref, eye, stale[i]->point));
+    }
+
+    const auto aimed = shown.get();
+    const std::uint32_t aimedID = aimed ? aimed->GetFormID() : 0;
+    const auto& from = player.data.location;
+    std::string list;
+    for (const auto& item : placed) {
+        const bool filled = item.mark->id == aimedID;  // what the prompt names
+        if (!filled && !item.mark->sight.shown) continue;
+        const auto p = Where(*item.ref);
+        const double solid = MarkOpacity(std::hypot(p.x - from.x, p.y - from.y, p.z - (from.z + 40.0F)));
+        if (solid <= 0.01) continue;
+        list += std::format("{}[{},{:.4f},{:.4f},{:.2f},{}]", list.empty() ? "" : ",", item.mark->id, item.at.x,
+            item.at.y, solid, filled ? 1 : 0);
+    }
+    if (list.empty()) { ClearCircles(); return; }
+    if (!domReady || !ViewValid()) return;
+    const auto message = std::format("{{\"s\":{:.2f},\"m\":[{}]}}", picking.circleSize, list);
+    api->Show(g_view);
+    if (marksShowing && message == marksSent) return;
+    api->InteropCall(g_view, "hudMarks", message.c_str());
+    marksSent = message;
+    marksShowing = true;
 }
 
 bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
@@ -343,8 +449,9 @@ std::optional<Scintilla::Head::Kind> Interesting(RE::PlayerCharacter& player, RE
 
 void ConfigureSelect(const SelectOptions& chosen) {
     picking = chosen;
-    spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x})",
-        picking.enabled ? "on" : "off", picking.skipEmpty, picking.skipClutter, picking.floatName, picking.next);
+    spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x}, circles {})",
+        picking.enabled ? "on" : "off", picking.skipEmpty, picking.skipClutter, picking.floatName, picking.next,
+        picking.circles ? std::format("{:.0f}%", picking.circleSize * 100) : std::string("off"));
 }
 
 void InstallSelect() {
@@ -378,6 +485,12 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     active = watching && picking.enabled;
     if (!watching) shown = {};
     Label(player, view);
+    const auto* ui = RE::UI::GetSingleton();
+    if (picking.circles && watching && ui && !ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) &&
+        !Scintilla::Live::LatestNativeHud().hidden && !HudPutAway())
+        MarkStep(player, delta, *view);
+    else
+        ClearCircles();
     const auto pad = Scintilla::Live::ReadPadAim();
     const bool stepPressed = picking.next && (pad.buttons & picking.next) != 0 && (wasButtons & picking.next) == 0;
     wasButtons = pad.buttons;
@@ -499,6 +612,17 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     Watch(player);
 }
 
+void ClearCircles() {
+    if (!marksShowing) return;
+    marksShowing = false;
+    marksSent.clear();
+    if (!domReady || !ViewValid()) return;
+    api->InteropCall(g_view, "hudMarks", "null");
+    if (!MarkerShowing() && !DamageShowing()) api->Hide(g_view);
+}
+
+bool CirclesShowing() { return marksShowing; }
+
 std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player) {
     const auto ref = shown.get();
     if (!watching || !ref || !ref->Get3D() || !InReach(player, *ref)) return std::nullopt;
@@ -589,6 +713,9 @@ void ResetSelect() {
     wasButtons = 0;
     Borrow(picking.next, false, 0);
     FloatName(std::nullopt);
+    ClearCircles();
+    marks.clear();
+    markWait = 0;
     reports = 0;
     glance.Reset();
     interesting = talker = {};

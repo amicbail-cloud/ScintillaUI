@@ -463,6 +463,27 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "id": "bSelectCircles:Main",
+          "text": "Circle prompts",
+          "type": "switcher",
+          "help": "A small circle over each thing in sight that can be used, plainer the closer you are. It fills on the one the prompt names. Third person only.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iSelectCircleSize:Main",
+          "text": "Circle size (%)",
+          "type": "slider",
+          "help": "How big the circles are.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 300,
+            "step": 10
+          }
         }
       ]
     },

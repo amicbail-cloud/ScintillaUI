@@ -112,6 +112,9 @@ void HideHudTick() {
 }
 }
 
+// Wasteland Instinct asks this, so its circles go away with the rest of the HUD.
+extern "C" __declspec(dllexport) bool ScintillaHudHidden() { return hudOff; }
+
 void StopLive() {
     hudOff = false;
     lootShowing = false;

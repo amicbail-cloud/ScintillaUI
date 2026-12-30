@@ -112,6 +112,25 @@ int main() {
         slots.Answer(0, false, 3.0);
         CHECK(!slots.Ask(0, 3.1));
     }
+    {
+        // Circle prompts: plainer the closer the character comes, and none past their range.
+        using namespace Scintilla::Select;
+        CHECK(MarkOpacity(0) == 0.75 && MarkOpacity(105) == 0.75);
+        CHECK(std::abs(MarkOpacity(210) - 0.5) < 1e-9);                     // half solid at 3 m
+        CHECK(MarkOpacity(500) < 0.5 && MarkOpacity(500) > MarkOpacity(700));
+        CHECK(MarkOpacity(840) < 0.2 && MarkOpacity(kMarkRange) == 0.0 && MarkOpacity(5000) == 0.0);
+        for (double d = 0; d < kMarkRange; d += 10) CHECK(MarkOpacity(d) >= MarkOpacity(d + 10));
+        Sighting seen;
+        CHECK(!seen.shown);             // nothing before it has been looked along
+        seen.Checked(false);
+        CHECK(!seen.shown);
+        seen.Checked(true);
+        CHECK(seen.shown);
+        seen.Checked(false);
+        CHECK(seen.shown);              // one graze does not make it blink
+        seen.Checked(false);
+        CHECK(!seen.shown);
+    }
     std::printf("pose tests passed\n");
     return 0;
 }

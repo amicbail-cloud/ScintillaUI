@@ -134,7 +134,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !DamageShowing()) api->Hide(g_view);  // damage numbers outlast the lock
+    if (gone && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);  // numbers and circles outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -1230,6 +1230,8 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     constexpr unsigned kNext[] = {0x0004, 0x0008, 0x0001, 0x0002, 0};
     selecting.next = kNext[std::clamp(choice("iNextItemButton", 0), 0, 4)];
     if (selecting.next == Mask(binds.lock)) selecting.next = 0;
+    selecting.circles = selectOn && choice("bSelectCircles", 1) != 0;
+    selecting.circleSize = std::clamp(choice("iSelectCircleSize", 100), 50, 300) / 100.0;
     ConfigureSelect(selecting);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
     ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);

@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "Damage.h"
 #include "LockOn.h"
+#include "Select.h"
 #include "Live.h"
 #include "../../src/DamageHits.h"
 
@@ -74,7 +75,7 @@ void ClearDamage() {
     showingUntil = 0;
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudDamage", "null");
-    if (!MarkerShowing()) api->Hide(g_view);
+    if (!MarkerShowing() && !CirclesShowing()) api->Hide(g_view);
 }
 
 void DamageStep() {
