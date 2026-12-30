@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <optional>
 #include "Core.h"
 
@@ -13,6 +14,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
 void InstallLockOn();
 void ResetLockOn();
 bool MarkerShowing();
+void TallyHit(std::uint32_t target);  // the player hit someone; safe on any thread
 // A clear line to a thing, past people and invisible volumes.
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to);
 // How far along the line the first wall is, game units; nothing if the whole line is clear. People do not count.

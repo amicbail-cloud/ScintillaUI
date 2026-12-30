@@ -32,6 +32,9 @@ void Draw(const Scintilla::Damage::Pending& hit) {
 class HitWatch : public RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& event, RE::BSTEventSource<RE::TESHitEvent>*) override {
         try {
+            if (event.usesHitData && event.target && event.cause.get() == RE::PlayerCharacter::GetSingleton() &&
+                event.hitData.totalDamage > 0)
+                TallyHit(event.target->GetFormID());
             if (numbers)
                 if (const auto hit = Scintilla::Damage::Read(event)) Later([copy = *hit] { Draw(copy); });
         } catch (...) {}

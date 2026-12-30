@@ -272,17 +272,17 @@
       ]
     },
     {
-      "pageDisplayName": "Cover System",
+      "pageDisplayName": "Lean Mode",
       "content": [
         {
           "type": "section",
-          "text": "Cover System"
+          "text": "Lean Mode"
         },
         {
           "id": "bSectionCover:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Lean mode and everything with it. Off gives the lean button back.",
+          "help": "Lean mode and everything with it. Off gives the lean button back to VATS.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

@@ -244,6 +244,12 @@ Scintilla::Perks::Part AimedPart(Zone zone) {
     return zone == Zone::Head ? Part::Head : zone == Zone::Legs ? Part::Leg : zone == Zone::Torso ? Part::Torso : Part::Arm;
 }
 
+// The number shown, checked against what happens: rounds fired with the lock on, and the hits that followed.
+std::atomic<std::uint32_t> tallyTarget{0}, tallyHits{0};
+std::atomic<ULONGLONG> tallyUntil{0};
+unsigned tallyShots = 0, tallyLines = 0;
+double tallyShown = 0;
+
 std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const Point& point, double dt) {
     const Gun gun = ReadGun(player);
     if (saved.model && saved.model != gun.aim) saved.model = nullptr;  // that gun is gone, its copy with it
@@ -375,6 +381,19 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
             values && values->damageResistance && values->energyResistance)
             odds.resists = std::format("DR {:.0f} ER {:.0f}", target.GetActorValue(*values->damageResistance),
                 target.GetActorValue(*values->energyResistance));
+
+    if (shots > 0) {
+        tallyTarget = held.id;
+        tallyUntil = GetTickCount64() + 1500;
+        tallyShots += shots;
+        tallyShown += odds.chance * shots;
+        if (++tallyLines <= 500)
+            // "found" is the cone the gun holds before it is written again: if it is not what was asked, the game changed it.
+            spdlog::info("Tally: {} fired at {:.0f}% ({}, {:.1f} m, cone asked {:.2f} found {:.2f}, target size {:.0f}); "
+                "before this shot {} hits from {} rounds, {:.0f}% shown on average", shots, odds.chance * 100, c.type,
+                c.meters, spread ? degrees : -1.0, gun.aim ? gun.aim->fireConeSize : -1.0F, size, tallyHits.load(),
+                tallyShots - shots, 100.0 * tallyShown / tallyShots);
+    }
 
     if (spread && gun.aim) {
         if (!saved.model) {
@@ -1081,6 +1100,10 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 }
 
 bool MarkerShowing() { return markerShown; }
+
+void TallyHit(std::uint32_t target) {
+    if (target == tallyTarget.load() && GetTickCount64() <= tallyUntil.load()) ++tallyHits;
+}
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
     return Clear(player, &target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);
