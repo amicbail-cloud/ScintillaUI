@@ -1,8 +1,6 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Damage.h"
-#include "CoverTest.h"
-#include "TakeCover.h"
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
@@ -133,7 +131,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !DamageShowing() && !CoverViewShowing()) api->Hide(g_view);  // other things outlast the lock
+    if (gone && !DamageShowing()) api->Hide(g_view);  // damage numbers outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -803,8 +801,6 @@ void Frame(RE::PlayerCharacter& player, double dt) {
             aiming, ThirdPerson() != nullptr, Mask(binds.swap));
     }
     padButtons = pad.buttons;
-    // Pinned in cover, a lock would turn them off the wall.
-    if (CoverPinned()) { Release("in cover"); return; }
     const bool melee = player.GetWeaponMagicDrawn() && Melee(player);
     if (melee != meleeNow) { Release("weapon changed"); meleeLinger = 0; }
     meleeNow = melee;
@@ -1059,9 +1055,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     MovementAfter();
     if (player) Guard([&] {
         const bool menu = BlockingMenu();
-        const auto pad = Scintilla::Live::ReadPadAim();
-        CoverStep(*player, delta, menu, (pad.buttons & Mask(binds.lean)) != 0);
-        CoverTestStep(*player, menu || !ThirdPerson());
+        CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
         PoseStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
         DamageStep();
@@ -1081,7 +1075,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
-        BlockControls(wanted | (blocked & padButtons), InCover() || (Anchored() && !StickHeldBack()));
+        BlockControls(wanted | (blocked & padButtons), Anchored() && !StickHeldBack());
     });
 }
 }

@@ -211,40 +211,6 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       + box(0, 0, w, h, 20, "#10141a", ' fill-opacity=".74"') + header(w, at.hit, at.fb) + body + '</svg>';
   }
 
-  // The cover test: the navmesh near the player, its cover edges, and what the last try did. The edges are all one
-  // colour: how this game version records the kind of cover is not yet known.
-  var cover = null;
-  window.hudCover = function(data) {
-    var at = typeof data === "string" ? JSON.parse(data) : data;
-    if (!cover) {
-      if (!at) return;
-      cover = document.createElement("div");
-      cover.style.cssText = "position:absolute;left:0;top:0;width:1920px;pointer-events:none;z-index:30";
-      stage.appendChild(cover);
-    }
-    cover.style.display = at ? "block" : "none";
-    if (!at) return;
-    var w = 1920, h = stage.clientHeight || 1080, i, t, e, mesh = "", lines = "";
-    var p = function(x, y) { return (x * w).toFixed(0) + " " + (y * h).toFixed(0); };
-    for (i = 0; i < at.t.length; i++) {
-      t = at.t[i];
-      mesh += "M" + p(t[0], t[1]) + "L" + p(t[2], t[3]) + "L" + p(t[4], t[5]) + "Z";
-    }
-    for (i = 0; i < at.e.length; i++) {
-      e = at.e[i];
-      lines += '<path d="M' + p(e[0], e[1]) + "L" + p(e[2], e[3]) + '" stroke="#ffd23f" stroke-width="6" stroke-linecap="round"/>';
-    }
-    var words = [];
-    if (at.n >= 0) words.push("Cover edges within 15 m: " + at.n);
-    if (at.c) words.push("IN COVER");
-    if (at.m) words.push(at.m);
-    var text = words.join("   |   ");
-    cover.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">'
-      + '<path d="' + mesh + '" stroke="#ff5a5a" stroke-width="1" stroke-opacity=".55"/>' + lines
-      + (text ? '<rect x="460" y="20" width="1000" height="34" rx="10" fill="#10141a" fill-opacity=".8"/>'
-        + '<text x="960" y="44" font-size="22" text-anchor="middle" fill="#fff">' + text + "</text>" : "") + "</svg>";
-  };
-
   window.hudLock = function(data) {
     var at = typeof data === "string" ? JSON.parse(data) : data;
     if (!lockMark) {

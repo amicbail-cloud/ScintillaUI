@@ -1,7 +1,6 @@
 #include "PluginState.h"
 #include "Movement.h"
 #include "Cover.h"
-#include "TakeCover.h"
 #include "MoveCore.h"
 #include "Live.h"
 
@@ -155,7 +154,7 @@ void Remap(RE::PlayerCharacter& player, double dt) {
     stick = bounce.Filter({controls->data.moveInputVec.x, controls->data.moveInputVec.y}, dt);
     if (!Running(player)) return;
     double drive = 0;
-    if (Length(stick) > kDeadZone && !CoverPinned()) {
+    if (Length(stick) > kDeadZone) {
         const double turn = WrapAngle(cameraYaw + std::atan2(stick.x, stick.y) - player.data.angle.z);
         drive = Drive(Length(stick), turn, InAir(player));
     }
@@ -171,8 +170,7 @@ void ControlsOutput(RE::IMovementPlayerControls* self, std::uint32_t id, RE::Pla
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (player) Remap(*player, 0.0);
     outputOriginal(self, id, output);
-    if (!player || !Running(*player)) return;
-    if (!CoverPinned() && (Length(stick) > kDeadZone || std::abs(output.movementSpeed) > 1.0F)) return;
+    if (!player || !Running(*player) || Length(stick) > kDeadZone || std::abs(output.movementSpeed) > 1.0F) return;
     output.rotationSpeed.z = 0.0F;
     output.targetAngle.z = player->data.angle.z;
 }
@@ -181,11 +179,6 @@ void Modify(RE::Actor* actor, float delta, RE::NiPoint3& move, RE::NiPoint3& ang
     modifyOriginal(actor, delta, move, angle);
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (actor != player || !player || !Running(*player)) return;
-    // In cover only the cover code turns the body, to put its back to the wall.
-    if (CoverPinned()) {
-        angle.z = 0;
-        return;
-    }
     const auto camera = CameraHeading();
     if (!camera) return;
     // Standing still, the character does not follow the camera round.
@@ -304,12 +297,9 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.holstering = player.weaponState == RE::WEAPON_STATE::kWantToSheathe || player.weaponState == RE::WEAPON_STATE::kSheathing;
     s.able = player.lifeState == 0 && player.interactingState == static_cast<RE::INTERACTING_STATE>(0) &&
         !player.IsSwimming() && !RE::PowerArmor::ActorInPowerArmor(player);
-    s.aiming = pad.aim || Anchored() || CoverPeeking() || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
+    s.aiming = pad.aim || Anchored() || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
-
-    // Pinned in cover the camera stays free and nothing turns them to face it.
-    if (CoverPinned()) s.aiming = s.locked = s.attacking = false;
 
     // The heading of a moment ago is the one to keep: this frame's may already have swung.
     if (!wasSheathed && !s.weaponOut && s.thirdPerson) keep = {headingWas, 1.2, 10.0, 0};
@@ -352,11 +342,6 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
 void MovementAfter() { Restore(); }
 bool MovingFreely() { return installed && mode == Mode::Free; }
 bool FacingForAction() { return mode == Mode::Strafe; }
-bool MovementOn() { return installed && wanted; }
-void PointView(double heading) {
-    cameraYaw = heading;
-    orbit.x = static_cast<float>(heading);
-}
 
 void ResetMovement() {
     Restore();

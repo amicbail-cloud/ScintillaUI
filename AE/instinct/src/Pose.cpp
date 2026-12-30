@@ -2,7 +2,6 @@
 #include "Pose.h"
 #include "Movement.h"
 #include "Select.h"
-#include "TakeCover.h"
 #include "PoseCore.h"
 
 // The character's skeleton is one flat array of bones, rebuilt from the animation on every update pass. After a pass,
@@ -17,8 +16,7 @@ int headMode = 1;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
 std::atomic<const RE::NiAVObject*> playerModel{nullptr};
-std::atomic<bool> limitHead{false}, limitNod{false}, inCover{false}, torsoKnown{false};
-std::atomic<float> torsoYaw{0}, torsoAhead{0}, torsoAcross{0};
+std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 
 // Main thread only.
@@ -102,8 +100,7 @@ void Turn(RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, const Ma
 // How far the head is turned from the body as it stands. Which of the bone's own axes is its face is learnt from
 // play: over many updates it is the one that points the way the body does.
 struct Facing { double turn = 0, nod = 0; };
-std::optional<Facing> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, double heading,
-    bool learn) {
+std::optional<Facing> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& name, double heading) {
     static double score[3]{};
     static int seen = 0;
     int bone = -1;
@@ -118,7 +115,7 @@ std::optional<Facing> HeadFacing(const RE::BSFlattenedBoneTree& tree, const RE::
     Mat world = Read(tree.bone[bone].world.rotate);
     if (transposed) world = Transpose(world);
     const Vec ahead = Forward(heading), across = Right(heading);
-    if (learn && seen < 600) {
+    if (seen < 600) {
         for (int j = 0; j < 3; ++j) score[j] += world[0][j] * ahead.x + world[1][j] * ahead.y;
         if (++seen == 60) spdlog::info("Pose: head axes {:.0f} {:.0f} {:.0f}", score[0], score[1], score[2]);
     }
@@ -153,36 +150,11 @@ void Settle(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         }
 }
 
-// Which way the shoulders face, taken as the animation left them.
-void MeasureTorso(const RE::BSFlattenedBoneTree& tree, double heading) {
-    static const RE::BSFixedString left{"LArm_UpperArm"}, right{"RArm_UpperArm"}, spine{"SPINE2"};
-    const int l = Find(tree, left), r = Find(tree, right), s = Find(tree, spine);
-    const auto* model = playerModel.load();
-    if (l < 0 || r < 0 || s < 0 || !model) {
-        static bool said = false;
-        if (!said) spdlog::warn("Pose: shoulder bones not found ({} {} {})", l, r, s);
-        said = true;
-        return;
-    }
-    const Vec across = Read(tree.bone[r].world.translate) - Read(tree.bone[l].world.translate);
-    if (std::hypot(across.x, across.y) < 1.0) return;
-    const Vec from = Read(tree.bone[s].world.translate) - Read(model->world.translate);
-    const Vec ahead = Forward(heading), side = Right(heading);
-    torsoYaw = static_cast<float>(std::remainder(std::atan2(-across.y, across.x) - heading, 2.0 * std::numbers::pi));
-    torsoAhead = static_cast<float>(from.x * ahead.x + from.y * ahead.y);
-    torsoAcross = static_cast<float>(from.x * side.x + from.y * side.y);
-    torsoKnown = true;
-}
-
 void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     if (!tree.bone || tree.boneCount <= 0 || tree.boneCount > 1024) return;
     changed.clear();
     changedTree = &tree;
     const double heading = bodyYaw.load();
-    MeasureTorso(tree, heading);
-    // In cover the head's limit goes by the chest, which the animation may have turned well away from the heading.
-    const bool cover = inCover.load();
-    const double chest = cover && torsoKnown.load() ? heading + torsoYaw.load() : heading;
     const double r = roll.load(), p = pitch.load(), y = lookYaw.load(), v = lookPitch.load();
     static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"}, neck{"Neck"}, head{"HEAD"};
     if (std::abs(r) > 0.002 || std::abs(p) > 0.002) {
@@ -193,16 +165,16 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     }
     double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
-        if (const auto facing = HeadFacing(tree, head, chest, !cover)) {
+        if (const auto facing = HeadFacing(tree, head, heading)) {
             turn = HeadTurn(facing->turn, y);
             facingNow = facing->turn + turn;
             if (limitNod.load()) excess = NodExcess(facing->nod, v);
         }
     if (std::abs(turn) > 0.002 || std::abs(v) > 0.002 || std::abs(excess) > 0.002) {
         const auto part = [&](double share) {
-            const Mat look = Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(chest), -v * share));
+            const Mat look = Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -v * share));
             // Anything past the nod's limit is taken off about the way the head now faces, so it cannot twist it.
-            return Multiply(AboutAxis(Right(chest + facingNow), -excess * share), look);
+            return Multiply(AboutAxis(Right(heading + facingNow), -excess * share), look);
         };
         Turn(tree, neck, part(0.4));
         Turn(tree, head, part(0.6));
@@ -265,10 +237,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
-    const bool pinned = CoverPinned();
-    inCover = pinned;
-    if (!able) torsoKnown = false;
-    limitHead = headMode != 0 || pinned;
+    limitHead = headMode != 0;
     limitNod = headMode != 0 && !FacingForAction();  // aiming poses the head itself
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
@@ -282,11 +251,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         lastSpeed = speed;
         if (leanWanted && MovingFreely()) wantLean = WantedLean(speed, turnRate, smoothedAcceleration);
         // Not while facing the camera to shoot: the game is already aiming the body there.
-        if (pinned) {
-            // They look along the wall, the way they are facing.
-            wantLean = {};
-            wantLook = {CoverSide() * kHeadYaw, 0};
-        } else if (headMode != 0 && !FacingForAction()) {
+        if (headMode != 0 && !FacingForAction()) {
             // Someone talking comes first, then what the prompt names, then (if curious) something passed by.
             auto at = TalkerPoint(player, delta);
             if (!at) at = SelectedPoint(player);
@@ -322,15 +287,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     lookPitch = static_cast<float>(look.pitch);
 }
 
-std::optional<Torso> PlayerTorso() {
-    if (!torsoKnown.load()) return std::nullopt;
-    return Torso{torsoYaw.load(), torsoAhead.load(), torsoAcross.load()};
-}
-
 void ResetPose() {
     playerModel = nullptr;
-    inCover = false;
-    torsoKnown = false;
     std::scoped_lock lock{guard};
     changed.clear();
     changedTree = nullptr;

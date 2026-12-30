@@ -13,7 +13,5 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
 void MovementAfter();
 void ResetMovement();
 bool MovingFreely();     // the camera orbits and the character faces where they run
-bool MovementOn();                // free movement is switched on and working
-void PointView(double heading);  // turns the free camera to look that way
 bool FacingForAction();  // aiming, locked or attacking with a weapon out
 }
