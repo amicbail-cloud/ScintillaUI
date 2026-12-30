@@ -169,7 +169,7 @@ void Draw(RE::PlayerCharacter& player) {
         return x > -1.0 && x < 2.0 && y > -1.0 && y < 2.0;
     };
     std::string triangles, edges;
-    std::size_t drawn = 0, lines = 0, near = 0;
+    std::size_t drawn = 0, lines = 0, found = 0;
     const auto& from = player.data.location;
     if (mapOn) {
         Gather(player);
@@ -199,7 +199,7 @@ void Draw(RE::PlayerCharacter& player) {
                 if (a >= count || b >= count) continue;
                 const auto &p = mesh->vertices[a].location, &q = mesh->vertices[b].location;
                 if (std::hypot((p.x + q.x) / 2 - from.x, (p.y + q.y) / 2 - from.y) > 15 * kUnitsPerMetre) continue;
-                ++near;
+                ++found;
                 static int raw = 0;
                 if (raw < 40) {
                     ++raw;
@@ -216,7 +216,7 @@ void Draw(RE::PlayerCharacter& player) {
     }
     const bool talking = GetTickCount64() < messageUntil;
     Send(std::format("{{\"t\":[{}],\"e\":[{}],\"n\":{},\"m\":\"{}\",\"c\":{}}}", triangles, edges,
-        mapOn ? static_cast<int>(near) : -1, talking ? Plain(message.c_str()) : std::string{}, inCover ? 1 : 0));
+        mapOn ? static_cast<int>(found) : -1, talking ? Plain(message.c_str()) : std::string{}, inCover ? 1 : 0));
 }
 }
 
