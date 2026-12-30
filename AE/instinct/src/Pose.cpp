@@ -201,18 +201,18 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     const double amount = goal.amount.load(), infront = goal.ahead.load();
     if (amount < 0.01) return;
     const double drop = 9.0 - 5.0 * infront;  // below the shoulder, less when bracing against a wall ahead
-    enum { kUpper, kFore, kTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
+    enum { kUpper, kFore, kTwist, kOuterTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
     static const RE::BSFixedString names[2][kCount] = {
-        {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
+        {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
             "LArm_Finger31", "LArm_Finger51"},
-        {"RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_Hand", "RArm_Finger13", "RArm_Finger21",
+        {"RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand", "RArm_Finger13", "RArm_Finger21",
             "RArm_Finger31", "RArm_Finger51"}};
     const auto& arm = names[side < 0 ? 0 : 1];
     int at[kCount];
     for (int i = 0; i < kCount; ++i) at[i] = Find(tree, arm[i]);
     static bool told = false;
     bool whole = true;
-    for (int i = 0; i < kCount; ++i) whole = whole && (at[i] >= 0 || i == kTwist);
+    for (int i = 0; i < kCount; ++i) whole = whole && (at[i] >= 0 || i == kTwist || i == kOuterTwist);
     if (!whole || !Under(tree, at[kHand], at[kFore]) || !Under(tree, at[kFore], at[kUpper])) {
         if (!told) {
             told = true;
@@ -223,6 +223,17 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
             spdlog::warn("Wall touch: arm bones not as expected ({}), leaving the arm alone", chain);
         }
         return;
+    }
+    static bool noted = false;  // once: how the forearm is put together on this skeleton
+    if (!noted) {
+        noted = true;
+        std::string bones;
+        for (const int i : {kHand, kOuterTwist, kTwist, kFore}) {
+            const int parent = at[i] >= 0 ? tree.bone[at[i]].parent : -1;
+            bones += std::string(arm[i].c_str()) + (at[i] < 0 ? " missing" : parent >= 0 && parent < tree.boneCount
+                ? " under " + std::string(tree.bone[parent].name.c_str()) : " at the top") + "; ";
+        }
+        spdlog::info("Wall touch: {}", bones);
     }
     const auto place = [&](int i) { return Read(tree.bone[at[i]].world.translate); };
     const double s = amount * amount * (3 - 2 * amount);
@@ -241,10 +252,13 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     Turn(tree, arm[kUpper], AboutAxis(along, AngleAbout(along, place(kFore) - shoulder, pole) * s));
 
     const auto ways = [&] { return Ways(place(kHand), place(kIndex), place(kMiddle), place(kLittle), place(kThumb)); };
-    // The forearm takes half the twist, so the wrist does not wring.
-    if (at[kTwist] >= 0) {
+    // The hand's twist is shared out along the forearm, a third and then two thirds, so the wrist is not wrung thin.
+    if (at[kTwist] >= 0 || at[kOuterTwist] >= 0) {
         const Vec forearm = Unit(place(kHand) - place(kFore));
-        Turn(tree, arm[kTwist], AboutAxis(forearm, std::clamp(AngleAbout(forearm, ways().palm, into), -2.0, 2.0) * 0.5 * s));
+        const double twist = std::clamp(AngleAbout(forearm, ways().palm, into), -2.4, 2.4) * s;
+        const bool nested = at[kTwist] >= 0 && at[kOuterTwist] >= 0 && Under(tree, at[kOuterTwist], at[kTwist]);
+        if (at[kTwist] >= 0) Turn(tree, arm[kTwist], AboutAxis(forearm, twist * (at[kOuterTwist] >= 0 ? 1.0 / 3 : 0.5)));
+        if (at[kOuterTwist] >= 0) Turn(tree, arm[kOuterTwist], AboutAxis(forearm, twist * (nested ? 1.0 / 3 : 2.0 / 3)));
     }
     const HandWays want{Unit(Flat(up * 0.9 + forward * 0.45, into), up), into};
     Turn(tree, arm[kHand], Matrix(Axis(Between(ways(), want)), s));
