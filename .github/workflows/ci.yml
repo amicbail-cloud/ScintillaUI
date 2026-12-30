@@ -38,6 +38,8 @@ jobs:
           g++ -std=c++23 -Iinstinct/src tests/cover_tests.cpp -o /tmp/cover_tests && /tmp/cover_tests
           g++ -std=c++23 -Iinstinct/src tests/head_tests.cpp -o /tmp/head_tests && /tmp/head_tests
           g++ -std=c++23 -Iinstinct/src tests/perks_tests.cpp -o /tmp/perks_tests && /tmp/perks_tests
+          g++ -std=c++23 tests/damage_tests.cpp -o /tmp/damage_tests && /tmp/damage_tests
+          for f in damage.js fx-engine.js; do cmp mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/$f mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/$f; done
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q
 

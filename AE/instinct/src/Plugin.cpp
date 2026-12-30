@@ -1,6 +1,7 @@
 // Wasteland Instinct: third person lock-on, movement, cover, head tracking and selection.
 #include "PluginState.h"
 #include "LockOn.h"
+#include "Damage.h"
 
 namespace Scintilla {
 Ini ReadMainIni(std::istream& input) {
@@ -51,6 +52,11 @@ Scintilla::Ini ReadIni(const std::filesystem::path& path) {
     return Scintilla::ReadMainIni(file);
 }
 
+void Later(std::function<void()> task) {
+    if (const auto* tasks = F4SE::GetTaskInterface())
+        tasks->AddTask([task = std::move(task)] { Guard(task); });
+}
+
 namespace {
 constexpr const char* kBlockingMenus[] = {"MainMenu", "LoadingMenu", "FaderMenu", "PauseMenu", "Console", "PipboyMenu",
     "ContainerMenu", "BarterMenu", "TerminalMenu", "ExamineMenu", "LockpickingMenu", "LevelUpMenu",
@@ -59,13 +65,10 @@ constexpr const char* kBlockingMenus[] = {"MainMenu", "LoadingMenu", "FaderMenu"
 
 
 void Configure() {
-    ConfigureLockOn(ReadIni("Data/MCM/Config/WastelandInstinct/settings.ini"),
-        ReadIni("Data/MCM/Settings/WastelandInstinct.ini"));
-}
-
-void Later(std::function<void()> task) {
-    if (const auto* tasks = F4SE::GetTaskInterface())
-        tasks->AddTask([task = std::move(task)] { Guard(task); });
+    const auto defaults = ReadIni("Data/MCM/Config/WastelandInstinct/settings.ini");
+    const auto changes = ReadIni("Data/MCM/Settings/WastelandInstinct.ini");
+    ConfigureLockOn(defaults, changes);
+    ConfigureDamage(defaults, changes);
 }
 
 void DomReady(PrismaView ready) noexcept {
@@ -94,6 +97,10 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event,
         RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (!event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(Configure);
+        // No numbers over a menu: the frame that would take them down does not run while the game is paused.
+        if (event.opening)
+            for (const auto* name : kBlockingMenus)
+                if (std::string_view(event.menuName.c_str()) == name) Later(ClearDamage);
         return RE::BSEventNotifyControl::kContinue;
     }
 } menuWatch;
@@ -125,6 +132,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                         hooked = true;
                     }
                 InstallLockOn();
+                InstallDamage();
                 Configure();
                 CreateView();
             });

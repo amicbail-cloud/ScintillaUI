@@ -970,6 +970,31 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Damage numbers"
+        },
+        {
+          "id": "bDamageNumbers:Main",
+          "text": "Damage numbers",
+          "type": "switcher",
+          "help": "A number rises from whoever you hit, one for each pellet. Burning, cryo, plasma and other weapons give it their effect. Effects go by English weapon names.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iDamageNumberSize:Main",
+          "text": "Damage number size (%)",
+          "type": "slider",
+          "help": "How large the damage numbers are. 100 is standard.",
+          "valueOptions": {
+            "min": 50,
+            "max": 200,
+            "step": 10,
+            "sourceType": "ModSettingInt"
+          }
         }
       ]
     },

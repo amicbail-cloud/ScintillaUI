@@ -41,5 +41,6 @@ extern PluginOptions options;
 bool ViewValid();
 void Guard(const std::function<void()>& task) noexcept;
 bool BlockingMenu();
+void Later(std::function<void()> task);  // on the game's main thread
 Scintilla::Ini ReadIni(const std::filesystem::path& path);
 }

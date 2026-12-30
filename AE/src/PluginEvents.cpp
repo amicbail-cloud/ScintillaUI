@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "DamageHits.h"
 
 #include <algorithm>
 #include <cmath>
@@ -6,6 +7,8 @@
 namespace Scintilla::Plugin {
 std::atomic<std::uint32_t> lastHitId{0};
 std::atomic<std::int64_t> lastHitAt{0};
+std::atomic<bool> damageNumbers{true};
+std::atomic<int> damageNumberSize{100};
 namespace {
 std::atomic<std::uint32_t> hitCount{0}, hurtCount{0}, hurtBy{0};
 std::uint32_t hitShown = 0, hurtShown = 0;
@@ -24,12 +27,20 @@ RE::BSTEventSource<RE::TESHitEvent>* HitEventSource() {
     return func();
 #endif
 }
+// A floating number over whoever was hit. Drawn on the main thread, where the camera can be read.
+void DrawDamage(const Scintilla::Damage::Pending& hit) {
+    if (!damageNumbers || !session || !domReady || !ViewValid() || !liveShown) return;
+    if (const auto message = Scintilla::Damage::Build(hit, damageNumberSize))
+        api->InteropCall(g_view, "hudDamage", message->c_str());
+}
 class HitWatch final : public RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& event, RE::BSTEventSource<RE::TESHitEvent>*) override {
 #if defined(SCINTILLA_AE)
         if (!Scintilla::AE::Enabled("bTarget")) return RE::BSEventNotifyControl::kContinue;
 #endif
         try {
+            if (damageNumbers)
+                if (const auto hit = Scintilla::Damage::Read(event)) Queue([copy = *hit] { DrawDamage(copy); });
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (player && event.cause.get() == player && event.target && event.target.get() != player && event.target->As<RE::Actor>()) {
                 lastHitId.store(event.target->GetFormID());
@@ -69,6 +80,9 @@ void AddHitEvents(Json& current, bool replaced) {
     angle = std::fmod(std::fmod(angle, 360.0) + 360.0, 360.0);
     current["damage"] = Json{{"n", hurts}, {"angle", static_cast<int>(std::lround(angle)) % 360}};
 }
+
+// Wasteland Instinct asks this, so the two never draw the same number twice.
+extern "C" __declspec(dllexport) bool ScintillaDrawsDamage() { return damageNumbers && domReady; }
 
 void RegisterHitWatch() {
     if (auto* hits = HitEventSource()) hits->RegisterSink(&hitWatch);

@@ -87,6 +87,8 @@ void RestoreNativeHud();
 void EndSession();
 void HandleMessage(F4SE::MessagingInterface::Message* message);
 void RegisterHitWatch();
+extern std::atomic<bool> damageNumbers;
+extern std::atomic<int> damageNumberSize;
 void AddHitEvents(Json& current, bool replaced);
 void ResetHitEvents();
 std::int64_t NowMs();

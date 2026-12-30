@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "LockOn.h"
+#include "Damage.h"
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
@@ -130,7 +131,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone) api->Hide(g_view);
+    if (gone && !DamageShowing()) api->Hide(g_view);  // damage numbers outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -1057,6 +1058,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
         PoseStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
+        DamageStep();
     });
     if (player) Guard([&] {
         ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
@@ -1077,6 +1079,8 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     });
 }
 }
+
+bool MarkerShowing() { return markerShown; }
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
     return Clear(player, &target, {from.x, from.y, from.z}, {to.x, to.y, to.z}, nullptr);

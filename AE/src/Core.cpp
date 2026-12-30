@@ -45,13 +45,13 @@ std::string_view Trim(std::string_view text) {
     if (first == text.npos) return {};
     return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
+}
 int Setting(const Ini& defaults, const Ini& overrides, const char* key, int fallback, int max) {
     for (const auto* source : {&defaults, &overrides}) {
         const auto it = source->find(key);
         if (it != source->end() && it->second >= 0 && it->second <= max) fallback = it->second;
     }
     return fallback;
-}
 }
 Ini ReadMainIni(std::istream& input) {
     Ini result;
