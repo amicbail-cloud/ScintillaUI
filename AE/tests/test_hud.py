@@ -129,6 +129,30 @@ class HudTests(unittest.TestCase):
             head = self.page.locator(".lt-head").evaluate("e => e.getBoundingClientRect().bottom")
             self.assertLessEqual(head, boxes[0][0] + 1, "Nor does the container's name")
 
+    def test_quick_loot_closes_up_around_a_short_list(self):
+        keys = [{"text": "Take", "key": "gp:A"}, {"text": "Transfer", "key": "gp:X"}]
+        gaps = lambda top, bottom: self.page.evaluate("""([top, bottom]) => {
+            const box = s => document.querySelector(s).getBoundingClientRect();
+            return [box(top).top - box('.lt-head').bottom, box('#lKeys').top - box(bottom).bottom]; }""", [top, bottom])
+        panel = lambda: self.page.evaluate("""() => document.querySelector('#lKeys').getBoundingClientRect().bottom -
+            document.querySelector('.lt-head').getBoundingClientRect().top""")
+        many = [{"n": "Thing %d" % i, "w": 1, "v": 1} for i in range(9)]
+        self.send({"loot": {"name": "Safe", "sel": 4, "items": many, "keys": keys}})
+        self.page.wait_for_timeout(500)
+        full = panel()
+        self.send({"loot": {"name": "Safe", "sel": 0, "items": many[:2], "keys": keys}})
+        self.page.wait_for_timeout(500)
+        two = panel()
+        above, below = gaps(".lt-row:nth-child(1)", ".lt-row:nth-child(2)")
+        self.assertTrue(0 <= above < 20 and 0 <= below < 30, (above, below))
+        self.send({"loot": {"name": "Safe", "items": [], "keys": keys}})
+        self.page.wait_for_timeout(500)
+        empty = panel()
+        above, below = gaps("#lEmpty", "#lEmpty")
+        self.assertTrue(0 <= above < 40 and 0 <= below < 40, (above, below))
+        self.assertLess(empty, two)
+        self.assertLess(two, full * 0.75)
+
     def test_quick_loot_arc_follows_the_choice_and_the_size_setting(self):
         names = [("10mm Pistol", 3.5, 50), ("Stimpak", .1, 48), ("RadAway", .1, 80), ("Purified Water", .5, 20),
                  ("Radroach Meat", .1, 3), ("Nuka-Cola", 1, 20), ("Fusion Core", 0, 200)]
@@ -327,11 +351,15 @@ class HudTests(unittest.TestCase):
         self.assertAlmostEqual(x, 0.3 * 1920, delta=3)
         self.assertAlmostEqual(bottom, 0.7 * 1080, delta=3)
         self.send({"promptAt": [0.62, 0.55]})
+        self.assertLess(box()[0], 0.62 * 1920 - 100, "It glides there, which hides the shake of a turning camera")
+        self.page.wait_for_timeout(350)
         x, bottom, _ = box()
         self.assertAlmostEqual(x, 0.62 * 1920, delta=3, msg="Follows the thing without the prompt being sent again")
         self.assertAlmostEqual(bottom, 0.55 * 1080, delta=3)
         self.send({"prompt": {"name": "A MUCH LONGER NAME FOR A THING", "keys": [{"key": "gp:A", "text": "TAKE"}]}})
         self.assertAlmostEqual(box()[0], 0.62 * 1920, delta=3, msg="A new name stays centred over it")
+        self.send({"promptAt": [0.4, 0.5], "prompt": {"name": "DESK FAN", "keys": [{"key": "gp:A", "text": "TAKE"}]}})
+        self.assertAlmostEqual(box()[0], 0.4 * 1920, delta=3, msg="Another thing is jumped to, not glided to")
         self.send({"promptAt": None, "prompt": {"name": "TIN CAN", "keys": [{"key": "gp:A", "text": "TAKE"}]}})
         for now, was in zip(box(), centred):
             self.assertAlmostEqual(now, was, delta=1)

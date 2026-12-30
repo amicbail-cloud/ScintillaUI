@@ -429,17 +429,26 @@ void MarkStep(RE::PlayerCharacter& player, float delta, const RE::NiCamera& view
     const auto aimed = shown.get();
     const std::uint32_t aimedID = aimed ? aimed->GetFormID() : 0;
     const auto& from = player.data.location;
+    std::vector<HudMark> drawn;
     std::string list;
+    const bool page = GameMarksFailed();
     for (const auto& item : placed) {
         const bool filled = item.mark->id == aimedID;  // what the prompt names
         if (!filled && !item.mark->sight.shown) continue;
         const auto p = Where(*item.ref);
         const double solid = MarkOpacity(std::hypot(p.x - from.x, p.y - from.y, p.z - (from.z + 40.0F)));
         if (solid <= 0.01) continue;
-        list += std::format("{}[{},{:.4f},{:.4f},{:.2f},{}]", list.empty() ? "" : ",", item.mark->id, item.at.x,
-            item.at.y, solid, filled ? 1 : 0);
+        drawn.push_back({item.point.x, item.point.y, item.point.z, static_cast<float>(solid), filled});
+        if (page)
+            list += std::format("{}[{},{:.4f},{:.4f},{:.2f},{}]", list.empty() ? "" : ",", item.mark->id, item.at.x,
+                item.at.y, solid, filled ? 1 : 0);
     }
-    if (list.empty()) { ClearCircles(); return; }
+    if (drawn.empty()) { ClearCircles(); return; }
+    if (!page) {
+        GameMarks(std::move(drawn), picking.circleSize);
+        marksShowing = true;
+        return;
+    }
     if (!domReady || !ViewValid()) return;
     const auto message = std::format("{{\"s\":{:.2f},\"m\":[{}]}}", picking.circleSize, list);
     api->Show(g_view);
@@ -785,12 +794,14 @@ void ClearCircles() {
     if (!marksShowing) return;
     marksShowing = false;
     marksSent.clear();
+    if (!GameMarksFailed()) { GameMarks({}, 1.0); return; }
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudMarks", "null");
     if (!MarkerShowing() && !DamageShowing()) api->Hide(g_view);
 }
 
-bool CirclesShowing() { return marksShowing; }
+// Only circles on the overlay page keep the page up.
+bool CirclesShowing() { return marksShowing && GameMarksFailed(); }
 
 void RestorePick() { Stretch(false); }
 

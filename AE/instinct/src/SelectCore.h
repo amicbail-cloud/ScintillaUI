@@ -19,7 +19,7 @@ inline constexpr double kCone = 0.505;        // radians between the middle of t
 inline constexpr double kAngleWeight = 5.0;   // against 1 for distance
 inline constexpr double kValueWeight = 0.5, kCoinWeight = 0.2, kCrosshairBonus = 0.1;
 inline constexpr double kMostValue = 200.0;   // worth this much or more counts the same
-inline constexpr double kKeep = 0.01;         // what is already offered wins a near tie
+inline constexpr double kKeep = 0.1;          // what is already offered wins a near tie
 
 struct Candidate {
     std::uint32_t id = 0;

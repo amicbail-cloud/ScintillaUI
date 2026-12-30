@@ -1547,18 +1547,32 @@
 
   window.ScintillaIcon = packIcon;
 
-  var promptTimer = 0, promptAt = null;
+  var promptTimer = 0, promptAt = null, promptFor = null;
   // In third person the box can sit just above the thing itself: promptAt is that point, as shares of the screen.
-  // Without one it stays where the style sheet puts it.
+  // Without one it stays where the style sheet puts it. The point shakes while the camera turns, because this page is
+  // drawn a beat or two behind the game, so the box glides after it. A different thing is jumped to, not glided to.
   function placePrompt() {
     var h = $("hint");
-    h.style.left = h.style.top = "";
-    if (!promptAt || h.hidden) return;
-    var r = h.getBoundingClientRect(), s = h.offsetWidth ? r.width / h.offsetWidth : 0;
-    if (!s) return;
-    var left = h.offsetLeft, top = h.offsetTop;
-    h.style.left = left + (promptAt[0] * window.innerWidth - (r.left + r.width / 2)) / s + "px";
-    h.style.top = top + (promptAt[1] * window.innerHeight - r.bottom) / s + "px";
+    if (!promptAt || h.hidden) {
+      h.classList.remove("follow");
+      if (!promptAt) h.style.left = h.style.top = "";
+      return;
+    }
+    // Worked out from the box's size and its parent, never from where it is now, which may be part way along a glide.
+    var width = h.offsetWidth, s = width ? h.getBoundingClientRect().width / width : 0, parent = h.offsetParent;
+    if (!s || !parent) return;
+    var at = parent.getBoundingClientRect(),
+      left = (promptAt[0] * window.innerWidth - at.left) / s,
+      top = (promptAt[1] * window.innerHeight - at.top) / s - h.offsetHeight,
+      following = h.classList.contains("follow");
+    // A few pixels of sway, as from a body settling, is not worth moving for.
+    if (following && Math.abs(left - parseFloat(h.style.left)) < 4 && Math.abs(top - parseFloat(h.style.top)) < 4) return;
+    h.style.left = left.toFixed(1) + "px";
+    h.style.top = top.toFixed(1) + "px";
+    if (!following) {
+      void h.offsetWidth;
+      h.classList.add("follow");
+    }
   }
   function setPrompt(p) {
     var h = $("hint");
@@ -1566,8 +1580,13 @@
     if (p && p.keys && !p.keys.length) promptTimer = setTimeout(function () { h.hidden = true; }, 3000);
     if (!p) {
       h.hidden = true;
+      promptFor = null;
+      h.classList.remove("follow");
       return;
     }
+    var thing = String(p.name || p.text || "");
+    if (thing !== promptFor || h.hidden) h.classList.remove("follow");
+    promptFor = thing;
     if (p.keys) {
       h.innerHTML = (p.name ? '<b class="h-name' + (p.crime ? " crime" : "") + '">' + esc(p.name) + "</b>" : "") + itemLine(p.info, p.name) +
         '<span class="h-keys">' + p.keys.map(function(k) {
@@ -1654,6 +1673,21 @@
       '<div class="lt-stats"><div class="lt-eff">' + eff + "</div>" + stat("Val", i.v) + stat("Wgt", i.w === undefined ? undefined : weightText(i.w)) + stat("V/W", vw) + "</div></div>";
   }
 
+  // The container's name sits just above the top row and the buttons just below the bottom one, so a short list is
+  // a short panel. With nothing to list they close up around the one word.
+  function lootFrame(places, sel) {
+    var top = LOOT.cy - 32, bottom = LOOT.cy + 32, k;
+    for (k in places)
+      if (Math.abs(+k - sel) < LOOT.reach) {
+        top = Math.min(top, places[k].y - places[k].h / 2);
+        bottom = Math.max(bottom, places[k].y + places[k].h / 2);
+      }
+    var head = document.querySelector(".lt-head");
+    head.style.top = Math.round(top - 8 - 76) + "px";
+    $("lKeys").style.top = Math.round(bottom + 22) + "px";
+    void head.offsetTop;
+  }
+
   function lootLayout(items, sel) {
     var list = $("lList"), k, d, a, el, place, places = items.length ? lootPlaces(items, sel) : {};
     for (k in lootRows) {
@@ -1700,8 +1734,7 @@
       lootRows = {};
     }
     lootLayout(items, sel);
-    // Taller rows need the container's name a little higher.
-    el.classList.toggle("tall", items.some(function(i) { return lootMore(i).length > 0; }));
+    lootFrame(items.length ? lootPlaces(items, sel) : {}, sel);
     $("lEmpty").textContent = l.locked ? "Locked" : items.length ? "" : "Empty";
     var w = S.weight || {},
       cur = +w.cur || 0,

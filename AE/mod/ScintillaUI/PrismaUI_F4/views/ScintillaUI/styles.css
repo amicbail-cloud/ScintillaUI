@@ -155,6 +155,7 @@ body{font-family:var(--f-label)}
 .combat .ring i{background:var(--pip)}
 .hint{left:960px;top:612px;transform:translateX(-50%);display:flex;align-items:center;gap:9px;font-size:calc(16px*var(--ts,1));white-space:nowrap;transition:opacity .3s}
 .hint.off{opacity:0}
+.hint.follow{transition:opacity .3s,left .14s linear,top .14s linear}
 .hint.multi{flex-direction:column;gap:6px}
 .hint .h-name{font-size:calc(19px*var(--ts,1));font-weight:500;letter-spacing:0.015em}
 .hint .h-name.crime{color:var(--rad)}
@@ -276,7 +277,7 @@ body{font-family:var(--f-label)}
 .lt-more .lt-tag{font-weight:700;color:var(--amber)}
 .lt-have{font-size:.66em;font-weight:500;color:var(--st)}
 .lt-unread{font-size:.55em;font-weight:700;letter-spacing:.08em;line-height:1;padding:3px 7px 2px;background:var(--st);color:#10110d;text-shadow:none}
-.loot.tall .lt-head{top:196px}
+.loot.show .lt-head,.loot.show .lt-keys{transition:top .3s cubic-bezier(.2,.8,.2,1)}
 .lt-empty{position:absolute;left:1200px;top:520px;font-size:34px;color:var(--muted)}
 .lt-keys{position:absolute;left:1200px;top:806px;display:flex;gap:42px;align-items:center;font-size:31px;font-weight:500;color:var(--ink)}
 .lt-key{display:flex;align-items:center;gap:12px;white-space:nowrap}
