@@ -766,7 +766,7 @@ void LootDetail(Json& out, RE::TESBoundObject* object, const std::string& name) 
     if (weight >= 0.0F) out["w"] = std::round(weight * 10.0F) / 10.0F;
     if (value >= 0) out["v"] = value;
 }
-Json FavouriteMods(const RE::ExtraDataList* extra);  // defined with the favourites wheel
+namespace { Json FavouriteMods(const RE::ExtraDataList* extra); }  // defined with the favourites wheel, one level down
 
 // What the loot list says about a row beyond its figures: a gun's fitted mods and ammunition, what junk breaks down
 // into, how many are already carried, and whether a magazine or holotape has been read.
