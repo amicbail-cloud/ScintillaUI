@@ -34,9 +34,14 @@ double cameraYaw = 0;        // the last heading seen, for handing the view back
 float viewPitch = 0;
 bool wasSheathed = true;
 
-// After the gun goes away the game takes the camera back and can swing it; it is steered to where it was.
-struct { double heading = 0, left = 0, best = 0; int stuck = 0; } keep;
-double headingWas = 0;
+// Drawing or putting away a weapon, the game swings the camera round behind the character. For a moment the view is
+// pinned where it was; should it still move after that, it is steered back.
+constexpr double kPinned = 0.8, kSteered = 0.6;
+struct { double heading = 0, pitch = 0, left = 0, best = 0; int stuck = 0; } keep;
+double headingWas = 0, pitchWas = 0;
+bool seen = false;           // whether there is an earlier view to hold on to
+
+bool Pinned() { return keep.left > kSteered; }
 
 Stick stick{};               // what the player is really pushing
 RE::NiPoint2 given{}, taken{};
@@ -57,7 +62,15 @@ std::optional<double> CameraHeading() {
 }
 
 bool Orbiting(const RE::ThirdPersonState* state) {
-    return mode == Mode::Free && state && state == ThirdPersonView() && !state->ironSights;
+    return (mode == Mode::Free || Pinned()) && state && state == ThirdPersonView() && !state->ironSights;
+}
+
+void HoldView(const RE::ThirdPersonState& state, bool drawn) {
+    keep = {headingWas, pitchWas, kPinned + kSteered, 10.0, 0};
+    spdlog::info("Movement: holding the view at {:.2f} as the weapon is {} (orbit {:.2f}, yaw {:.2f}, free look {}, "
+        "shoulder {:.0f}/{:.0f}, zoom {:.2f})", keep.heading, drawn ? "drawn" : "put away", state.freeRotation.x,
+        state.currentYaw, state.freeRotationEnabled, state.targetShoulderOffset.x, state.targetShoulderOffset.z,
+        state.targetZoomOffset);
 }
 
 void Pin(RE::ThirdPersonState& state) {
@@ -71,6 +84,8 @@ void WithOrbit(RE::ThirdPersonState* state, bool frame, Native&& native) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* camera = RE::PlayerCamera::GetSingleton();
     if (!player || !camera || !Orbiting(state)) { native(); return; }
+    const bool pinned = Pinned();
+    if (pinned) orbit = {static_cast<float>(keep.heading), static_cast<float>(keep.pitch)};
     if (reseed > 0) Pin(*state);
     else state->freeRotation = orbit;
 
@@ -81,13 +96,19 @@ void WithOrbit(RE::ThirdPersonState* state, bool frame, Native&& native) {
     player->weaponState = RE::WEAPON_STATE::kSheathed;
     native();
     if (player->weaponState == RE::WEAPON_STATE::kSheathed) player->weaponState = weapon;
-    state->freeRotationEnabled = enabled;
-    camera->freeRotationReady = ready;
+    // With the weapon away the game lets you look round your character. Left switched off here, it would swing the
+    // camera behind them as soon as we let go.
+    if (mode == Mode::Free || weapon != RE::WEAPON_STATE::kSheathed) {
+        state->freeRotationEnabled = enabled;
+        camera->freeRotationReady = ready;
+    }
 
     if (reseed > 0) {
         Pin(*state);
         if (frame) --reseed;
-    } else
+    } else if (pinned)
+        state->freeRotation = orbit;
+    else
         orbit = state->freeRotation;
 }
 
@@ -116,18 +137,21 @@ void Rotation(RE::ThirdPersonState* state) {
     WithOrbit(state, false, [&] { rotationOriginal(state); });
 }
 void Look(RE::ThirdPersonState* state, const RE::NiPoint2& input) {
+    if (std::hypot(input.x, input.y) > 0.01F) keep.left = 0;  // the player is looking about
     WithOrbit(state, false, [&] { lookOriginal(state, input); });
 }
 void FreeMode(RE::ThirdPersonState* state, bool camera, bool modify) {
-    if (!Orbiting(state)) freeModeOriginal(state, camera, modify);
+    if (mode != Mode::Free || !Orbiting(state)) freeModeOriginal(state, camera, modify);
 }
-// Drawing and holstering pick a new camera offset; the orbit is kept across it.
+// Drawing and holstering pick a new camera offset, and the game turns the view as it does so; the view is kept.
 void Drawn(RE::ThirdPersonState* state, bool drawn) {
-    if (!Orbiting(state)) { drawnOriginal(state, drawn); return; }
-    const auto keep = orbit;
+    const bool ours = installed && wanted && seen && mode != Mode::Strafe && state && state == ThirdPersonView() &&
+        !state->ironSights && !Scintilla::Live::ReadPadAim().aim;
+    if (!ours) { drawnOriginal(state, drawn); return; }
+    HoldView(*state, drawn);
     const float target = state->targetYaw, current = state->currentYaw;
     drawnOriginal(state, drawn);
-    state->freeRotation = keep;
+    state->freeRotation = {static_cast<float>(keep.heading), static_cast<float>(keep.pitch)};
     state->targetYaw = target;
     state->currentYaw = current;
 }
@@ -242,10 +266,10 @@ void KeepView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, const Sc
     static int told = 0;
     if (told < 60 && std::abs(error) > 0.03) {
         ++told;
-        spdlog::info("Movement: view after holster off by {:.2f} (body {:.2f}, orbit {:.2f}, yaw {:.2f}/{:.2f})", error,
+        spdlog::info("Movement: view off by {:.2f} while held (body {:.2f}, orbit {:.2f}, yaw {:.2f}/{:.2f})", error,
             player.data.angle.z, state->freeRotation.x, state->currentYaw, state->targetYaw);
     }
-    if (std::abs(error) < 0.01) return;
+    if (Pinned() || std::abs(error) < 0.01) return;
     if (std::abs(error) < std::abs(keep.best) - 0.005) {
         keep.best = error;
         keep.stuck = 0;
@@ -304,26 +328,42 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
 
-    // The heading of a moment ago is the one to keep: this frame's may already have swung.
-    if (!wasSheathed && !s.weaponOut && s.thirdPerson) keep = {headingWas, 1.2, 10.0, 0};
-    if (s.weaponOut) keep.left = 0;
+    // The view of a moment ago is the one to keep: this frame's may already have swung.
+    if (!s.thirdPerson || !s.enabled) keep.left = 0;
+    else if (seen && s.weaponOut == wasSheathed && !s.aiming && !s.locked) HoldView(*state, s.weaponOut);
+    if (s.aiming || s.locked || s.attacking) keep.left = 0;
     KeepView(player, state, pad, dt);
-    if (keep.left <= 0)
-        if (const auto heading = CameraHeading()) headingWas = *heading;
+    seen = false;
+    if (state)
+        if (const auto heading = CameraHeading()) {
+            seen = true;
+            if (keep.left <= 0) {
+                headingWas = *heading;
+                pitchWas = mode == Mode::Free ? orbit.y : state->freeRotation.y;
+            }
+        }
 
     const Mode next = Decide(s, mode);
     if (next != mode) {
         if (next == Mode::Free) {
             if (const auto heading = CameraHeading()) {
                 anchorYaw = player.data.angle.z;
-                orbit = {static_cast<float>(*heading), wasSheathed && state ? state->freeRotation.y : 0.0F};
+                const bool held = keep.left > 0;
+                orbit = {static_cast<float>(held ? keep.heading : *heading),
+                    held ? static_cast<float>(keep.pitch) : wasSheathed && state ? state->freeRotation.y : 0.0F};
                 reseed = 2;
                 bounce.Reset();
                 mode = next;
             }
         } else {
+            // Drawn straight into an aim or a swing: the character turns to where the camera already looks.
+            const bool drawnToAct = mode == Mode::Off && next == Mode::Strafe && wasSheathed && seen;
+            if (drawnToAct) {
+                cameraYaw = headingWas;
+                viewPitch = static_cast<float>(player.data.angle.x + pitchWas);
+            }
             // Holstering keeps the free camera, as the game does; anything else turns the character to the view.
-            if (mode == Mode::Free && player.lifeState == 0 && (next == Mode::Strafe || s.weaponOut)) {
+            if ((mode == Mode::Free || drawnToAct) && player.lifeState == 0 && (next == Mode::Strafe || s.weaponOut)) {
                 auto* camera = RE::PlayerCamera::GetSingleton();
                 const bool firstPerson = camera && camera->currentState &&
                     camera->currentState->id.get() == RE::CameraStates::kFirstPerson;
@@ -360,6 +400,7 @@ void ResetMovement() {
     mode = Mode::Off;
     reseed = 0;
     keep.left = 0;
+    seen = false;
     follow.quiet = 0;
     wasSheathed = true;
     attack.Reset();
