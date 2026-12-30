@@ -1232,6 +1232,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     if (selecting.next == Mask(binds.lock)) selecting.next = 0;
     selecting.circles = selectOn && choice("bSelectCircles", 1) != 0;
     selecting.circleSize = std::clamp(choice("iSelectCircleSize", 100), 50, 300) / 100.0;
+    selecting.aim = std::clamp(choice("iSelectAim", 100), 50, 200) / 100.0;
     ConfigureSelect(selecting);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
     ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);

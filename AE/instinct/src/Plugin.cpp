@@ -103,6 +103,7 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
             for (const auto* name : kBlockingMenus)
                 if (std::string_view(event.menuName.c_str()) == name) {
                     Later(ClearCircles);
+                    Later(RestorePick);
                     Later(ClearDamage);
                 }
         return RE::BSEventNotifyControl::kContinue;

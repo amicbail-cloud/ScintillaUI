@@ -16,11 +16,13 @@ struct SelectOptions {
     unsigned next = 0x0004;    // the pad button that steps to the next thing close by; 0 for none
     bool circles = true;       // a small circle over each thing in sight that can be used
     double circleSize = 1.0;
+    double aim = 1.0;          // how roughly the camera may point, against the standard
 };
 void ConfigureSelect(const SelectOptions& chosen);
 void InstallSelect();
 void SelectStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetSelect();
+void RestorePick();     // puts the game's crosshair reach back, as when a menu opens
 void ClearCircles();    // takes every circle down at once, as when a menu opens
 bool CirclesShowing();  // the overlay has to stay up while there are any
 // Where the thing named by the prompt is, if there is one.

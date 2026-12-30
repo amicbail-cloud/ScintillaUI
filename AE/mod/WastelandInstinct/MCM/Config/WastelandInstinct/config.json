@@ -416,16 +416,28 @@
           "id": "bEasySelection:Main",
           "text": "Easier selection",
           "type": "switcher",
-          "help": "In third person, offers the thing beside you even when the crosshair is not on it. After you pick something up, the next closest is offered until you look or move elsewhere.",
+          "help": "In third person, aim roughly and the best thing in reach is picked, whether or not the crosshair is on it. After you pick something up, the next closest is offered until you look or move elsewhere.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iSelectAim:Main",
+          "text": "Aim tolerance (%)",
+          "type": "slider",
+          "help": "How roughly you can point at a thing and still pick it, up and down included. Higher is more forgiving.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
           }
         },
         {
           "id": "iNextItemButton:Main",
           "text": "Next item button",
           "type": "dropdown",
-          "help": "When two or more things are close, steps to the next one, left to right. The button is only taken from your favourites while there is something to step between.",
+          "help": "When two or more things are close, steps to the next best one. Coming back round to the first lets go. The button is only taken from your favourites while there is something to step between.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [

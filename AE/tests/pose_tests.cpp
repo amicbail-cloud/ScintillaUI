@@ -70,8 +70,17 @@ int main() {
 
     std::vector<Candidate> things{{1, 0.1, 100, 0}, {2, 0.1, 60, 0}};
     CHECK(Pick(things, 0) == 2);
-    things = {{1, 0.1, 80, 0}, {2, 0.1, 60, 0}};
-    CHECK(Pick(things, 1) == 1);  // held on to
+    things = {{1, 0.1, 61, 0}, {2, 0.1, 60, 0}};
+    CHECK(Pick(things, 1) == 1);  // a near tie is left with what was offered
+    things = {{1, 0.05, 180, 0}, {2, 0.4, 60, 0}};
+    CHECK(Pick(things, 0) == 1);  // what is aimed at beats what is merely near
+    things = {{1, 0.2, 80, 0, 0}, {2, 0.2, 80, 0, 150}};
+    CHECK(Pick(things, 0) == 2);  // the more valuable of two alike
+    things = {{1, 0.9, 80, 0}};
+    CHECK(Pick(things, 0) == 0);  // too far from the middle of the screen
+    CHECK(Pick(things, 0, false, 1.0) == 1);  // unless the player allows rougher aim
+    things[0].crosshair = true;
+    CHECK(Pick(things, 0) == 1);  // or the game's own ray is on it
     things = {{1, 2.0, 50, 0}, {2, 0.1, 400, 0}};
     CHECK(Pick(things, 0) == 0);
     things = {{1, 0.2, 60, 0.5}, {2, 0.2, 80, 0.0}};
@@ -87,21 +96,12 @@ int main() {
 
     {
         using namespace Scintilla::Select;
-        // Stepping goes left to right through what is in reach and in view, and round again.
-        const std::vector<Candidate> near{{1, 0.3, 80, 0, 0.3}, {2, 0.5, 90, 0, -0.5}, {3, 0.1, 60, 0, 0.1},
-            {4, 2.0, 60, 0, 2.0}, {5, 0.0, 400, 0, 0.0}};
-        const auto order = InView(near);
-        CHECK((order == std::vector<std::uint32_t>{2, 3, 1}));
-        CHECK(After(order, 2) == 3 && After(order, 1) == 2 && After(order, 99) == 2 && After({}, 1) == 0);
-        Pin pin;
-        pin.Set(3, 1.0, 0, 0);
-        pin.Step(1.2, 10, 10);
-        CHECK(pin.id == 3);
-        pin.Step(1.5, 10, 10);
-        CHECK(pin.id == 0);
-        pin.Set(3, 1.0, 0, 0);
-        pin.Step(1.0, 60, 0);
-        CHECK(pin.id == 0);
+        // Stepping goes down the ranking through what is in reach and in view, and round again.
+        const std::vector<Candidate> around{{1, 0.3, 80, 0}, {2, 0.5, 90, 0}, {3, 0.1, 60, 0}, {4, 2.0, 60, 0},
+            {5, 0.0, 400, 0}};
+        const auto order = InView(around);
+        CHECK((order == std::vector<std::uint32_t>{3, 1, 2}));
+        CHECK(After(order, 3) == 1 && After(order, 2) == 3 && After(order, 99) == 3 && After({}, 1) == 0);
     }
     {
         Scintilla::Pad::Slots slots;
