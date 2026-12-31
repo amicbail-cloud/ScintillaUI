@@ -572,9 +572,9 @@
         },
         {
           "id": "iGrabReach:Main",
-          "text": "Arm's reach (%)",
+          "text": "Pickup distance (%)",
           "type": "slider",
-          "help": "How far off an item can be and still be picked up by hand.",
+          "help": "How far off an item can be and still be picked up by hand. Beyond his arm, the item slides into his hand.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "min": 60,

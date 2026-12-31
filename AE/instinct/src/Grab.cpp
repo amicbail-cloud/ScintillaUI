@@ -37,6 +37,7 @@ struct Job {
     double t = 0;
     bool moved = false;      // the model has been moved
     bool told = false;       // how the hand did is in the log
+    bool measured = false;   // how far short the hand was is in the log
     RE::NiPoint3 home{}, offset{}, start{};  // the model's own place, and its middle
     RE::NiPoint3 stood{}, placed{};          // where the player started, and where the model was last put
     // The physics taken off the model while it rides the hand, to go back on.
@@ -299,6 +300,7 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
         return;
     }
     const auto& at = player.data.location;
+    const bool low = job->crouched || player.IsSneaking();
     if (!job->taken && std::hypot(at.x - job->stood.x, at.y - job->stood.y) > 30.0) {
         Finish(&player, "walked off");
         return;
@@ -311,7 +313,7 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
 
     // Where the hand is bound: the item, then on to the hip.
     const double heading = player.data.angle.z, side = job->side;
-    const double hipHeight = player.IsSneaking() ? 48.0 : 68.0;
+    const double hipHeight = low ? 48.0 : 68.0;
     const Vec hip = Vec{at.x, at.y, at.z + hipHeight} + Pose::Right(heading) * (side * 13.0) + Pose::Forward(heading) * 5.0;
     const Vec item{job->start.x, job->start.y, job->start.z};
     Vec goal = item + (hip - item) * now.travel;
@@ -327,16 +329,17 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     pose.curl = now.curl;
     pose.toward = std::atan2(item.x - at.x, item.y - at.y);
     pose.twist = std::clamp(std::remainder(pose.toward - heading, 2.0 * std::numbers::pi), -1.0, 1.0) * (1.0 - now.travel);
-    pose.lean = BendFor(item.z - at.z, player.IsSneaking()) * wanted.bend;
+    pose.lean = BendFor(item.z - at.z, low) * wanted.bend;
     SetTakePose(pose);
 
-    // Once gripped, the model rides the hand. It eases on to it rather than jumping.
-    if (job->taken || !ref || (now.phase != Phase::Grip && now.phase != Phase::Carry)) return;
+    // The model comes to the hand as it arrives, and rides it from there.
+    const double pull = Grab::Pull(job->t, job->crouch);
+    if (job->taken || !ref || pull <= 0 || now.phase == Phase::Return) return;
     const auto hand = TakingHand();
     auto* node = Model(*ref);
     if (!hand.known || !node) return;
     const Vec palm = hand.wrist + hand.fingers * 7.0 + hand.palm * 3.0;
-    const Vec middle = item + (palm - item) * Grab::Ease(now.travel * 4.0);
+    const Vec middle = item + (palm - item) * pull;
     const auto& above = node->parent->world.translate;
     if (job->moved && !job->told && now.phase == Phase::Carry && now.travel > 0.3) {
         job->told = true;
@@ -345,11 +348,12 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
         spdlog::info("Grab: model {} ({:.1f} off where it was put), {} physics parts set aside",
             drift < 2.0 ? "rode the hand" : "was moved back", drift, job->physics.size());
     }
-    if (!job->moved) {
+    if (!job->measured && now.phase == Phase::Grip) {
+        job->measured = true;
         const Vec short_by = palm - item;
-        spdlog::info("Grab: hand {:.0f} from it at the grip", std::hypot(short_by.x, short_by.y, short_by.z));
-        SetAside(*job, *node);
+        spdlog::info("Grab: hand {:.0f} from where it lay at the grip", std::hypot(short_by.x, short_by.y, short_by.z));
     }
+    if (!job->moved) SetAside(*job, *node);
     Place(*node, {static_cast<float>(middle.x) - job->offset.x - above.x,
         static_cast<float>(middle.y) - job->offset.y - above.y,
         static_cast<float>(middle.z) - job->offset.z - above.z});

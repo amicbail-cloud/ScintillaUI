@@ -252,6 +252,9 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
         const Mat half = AboutAxis(Right(t.toward), -bend / 2);
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
+        // The head stays up to watch the hand rather than going down with the back.
+        static const RE::BSFixedString neck{"Neck"};
+        Turn(tree, neck, AboutAxis(Right(t.toward), bend * 0.6));
         // The other arm goes on hanging as it did, rather than swinging back with the chest.
         const auto& other = ArmBone(-t.side, kUpper);
         if (Find(tree, other) >= 0) Turn(tree, other, AboutAxis(Right(t.toward), bend));
@@ -626,7 +629,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
             if (!at && headMode == 2) at = InterestPoint(player, delta);
             if (at) {
                 const double dx = at->x - place.x, dy = at->y - place.y;
-                const double down = std::atan2(place.z + 110.0 - at->z, std::max(1.0, std::hypot(dx, dy)));
+                const double eye = player.IsSneaking() ? 70.0 : 110.0;
+                const double down = std::atan2(place.z + eye - at->z, std::max(1.0, std::hypot(dx, dy)));
                 wantLook = WantedLook(yaw, std::atan2(dx, dy), down);
             } else {
                 const auto& m = view->worldToCam;
@@ -635,6 +639,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
                 const double down = -std::atan2(m[3][2], std::hypot(m[3][0], m[3][1]));
                 if (std::isfinite(heading) && std::hypot(x, y) > 1e-5) wantLook = WantedLook(yaw, heading, down);
             }
+            // Reaching has already tipped the whole back: only a small nod on top of it.
+            if (Grabbing()) wantLook.pitch = std::min(wantLook.pitch, 0.2);
         }
     } else {
         lastSpeed = 0;

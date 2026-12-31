@@ -32,13 +32,13 @@ inline Hand Choose(Held held, bool needFreeHand, double itemRightOfMiddle) {
 }
 
 // In game units from the middle of the character and the soles of the feet.
-inline constexpr double kReachFlat = 58.0,  // about an arm's length
+inline constexpr double kPickFlat = 115.0,  // past an arm's length the thing is drawn to the hand
      kReachUp = 170.0, kReachDown = 40.0;
 inline constexpr double kFront = 1.9;   // radians either side of ahead
 inline constexpr double kFloor = 28.0;  // lower than this, shin height and under, is picked up crouching
 
 inline bool Reachable(double flat, double height, double angle, double scale) {
-    return flat <= kReachFlat * scale && height <= kReachUp && height >= -kReachDown && std::abs(angle) <= kFront;
+    return flat <= kPickFlat * scale && height <= kReachUp && height >= -kReachDown && std::abs(angle) <= kFront;
 }
 
 inline constexpr double kCrouchTime = 0.55, kReachTime = 0.8, kGripTime = 0.2, kCarryTime = 0.75, kReturnTime = 0.45;
@@ -70,6 +70,14 @@ inline At Timeline(double t, bool crouching) {
     t -= kCarryTime;
     if (t < kReturnTime) return {Phase::Return, 1 - Ease(t / kReturnTime), 1, 1 - Ease(t / kReturnTime)};
     return {Phase::Done, 0, 1, 0};
+}
+
+// How far the thing has come to the hand, 0 to 1: it starts when the arm is half way out and is in the palm as the
+// fingers close. Close to, that is a nudge; past the arm's reach, it slides.
+inline double Pull(double t, bool crouching) {
+    const double reach = crouching ? kCrouchTime : 0.0;
+    const double from = reach + kReachTime * 0.5, to = reach + kReachTime + kGripTime;
+    return Ease(std::clamp((t - from) / (to - from), 0.0, 1.0));
 }
 
 // How far the back tips, in radians, by how high the thing is above the feet and nothing else: it is never folded

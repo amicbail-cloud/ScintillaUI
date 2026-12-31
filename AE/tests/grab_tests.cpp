@@ -19,7 +19,8 @@ int main() {
     CHECK(Choose(Held::TwoHanded, false, 30) == Hand::Left);
     CHECK(Choose(Held::TwoHanded, true, 30) == Hand::None);                    // no hands free
 
-    CHECK(Reachable(50, 0, 0, 1) && !Reachable(80, 0, 0, 1) && Reachable(80, 0, 0, 1.5));
+    CHECK(Reachable(100, 0, 0, 1) && !Reachable(130, 0, 0, 1) && Reachable(130, 0, 0, 1.5));
+    CHECK(Pull(0, false) == 0 && Pull(kReachTime + kGripTime, false) == 1 && Pull(kReachTime, true) < Pull(kReachTime, false));
     CHECK(!Reachable(40, 200, 0, 1) && !Reachable(40, -60, 0, 1) && !Reachable(40, 60, 3.0, 1));
 
     CHECK(Timeline(0, true).phase == Phase::Crouch && Timeline(0, false).phase == Phase::Reach);
@@ -50,7 +51,6 @@ int main() {
         CHECK(degrees(h, false) >= degrees(h + 1, false) && degrees(h, false) <= 40);
         CHECK(degrees(h, true) <= 20);
     }
-    CHECK(Reachable(55, 0, 0, 1) && !Reachable(65, 0, 0, 1));
     std::printf(failures ? "%d failed\n" : "grab tests passed\n", failures);
     return failures != 0;
 }
