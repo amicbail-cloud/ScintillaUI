@@ -85,6 +85,30 @@
           }
         },
         {
+          "id": "iLockOnArea:Main",
+          "text": "Target area size (%)",
+          "type": "slider",
+          "help": "A circle in the middle of the screen. Only what is inside it can be locked, and aiming further from your target than the circle's edge lets go. 100 takes in the whole screen. It shows while you hold the lock button.",
+          "valueOptions": {
+            "min": 10,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnAreaSeeThrough:Main",
+          "text": "Target area see-through (%)",
+          "type": "slider",
+          "help": "How see-through that circle is. 0 is solid, 100 hides it; it still works when hidden.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
           "id": "iLockOnConeSeeThrough:Main",
           "text": "Spread circle see-through (%)",
           "type": "slider",

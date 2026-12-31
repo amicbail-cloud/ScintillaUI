@@ -49,6 +49,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .mark .under { stroke: #000; stroke-opacity: .55; stroke-width: 4; }
 .mark .ring { stroke: #fff; stroke-width: 2; }
 .mark.filled .ring { fill: #fff; }
+/* The target area: only what is inside it can be locked. */
+#area { position: absolute; display: none; overflow: visible; pointer-events: none; z-index: 30; }
+#area circle { fill: none; }
+#area .under { stroke: #000; stroke-opacity: .55; stroke-width: 4; }
+#area .line { stroke: #eaf6ff; stroke-width: 2; }
 /* What is helping or hurting the shot, in a corner or along an edge of the screen. */
 #panel { position: absolute; display: none; overflow: visible; pointer-events: none; z-index: 40; }
 </style>
@@ -258,6 +263,28 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     for (var old in marks)
       if (!kept[old] && marks[old].parentNode) marks[old].parentNode.removeChild(marks[old]);
     marks = kept;
+  };
+
+  // The circle in the middle of the screen. r is its radius as a share of the stage width, a how solid; null hides it.
+  var area = null;
+  window.hudArea = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!area) {
+      if (!at) return;
+      var holder = document.createElement("div");
+      holder.innerHTML = '<svg id="area"><circle class="under"></circle><circle class="line"></circle></svg>';
+      area = holder.firstChild;
+      stage.appendChild(area);
+    }
+    area.style.display = at ? "block" : "none";
+    if (!at) return;
+    var r = Math.round(at.r * 1920), half = r + 4;
+    area.setAttribute("viewBox", -half + " " + -half + " " + half * 2 + " " + half * 2);
+    area.style.width = area.style.height = half * 2 + "px";
+    area.style.left = 960 - half + "px";
+    area.style.top = (stage.clientHeight || 1080) / 2 - half + "px";
+    for (var i = 0; i < 2; i++) area.childNodes[i].setAttribute("r", r);
+    area.style.opacity = at.a;
   };
 
   window.hudLock = function(data) {

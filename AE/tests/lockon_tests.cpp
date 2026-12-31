@@ -36,10 +36,32 @@ int main() {
     CHECK(AnglesTo({}, {0, 10, 5}).pitch < 0);  // above is up
     CHECK(std::abs(Wrap(2 * std::numbers::pi + 0.1) - 0.1) < 1e-9);
 
-    const std::vector<Candidate> c{{1, {-0.3, 0}, 500}, {2, {0.05, 0}, 2000}, {3, {0.3, 0}, 500}, {4, {2.0, 0}, 100}};
-    CHECK(PickInitial(c, {}, 0.45, 3500) == 2u);
-    CHECK(!PickInitial(c, {-2.0, 0}, 0.45, 3500));
-    CHECK(PickInitial(c, {}, 0.45, 1000) != 2u);
+    const std::vector<Candidate> c{{1, {-0.3, 0}, 500, 0.3}, {2, {0.05, 0}, 2000, 0.05}, {3, {0.3, 0}, 500, 0.3},
+        {4, {2.0, 0}, 100, kOffScreen}};
+    CHECK(PickInitial(c, 0.45, 3500) == 2u);
+    CHECK(!PickInitial(c, 0.04, 3500));                 // a small circle with nothing in it
+    CHECK(PickInitial(c, 0.45, 1000) != 2u);
+    CHECK(!PickInitial(std::vector<Candidate>{c[3]}, 1.0, 3500));  // off the screen is out even at full size
+
+    CHECK(AreaOff(0.5, 0.5, 16.0 / 9) == 0.0 && std::abs(AreaOff(1, 1, 16.0 / 9) - 1.0) < 1e-9);
+    CHECK(AreaOff(0.75, 0.5, 16.0 / 9) > AreaOff(0.5, 0.75, 16.0 / 9));  // wider than it is tall
+    CHECK(AreaOff(1.1, 0.5, 16.0 / 9) == kOffScreen);
+    CHECK(std::abs(AreaRadius(1.0, 16.0 / 9) - 0.5737) < 1e-3);
+
+    {
+        const double frame = 1.0 / 60;
+        Wander flick;
+        for (int i = 0; i < 6; ++i) flick.Feed(1, 0, 0, 0, frame);   // a tenth of a second: a flick
+        CHECK(flick.Feed(0, 0, 0, 0, frame) == 0.0);
+        Wander push;
+        double off = 0;
+        for (int i = 0; i < 60; ++i) off = push.Feed(1, 0, 0, 0, frame);
+        CHECK(off > 0.9 && off < 1.2);                               // held over for a second
+        for (int i = 0; i < 60; ++i) off = push.Feed(0, 0, 0, 0, frame);
+        CHECK(off < 0.01);                                           // let go: back on the target
+        Wander mouse;
+        CHECK(std::abs(mouse.Feed(0, 0, 0.3, 0.4, frame) - 0.5) < 1e-9);
+    }
     CHECK(PickSwitch(c, 2, +1) == 3u);
     CHECK(PickSwitch(c, 2, -1) == 1u);
     CHECK(PickSwitch(c, 3, +1) == 4u);

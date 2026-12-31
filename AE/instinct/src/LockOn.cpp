@@ -22,8 +22,6 @@ namespace {
 using namespace Scintilla::LockOn;
 
 constexpr double kUnitsPerMeter = 70.0;
-constexpr double kCone = 0.45;             // radians either side of the middle of the screen
-constexpr double kCombatCone = 0.9;        // wider in a fight, when nothing is near the middle
 constexpr double kLostSightSeconds = 0.5;
 constexpr double kSearchSeconds = 0.1;     // how often to look again while aiming at nothing
 constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
@@ -53,7 +51,15 @@ struct Held {
     PartFlick parts;
     Flick pitchFlick;
     Scintilla::Perks::Focus focus;         // how long the aim has stayed on one part
+    Wander wander;                         // the player's own aiming while locked
 } held;
+
+// The target area: how big (1 is out to the corners) and how solid it is drawn. After the player has aimed away from a
+// target, nothing is taken until the stick is let go, and that target not until it has left the area.
+double areaSize = 0.5, areaOpacity = 0.3;
+double areaDrawn = 0;  // the radius wanted on screen this frame, as a share of its width; 0 for none
+std::uint32_t aimedAway = 0;
+bool waitForStick = false;
 bool modifier = false;                     // the bumper, or the VATS key on a keyboard
 bool holdWasDown = false;
 Binds binds;
@@ -129,6 +135,8 @@ double Reach() {
     return std::string_view(Scintilla::Live::WeaponType()) == "marksman" ? range * 2.0 : range;
 }
 
+bool areaShowing = false;  // the target area's circle is up
+
 // The view holds nothing but the marker, and can go on showing its last picture once the page is empty, so it is put
 // away with the marker.
 void Marker(const std::string& text) {
@@ -136,7 +144,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);  // numbers and circles outlast the lock
+    if (gone && !areaShowing && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);  // numbers and circles outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -717,6 +725,32 @@ bool Valid(RE::PlayerCharacter& player, RE::Actor& actor) {
     return &actor != &player && !actor.IsDisabled() && !actor.IsDead(false) && actor.GetHostileToActor(&player);
 }
 
+// Width over height of what the camera draws.
+double Aspect(const RE::NiCamera& camera) {
+    const auto& m = camera.worldToCam;
+    const double wide = std::hypot(m[0][0], m[0][1], m[0][2]), high = std::hypot(m[1][0], m[1][1], m[1][2]);
+    return wide > 0 && high > 0 ? high / wide : 16.0 / 9.0;
+}
+
+// How far from the middle of the screen a place shows, for the target area.
+double OffMiddle(const Point& p) {
+    const auto* camera = RE::Main::WorldRootCamera();
+    if (!camera) return kOffScreen;
+    const auto& m = camera->worldToCam;
+    const auto row = [&](int i) { return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3]; };
+    const double depth = row(3);
+    if (depth <= 1e-4) return kOffScreen;
+    return AreaOff((row(0) / depth + 1.0) / 2.0, (1.0 - row(1) / depth) / 2.0, Aspect(*camera));
+}
+
+// The angle from the middle of the view out to the edge of the target area.
+double AreaAngle(const RE::NiCamera& camera) {
+    const auto& m = camera.worldToCam;
+    const double wide = std::hypot(m[0][0], m[0][1], m[0][2]), high = std::hypot(m[1][0], m[1][1], m[1][2]);
+    if (!(wide > 0 && high > 0)) return 0.5;
+    return std::atan(areaSize * std::hypot(1.0 / wide, 1.0 / high));
+}
+
 std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye, const Angles& view) {
     std::vector<Candidate> out;
     auto* lists = RE::ProcessLists::GetSingleton();
@@ -741,7 +775,7 @@ std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye,
             }
             continue;
         }
-        out.push_back({actor->GetFormID(), AnglesTo(eye, *point), distance});
+        out.push_back({actor->GetFormID(), AnglesTo(eye, *point), distance, OffMiddle(*point)});
     }
     return out;
 }
@@ -752,6 +786,7 @@ void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     held.zone = Zone::Torso;
     held.part = -1;
     held.offset = {};
+    held.wander = {};
     held.yaw = player.data.angle.z;
     held.pitch = player.data.angle.x;
     held.first = true;
@@ -813,6 +848,25 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
     markerShown = true;
 }
 
+// The target area's circle, sent only when it changes.
+void ShowArea() {
+    static std::string shown;
+    static std::uint64_t at = 0;
+    std::string next = "null";
+    if (areaDrawn > 0 && areaOpacity > 0) next = std::format("{{\"r\":{:.4f},\"a\":{:.2f}}}", areaDrawn, areaOpacity);
+    areaShowing = next != "null";
+    if (!domReady || !ViewValid()) return;
+    // Said again now and then: the view can have been put away by something else since.
+    const auto now = GetTickCount64();
+    if (next == shown && (!areaShowing || now - at < 500)) return;
+    const bool went = next == "null" && !shown.empty() && shown != "null";
+    shown = next;
+    at = now;
+    if (areaShowing) api->Show(g_view);
+    api->InteropCall(g_view, "hudArea", next.c_str());
+    if (went && !markerShown && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);
+}
+
 void Frame(RE::PlayerCharacter& player, double dt) {
     ReadSettings();
     EffectsStep(dt);
@@ -844,6 +898,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     if (!locking) {
         Release("aim released");
         remembered.left = 0;
+        aimedAway = 0;
+        waitForStick = false;
     } else
         remembered.left = std::max(0.0, remembered.left - dt);
     // With a scope up, holding the left stick click holds the breath.
@@ -879,6 +935,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         markerShown = false;
         return;
     }
+
+    if (locking && !Scintilla::Live::LatestNativeHud().hidden) areaDrawn = AreaRadius(areaSize, Aspect(*camera));
 
     // While aiming or locking, the swap button moves the camera to the other shoulder.
     lockingThirdPerson = aiming || locking;
@@ -919,16 +977,27 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
+        if (waitForStick) {
+            if (std::hypot(pad.x, pad.y) >= StickFlick::kRelease) return;
+            waitForStick = false;
+        }
         if (!looking) return;
         const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponClass()));
         std::vector<Candidate> noticed;
-        for (const auto& c : inView)
+        bool stillThere = false;  // the one aimed away from, not yet out of the area
+        std::size_t inArea = 0;
+        for (const auto& c : inView) {
+            if (c.off <= areaSize) {
+                ++inArea;
+                if (c.id == aimedAway) { stillThere = true; continue; }
+            }
             if (notice.Ready(c.id, needed)) noticed.push_back(c);
-        auto picked = PickInitial(noticed, view, kCone, Reach());
-        if (!picked && player.IsInCombat()) picked = PickInitial(noticed, view, kCombatCone, Reach());
+        }
+        if (!stillThere) aimedAway = 0;
+        const auto picked = PickInitial(noticed, areaSize, Reach());
         if (!picked) {
-            if (pressed) spdlog::info("Lock-on: nothing to lock ({} in view, {} noticed, {} out of sight{}{})", inView.size(),
-                noticed.size(), hidden, blocker.empty() ? "" : "; nearest ", blocker);
+            if (pressed) spdlog::info("Lock-on: nothing to lock ({} in view, {} in the target area, {} noticed, {} out of "
+                "sight{}{})", inView.size(), inArea, noticed.size(), hidden, blocker.empty() ? "" : "; nearest ", blocker);
             return;
         }
         Take(player, *picked);
@@ -987,7 +1056,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         if (std::abs(pad.x) >= StickFlick::kRelease) held.flick.Reset();
         else if (const int mouse = held.flick.Feed(pushed, dt)) direction = mouse;
         if (direction) {
-            const auto candidates = Candidates(player, eye, view);
+            auto candidates = Candidates(player, eye, view);
+            std::erase_if(candidates, [](const Candidate& c) { return c.id != held.id && c.off > areaSize; });
             if (const auto next = PickSwitch(candidates, held.id, direction)) {
                 const Flick flick = held.flick;  // keep the cooldowns across the switch
                 const StickFlick stick = held.stick;
@@ -1005,6 +1075,20 @@ void Frame(RE::PlayerCharacter& player, double dt) {
             }
         }
     }
+
+    // Aiming away from the target, as against flicking to another, breaks the lock. The bumper's hold keeps it, the
+    // stick being busy with body parts then.
+    if (!held.committed) {
+        const bool onPad = pad.aim || pad.buttons != 0 || stickMoved;  // the mouse's turning is not read then
+        const double off = held.wander.Feed(pad.x, pad.y, onPad ? 0.0 : pushed, onPad ? 0.0 : pitched, dt);
+        if (off > AreaAngle(*camera)) {
+            aimedAway = held.id;
+            waitForStick = true;
+            Release("aimed away");
+            return;
+        }
+    } else
+        held.wander = {};
 
     // The aim flows from the torso out to the chosen part and back.
     const auto part = PartPoint(*target, held.part);
@@ -1126,7 +1210,9 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
         lockingThirdPerson = false;
         TallyStep(std::clamp<double>(delta, 0.0, 0.1));
+        areaDrawn = 0;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
+        ShowArea();
         unsigned wanted = 0;
         // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
         if (enabled && aimingOn && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
@@ -1143,7 +1229,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 }
 }
 
-bool MarkerShowing() { return markerShown; }
+bool MarkerShowing() { return markerShown || areaShowing; }
 
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
@@ -1193,6 +1279,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     orbOpacity = solid("iLockOnOrbSeeThrough", 0);
     ringOpacity = solid("iLockOnRingSeeThrough", 30);
     textOpacity = solid("iLockOnTextSeeThrough", 0);
+    areaOpacity = solid("iLockOnAreaSeeThrough", 70);
 
     const auto choice = [&](const char* key, int fallback) {
         for (const auto* ini : {&defaults, &changes})
@@ -1201,6 +1288,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     };
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
         choice("iLeanButton", 0));
+    areaSize = std::clamp(choice("iLockOnArea", 50), 10, 100) / 100.0;
     // Each MCM page has a switch that turns its whole section off.
     aimingOn = choice("bSectionAiming", 1) != 0;
     movementOn = choice("bSectionMovement", 1) != 0;
