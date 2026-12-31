@@ -139,6 +139,24 @@ Scintilla::Grab::WeaponTraits HeldTraits() {
     }
     return traits;
 }
+bool HeldThrowsSlowly() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* process = player ? player->currentProcess : nullptr;
+    auto* middleHigh = process ? process->middleHigh : nullptr;
+    if (!middleHigh) return false;
+    RE::BSAutoLock lock{middleHigh->equippedItemsLock};
+    for (auto& equipped : middleHigh->equippedItems) {
+        auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (!weapon || equipped.equipIndex.index != 0) continue;
+        const auto* instance = static_cast<RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
+        const RE::TESObjectWEAP::InstanceData& data = instance ? *instance : weapon->weaponData;
+        const auto has = [&](std::initializer_list<std::string_view> names) {
+            return (data.keywords && HasKeyword(*data.keywords, names)) || HasKeyword(*weapon, names);
+        };
+        return has({"WeaponTypePlasma", "WeaponTypeMissileLauncher", "WeaponTypeFatman"});
+    }
+    return false;
+}
 std::string_view WeaponClass() { return Kind(false); }
 
 NativeHudSnapshot LatestNativeHud() {

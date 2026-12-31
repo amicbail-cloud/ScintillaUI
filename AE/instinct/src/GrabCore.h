@@ -83,14 +83,78 @@ inline double Pull(double t, bool crouching) {
     return Ease(std::clamp((t - from) / (to - from), 0.0, 1.0));
 }
 
-// How a thing sits in the hand. A palm that is not quite level tips what lands on it: this is the turn, in the world,
-// from level to flat on the palm, `share` of the way. Never more than a radian.
-inline Pose::Mat Settle(Vec palm, double share) {
-    const Vec up{0, 0, 1}, axis = Pose::Cross(up, palm);
-    const double size = Pose::Length(axis);
-    if (size < 1e-6) return Pose::Identity();
-    const double angle = std::min(1.0, std::atan2(size, Pose::Dot(up, palm)));
-    return Pose::AboutAxis(axis * (1.0 / size), angle * std::clamp(share, 0.0, 1.0));
+// The way the hand takes hold, from where it has to reach: down on the top of what is well below the shoulder, round
+// the side of what is about level with it, and from in front, palm away from the body, at what is above.
+struct Grip {
+    Vec fingers, palm;
+};
+inline Grip GripFor(Vec shoulder, Vec thing, Vec forward, Vec outward) {
+    const Vec up{0, 0, 1}, down{0, 0, -1};
+    const Vec to = thing - shoulder, flat = Pose::Flat(to, up);
+    const Vec toward = Pose::Unit(flat, forward);
+    const double rise = std::atan2(to.z, Pose::Length(flat));  // below the shoulder is less than nothing
+    const double top = Ease((-rise - 0.25) / 0.55), high = Ease((rise - 0.15) / 0.5);
+    const double side = std::max(0.0, 1.0 - top - high);
+    const Vec inward = Pose::Unit(Pose::Flat(outward * -1.0, toward), outward * -1.0);
+    const Vec fingers = Pose::Unit(toward * (1.0 - 0.7 * high) + up * (high - 0.35 * top - 0.1 * side), toward);
+    const Vec palm = Pose::Unit(Pose::Flat(down * top + inward * side + toward * high, fingers), down);
+    return {fingers, palm};
+}
+// Carried to the hip the hand comes round to hang as a hand does, palm to the body.
+inline Grip Carried(const Grip& took, double travel, Vec forward, Vec outward) {
+    const Vec hang = Pose::Unit(forward - Vec{0, 0, 0.15});
+    const Vec fingers = Pose::Unit(took.fingers * (1.0 - travel) + hang * travel, forward);
+    const Vec palm = Pose::Unit(Pose::Flat(took.palm * (1.0 - travel) - outward * travel, fingers), took.palm);
+    return {fingers, palm};
+}
+
+// Containers and bodies are not picked up: the hand goes on them and stays while they are looked through.
+inline constexpr double kRestFlat = 80.0,  // further off than this and no hand could be laid on it
+    kRestCrouch = 40.0,                     // a place lower than this is crouched to
+    kRestSettle = 0.15,                     // with the hand on, before the screen is asked for
+    kRestPatience = 0.8;                    // for the screen to show, once asked for
+
+struct Touch {
+    Vec at, normal;
+};
+// Where the hand goes on a box, both given in the box's own frame: on top if the top is below `from`, else on the face
+// towards it, a little in from the edges.
+inline Touch OnBox(Vec from, Vec low, Vec high, double inset) {
+    const auto in = [&](double v, double a, double b) {
+        const double m = std::min(inset, (b - a) / 2);
+        return std::clamp(v, a + m, b - m);
+    };
+    if (from.z >= high.z) return {{in(from.x, low.x, high.x), in(from.y, low.y, high.y), high.z}, {0, 0, 1}};
+    const double x = std::max({low.x - from.x, from.x - high.x, 0.0}), y = std::max({low.y - from.y, from.y - high.y, 0.0});
+    const double z = in(from.z, low.z, high.z);
+    if (x >= y) {
+        const bool under = from.x < (low.x + high.x) / 2;
+        return {{under ? low.x : high.x, in(from.y, low.y, high.y), z}, {under ? -1.0 : 1.0, 0, 0}};
+    }
+    const bool under = from.y < (low.y + high.y) / 2;
+    return {{in(from.x, low.x, high.x), under ? low.y : high.y, z}, {0, under ? -1.0 : 1.0, 0}};
+}
+// The hand flat on that place: fingers on ahead over a top, up a side.
+inline Grip Laid(Vec shoulder, const Touch& touch, Vec forward) {
+    const Vec up{0, 0, 1};
+    const Vec toward = Pose::Unit(Pose::Flat(touch.at - shoulder, up), forward);
+    const Vec palm = touch.normal * -1.0;
+    const Vec along = touch.normal.z > 0.7 ? toward : up + toward * 0.2;
+    return {Pose::Unit(Pose::Flat(along, palm), toward), palm};
+}
+
+// The resting hand, `t` seconds in. `let` is when it was let go, under nothing while it has not been.
+struct Resting {
+    double arm = 0, curl = 0;
+    bool ask = false, done = false;  // time to ask for the screen; the arm is back
+};
+inline Resting Rest(double t, bool crouching, double let) {
+    const double start = crouching ? kCrouchTime : 0.0;
+    const auto out = [&](double at) { return at < start ? 0.0 : Ease((at - start) / kReachTime); };
+    const bool ask = t >= start + kReachTime + kRestSettle;
+    if (let < 0 || t < let) return {out(t), 0.15, ask, false};
+    const double back = Ease((t - let) / kReturnTime);
+    return {out(let) * (1.0 - back), 0.15, ask, t - let >= kReturnTime};
 }
 
 // Where a thing was in the hand as the fingers closed on it. From then on it goes where the hand goes and turns as

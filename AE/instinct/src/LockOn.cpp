@@ -42,6 +42,8 @@ struct Held {
     double unsettled = 1, targetSpeed = 0;
     double targetX = 0, targetY = 0;       // its movement, metres a second
     Point targetWas;
+    KeepUp follow;                         // keeping up with it
+    double offCentre = 0;                  // how far the crosshair is from the part aimed at, in game units
     const RE::TESObjectWEAP* gun = nullptr;  // the gun whose rounds are being counted
     std::uint32_t rounds = 0;
     bool committed = false;                // the bumper is holding this target, and the stick picks its parts
@@ -430,9 +432,11 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
         if (tallyLines <= 600)
             // "data holds" is the gun's cone before it is written again: if it is not what was last asked, the game
             // changed it, and the spread shown is not the spread used.
-            spdlog::info("Shot: {} at {:.0f}% ({}, {:.1f} m, cone asked {:.2f}, data holds {:.2f}, target size {:.0f})",
+            spdlog::info("Shot: {} at {:.0f}% ({}, {:.1f} m, cone asked {:.2f}, data holds {:.2f}, target size {:.0f}, "
+                "crosshair {:.0f} off it, target moving {:.1f} m/s)",
                 shots, odds.chance * 100, c.type, c.meters, spread ? degrees : -1.0,
-                gun.aim ? gun.aim->aimModelData.aimModelMinConeDegrees : -1.0F, size);
+                gun.aim ? gun.aim->aimModelData.aimModelMinConeDegrees : -1.0F, size, held.offCentre,
+                std::hypot(held.targetX, held.targetY));
     }
 
     if (spread && gun.aim) {
@@ -1103,16 +1107,25 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const double share = Ease(turnSpeed, dt);
     // A slow shot is sent ahead of a moving target. The marker stays on the part being aimed at.
     Point aim = *point;
-    if (leadShots && !melee && held.timed == held.id) {
+    if (leadShots && !melee && held.timed == held.id && Scintilla::Live::HeldThrowsSlowly()) {
         const auto& at = player.data.location;
         aim = Lead(*point, held.targetX * kUnitsPerMeter, held.targetY * kUnitsPerMeter,
             {at.x, at.y, at.z + 100.0F}, ShotSpeed(ReadGun(player)));
     }
     const Angles want = AnglesTo(eye, aim);
+    // How far the crosshair is off the part itself, for the log.
+    const Angles on = AnglesTo(eye, *point);
+    held.offCentre = std::hypot(Wrap(on.yaw - view.yaw) * std::cos(on.pitch), on.pitch - view.pitch) *
+        std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z);
+    // The target's own movement is kept up with, not chased. Its body is followed, not the glide from part to part.
+    const auto& stands = player.data.location;
+    const Angles keep = held.follow.Step(held.id,
+        eye, {point->x - held.offset.x, point->y - held.offset.y, point->z - held.offset.z},
+        {stands.x, stands.y, stands.z}, dt);
     const double baseYaw = pushed == 0.0 ? player.data.angle.z : held.yaw;
     const double basePitch = pitched == 0.0 ? player.data.angle.x : held.pitch;
-    held.yaw = baseYaw + Wrap(want.yaw - view.yaw) * share;
-    held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share, -1.5, 1.5);
+    held.yaw = baseYaw + Wrap(want.yaw - view.yaw) * share + keep.yaw;
+    held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share + keep.pitch, -1.5, 1.5);
     player.data.angle.z = static_cast<float>(held.yaw);
     player.data.angle.x = static_cast<float>(held.pitch);
     // A swing has no spread or hit chance to show.
@@ -1333,6 +1346,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     grabbing.reach = std::clamp(choice("iGrabReach", 100), 60, 160) / 100.0;
     grabbing.speed = std::clamp(choice("iGrabSpeed", 100), 50, 200) / 100.0;
     grabbing.bend = std::clamp(choice("iGrabBend", 100), 50, 200) / 100.0;
+    grabbing.containers = choice("bHandOnContainers", 1) != 0;
     ConfigureGrab(grabbing);
     SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);

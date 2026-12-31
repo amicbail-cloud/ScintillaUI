@@ -3,6 +3,7 @@
 #include "LockOn.h"
 #include "Damage.h"
 #include "Select.h"
+#include "Grab.h"
 
 namespace Scintilla {
 Ini ReadMainIni(std::istream& input) {
@@ -99,6 +100,7 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
         RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (!event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(Configure);
         // No numbers or circles over a menu: the frame that would take them down does not run while the game is paused.
+        if (event.opening && std::string_view(event.menuName.c_str()) == "ContainerMenu") GrabContainerMenu();
         if (event.opening)
             for (const auto* name : kBlockingMenus)
                 if (std::string_view(event.menuName.c_str()) == name) {

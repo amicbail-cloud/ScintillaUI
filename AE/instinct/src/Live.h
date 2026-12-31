@@ -10,6 +10,7 @@ void SetAimHeld(bool on);  // the plugin is aiming for the player, as if the lef
 PadAim ReadPadAim();  // the sticks and the buttons held, straight from the controller
 std::string_view WeaponType();  // the kind of gun held, or "melee"
 Scintilla::Grab::WeaponTraits HeldTraits();  // what the weapon in hand asks of the hands
+bool HeldThrowsSlowly();  // plasma and launchers, whose shots are slow enough to be worth leading
 std::string_view WeaponClass();  // the same with a scope left out of it, as perks and sweet spots see it
 struct NativeHudSnapshot { bool hidden = false; };
 NativeHudSnapshot LatestNativeHud();  // whether the game's own HUD is put away

@@ -66,14 +66,8 @@ int main() {
         CHECK(degrees(h, false) >= degrees(h + 1, false) && degrees(h, false) <= 40);
         CHECK(degrees(h, true) <= 5);
     }
-    {
+    {   // once gripped a thing goes where the hand goes and turns as it turns
         const auto same = [](Vec a, Vec b) { return Pose::Length(a - b) < 1e-6; };
-        // A level palm tips nothing; a tilted one carries straight up round to the way it faces.
-        CHECK(same(Pose::Apply(Settle({0, 0, 1}, 1), {0, 0, 1}), {0, 0, 1}));
-        const Vec tilted = Pose::Unit({0.5, 0.2, 1}, {0, 0, 1});
-        CHECK(same(Pose::Apply(Settle(tilted, 1), {0, 0, 1}), tilted));
-        CHECK(same(Pose::Apply(Settle(tilted, 0), {0, 0, 1}), {0, 0, 1}));
-
         const Pose::HandWays grip{{0, 1, 0}, {0, 0, 1}};
         const Anchor anchor{grip, {0, 6, 3}, Pose::Identity()};
         const auto still = HeldAt(anchor, {10, 20, 30}, grip);
@@ -91,6 +85,48 @@ int main() {
         CHECK(same(AttractAt(from, body, 0), from) && same(AttractAt(from, body, 1), body));
         CHECK(AttractAt(from, body, 0.5).x > 70);  // slow away, fast in
         CHECK(AttractTime(0) == 0.25 && AttractTime(100) < AttractTime(200) && AttractTime(2000) == 0.6);
+    }
+    {   // the way the reach brings the hand: on top of low things, round the side at chest height, from in front above
+        const Vec shoulder{0, 0, 100}, ahead{0, 1, 0}, outward{1, 0, 0};  // a right hand
+        const auto low = GripFor(shoulder, {0, 30, 20}, ahead, outward);
+        CHECK(low.palm.z < -0.8 && low.fingers.y > 0.5);
+        const auto level = GripFor(shoulder, {0, 45, 95}, ahead, outward);
+        CHECK(level.palm.x < -0.9 && std::abs(level.palm.z) < 0.3);      // palm in to the body's middle
+        const auto above = GripFor(shoulder, {0, 30, 140}, ahead, outward);
+        CHECK(above.palm.y > 0.6 && above.fingers.z > 0.6);              // palm away, fingers up
+        const auto left = GripFor(shoulder, {0, 45, 95}, ahead, outward * -1.0);
+        CHECK(left.palm.x > 0.9);
+        for (double z = -20; z <= 170; z += 2) {                         // never palm up, and no jumps
+            const auto g = GripFor(shoulder, {0, 35, z}, ahead, outward), next = GripFor(shoulder, {0, 35, z + 2}, ahead, outward);
+            CHECK(g.palm.z < 0.35 && std::abs(Pose::Dot(g.palm, g.fingers)) < 1e-6);
+            CHECK(Pose::Dot(g.palm, next.palm) > 0.9);
+        }
+        const auto hip = Carried(low, 1.0, ahead, outward);
+        CHECK(hip.palm.x < -0.99 && hip.fingers.y > 0.9);
+        CHECK(Pose::Length(Carried(low, 0.0, ahead, outward).palm - low.palm) < 1e-6);
+    }
+    {   // a hand on a box: on top of a low one, on the near face of a tall one
+        const Vec low{-30, -20, 0}, crate{30, 20, 35}, locker{30, 20, 160};
+        const auto top = OnBox({0, -50, 85}, low, crate, 6);
+        CHECK(top.normal.z == 1 && top.at.z == 35 && top.at.y == -14 && top.at.x == 0);
+        const auto face = OnBox({0, -50, 85}, low, locker, 6);
+        CHECK(face.normal.y == -1 && face.at.y == -20 && face.at.z == 85);
+        const auto flank = OnBox({70, 0, 85}, low, locker, 6);
+        CHECK(flank.normal.x == 1 && flank.at.x == 30);
+        const auto thin = OnBox({0, -50, 85}, {-2, -2, 0}, {2, 2, 10}, 6);
+        CHECK(thin.at.x == 0 && thin.at.y == 0 && thin.at.z == 10);
+        CHECK(Laid({0, -50, 100}, top, {0, 1, 0}).palm.z == -1);
+        const auto flat = Laid({0, -50, 100}, face, {0, 1, 0});
+        CHECK(flat.palm.y == 1 && flat.fingers.z > 0.9);
+    }
+    {   // the resting hand: out, the screen asked for, held till let go, and back
+        CHECK(Rest(0, false, -1).arm == 0 && !Rest(0.5, false, -1).ask);
+        CHECK(Rest(kReachTime + kRestSettle, false, -1).ask && Rest(30, false, -1).arm == 1);
+        CHECK(!Rest(kReachTime + kRestSettle, true, -1).ask);
+        CHECK(Rest(kCrouchTime + kReachTime + kRestSettle, true, -1).ask);
+        CHECK(Rest(2.0, false, 2.0).arm == 1 && !Rest(2.0, false, 2.0).done);
+        CHECK(Rest(2.0 + kReturnTime, false, 2.0).done && Rest(2.0 + kReturnTime, false, 2.0).arm == 0);
+        CHECK(Rest(0.4, false, 0.4).arm < 1);  // let go on the way out: back from where it had got to
     }
     std::printf(failures ? "%d failed\n" : "grab tests passed\n", failures);
     return failures != 0;

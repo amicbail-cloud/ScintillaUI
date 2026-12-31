@@ -157,6 +157,32 @@ int main() {
         const Point away = Lead(at, 0, 800, from, 4000);     // running away takes longer to reach
         CHECK(away.y > 4900 && away.y < 5010);
     }
+    {   // a target crossing steadily: chasing alone trails it, keeping up with it does not; the same on the move
+        for (const bool keeping : {false, true})
+            for (const bool strafing : {false, true}) {
+                const double dt = 1.0 / 60, share = 1.0 - std::exp(-9.0 * dt), pace = 140;  // units a second
+                KeepUp follow;
+                double yaw = 0;
+                Point target{0, 700, 100}, player{0, 0, 0};
+                for (int i = 0; i < 240; ++i) {
+                    if (strafing) player.x -= pace * dt;
+                    else target.x += pace * dt;
+                    // The camera sits behind and swings round with the aim.
+                    const Point eye{player.x - 150 * std::sin(yaw), player.y - 150 * std::cos(yaw), 100};
+                    const Angles want = AnglesTo(eye, target);
+                    const Angles keep = follow.Step(1, eye, target, player, dt);
+                    yaw += Wrap(want.yaw - yaw) * share + (keeping ? keep.yaw : 0.0);
+                }
+                const Point eye{player.x - 150 * std::sin(yaw), player.y - 150 * std::cos(yaw), 100};
+                const double trail = std::abs(Wrap(AnglesTo(eye, target).yaw - yaw)) * 850;
+                CHECK(keeping ? trail < 3 : trail > 8);
+            }
+        KeepUp follow;
+        const Point eye{0, -150, 100}, player{};
+        follow.Step(1, eye, {0, 700, 100}, player, 0.016);
+        CHECK(follow.Step(1, eye, {900, 700, 100}, player, 0.016).yaw == 0);  // a jump is not a movement
+        CHECK(follow.Step(2, eye, {0, 700, 100}, player, 0.016).yaw == 0);    // nor is another target
+    }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;
 }

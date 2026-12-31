@@ -13,10 +13,12 @@ struct GrabOptions {
     double speed = 1.0;  // of the whole motion
     double bend = 1.0;   // of how far the back tips
     double reach = 1.0;         // how far off a thing can be, against the standard
+    bool containers = true;     // a hand goes on containers and bodies while they are looked through
 };
 void ConfigureGrab(const GrabOptions& chosen);
 void InstallGrab();
 void GrabStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetGrab();
+void GrabContainerMenu();  // the container screen has opened
 bool Grabbing();  // by hand: an attracted thing does not count
 }

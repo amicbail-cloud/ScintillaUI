@@ -197,6 +197,35 @@ inline Binds ResolveBinds(int lock, int hold, int swap, int lean = 0) {
 // Share of the remaining angle to close this frame; the same feel at any frame rate.
 inline double Ease(double speed, double dt) { return 1.0 - std::exp(-speed * std::max(0.0, dt)); }
 
+// Closing a share of the gap each frame leaves the camera trailing anything that keeps moving, by how fast it moves
+// over how fast the camera turns. This is how much the aim has to turn this frame just to stay with it, to be added
+// on top. It is worked from where the camera is now, so that the camera's own swinging round does not count.
+struct KeepUp {
+    static constexpr double kSmooth = 12.0, kMost = 4.0;  // radians a second; faster than this is a jump, not a movement
+    std::uint32_t id = 0;
+    Point was, stood;
+    Angles rate;
+    Angles Step(std::uint32_t target, const Point& eye, const Point& at, const Point& player, double dt) {
+        if (target != id || !(dt > 0)) {
+            id = target;
+            was = at;
+            stood = player;
+            rate = {};
+            return {};
+        }
+        const Point before{eye.x - (player.x - stood.x), eye.y - (player.y - stood.y), eye.z - (player.z - stood.z)};
+        const Angles now = AnglesTo(eye, at), then = AnglesTo(before, was);
+        was = at;
+        stood = player;
+        Angles seen{Wrap(now.yaw - then.yaw) / dt, (now.pitch - then.pitch) / dt};
+        if (std::hypot(seen.yaw, seen.pitch) > kMost) seen = {};
+        const double share = 1.0 - std::exp(-kSmooth * dt);
+        rate.yaw += (seen.yaw - rate.yaw) * share;
+        rate.pitch += (seen.pitch - rate.pitch) * share;
+        return {rate.yaw * dt, rate.pitch * dt};
+    }
+};
+
 // The game's own points sit low for aiming: a person's "torso" is at the hips and the "head" bone is where the skull
 // meets the neck. Both are only moved for something standing upright, not a dog or a bloatfly.
 inline bool Upright(const Point& torso, const Point& head) {

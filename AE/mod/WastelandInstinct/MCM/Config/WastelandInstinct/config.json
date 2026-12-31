@@ -24,10 +24,14 @@
           "id": "bSectionAiming:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Lock-on, melee lock, accuracy and aim information. Off leaves aiming as the game does it.",
+          "help": "Lock-on, melee lock, accuracy and aim information. Off leaves aiming as the game does it. Damage numbers have their own switch below.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Lock-on"
         },
         {
           "id": "iLockOnButton:Main",
@@ -79,14 +83,18 @@
           "id": "bLeadShots:Main",
           "text": "Lead moving targets",
           "type": "switcher",
-          "help": "While locked with a gun that fires slow shots, such as plasma, aims ahead of a moving target.",
+          "help": "Aims ahead of a moving target so a slow shot meets it. Plasma guns and launchers only.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
+          "type": "section",
+          "text": "Target area"
+        },
+        {
           "id": "iLockOnArea:Main",
-          "text": "Target area size (%)",
+          "text": "Size (%)",
           "type": "slider",
           "help": "A circle in the middle of the screen. Only what is inside it can be locked, and aiming further from your target than the circle's edge lets go. 100 takes in the whole screen. It shows while you hold the lock button.",
           "valueOptions": {
@@ -98,7 +106,7 @@
         },
         {
           "id": "iLockOnAreaSeeThrough:Main",
-          "text": "Target area see-through (%)",
+          "text": "See-through (%)",
           "type": "slider",
           "help": "How see-through that circle is. 0 is solid, 100 hides it; it still works when hidden.",
           "valueOptions": {
@@ -109,20 +117,21 @@
           }
         },
         {
-          "id": "iLockOnConeSeeThrough:Main",
-          "text": "Spread circle see-through (%)",
-          "type": "slider",
-          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 80 is the standard look.",
+          "type": "section",
+          "text": "Target orb"
+        },
+        {
+          "id": "bAimOrb:Main",
+          "text": "Show orb",
+          "type": "switcher",
+          "help": "The orb on the body part you are aiming at.",
           "valueOptions": {
-            "min": 0,
-            "max": 100,
-            "step": 5,
-            "sourceType": "ModSettingInt"
+            "sourceType": "ModSettingBool"
           }
         },
         {
           "id": "iLockOnOrbSeeThrough:Main",
-          "text": "Target orb see-through (%)",
+          "text": "See-through (%)",
           "type": "slider",
           "help": "How see-through the orb on the aimed body part is. 0 is solid, 100 hides it.",
           "valueOptions": {
@@ -133,8 +142,21 @@
           }
         },
         {
+          "type": "section",
+          "text": "Lock ring"
+        },
+        {
+          "id": "bAimRing:Main",
+          "text": "Show ring",
+          "type": "switcher",
+          "help": "The spread circle and the small ring around the orb.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iLockOnRingSeeThrough:Main",
-          "text": "Lock ring see-through (%)",
+          "text": "See-through (%)",
           "type": "slider",
           "help": "How see-through the ring around the orb is. 0 is solid, 100 hides it.",
           "valueOptions": {
@@ -145,38 +167,12 @@
           }
         },
         {
-          "id": "iLockOnTextSeeThrough:Main",
-          "text": "% chance see-through (%)",
-          "type": "slider",
-          "help": "How see-through the chance on the ring is. 0 is solid, 100 hides it.",
-          "valueOptions": {
-            "min": 0,
-            "max": 100,
-            "step": 5,
-            "sourceType": "ModSettingInt"
-          }
-        },
-        {
-          "id": "bAimOrb:Main",
-          "text": "Orbs",
-          "type": "switcher",
-          "help": "The orb on the body part you are aiming at.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bAimRing:Main",
-          "text": "Ring",
-          "type": "switcher",
-          "help": "The spread circle and the small ring around the orb.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
+          "type": "section",
+          "text": "Hit chance"
         },
         {
           "id": "bAimPercent:Main",
-          "text": "% chance",
+          "text": "Show % chance",
           "type": "switcher",
           "help": "Your chance to hit, sitting on the edge of the ring.",
           "valueOptions": {
@@ -185,7 +181,7 @@
         },
         {
           "id": "iAimPercentPlace:Main",
-          "text": "% chance position",
+          "text": "Position",
           "type": "dropdown",
           "help": "Where on the ring the number sits.",
           "valueOptions": {
@@ -203,8 +199,40 @@
           }
         },
         {
+          "id": "iLockOnTextSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through the chance on the ring is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Spread circle"
+        },
+        {
+          "id": "iLockOnConeSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 80 is the standard look.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Condition panel"
+        },
+        {
           "id": "iAimPanelView:Main",
-          "text": "Condition panel",
+          "text": "Style",
           "type": "dropdown",
           "help": "What is helping or hurting your shot. Basic bar shows the chance, your base and the difference. Icons adds an icon for each condition. Expanded details names each one.",
           "valueOptions": {
@@ -219,7 +247,7 @@
         },
         {
           "id": "iAimPanelZone:Main",
-          "text": "Condition panel position",
+          "text": "Position",
           "type": "dropdown",
           "help": "Where on screen the panel sits.",
           "valueOptions": {
@@ -234,6 +262,66 @@
               "Bottom centre",
               "Bottom right"
             ]
+          }
+        },
+        {
+          "type": "section",
+          "text": "Perk Adaptation"
+        },
+        {
+          "id": "bSectionPerks:Main",
+          "text": "Perk Adaptation",
+          "type": "switcher",
+          "help": "Carries your weapon perks into the lock-on aim. Off leaves them to the game alone. Perks themselves are never changed.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkAccuracy:Main",
+          "text": "Perk accuracy",
+          "type": "switcher",
+          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Rifleman, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkEffects:Main",
+          "text": "Focused aim effects",
+          "type": "switcher",
+          "help": "Hold your aim on one part for 3 seconds and your perk's own chance goes up by 7 points: knock down (body), disarm (arm), stagger (leg) or cripple (anywhere). There is no second roll.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Needs the lock-on from Dynamic Aiming and Focus."
+        },
+        {
+          "type": "section",
+          "text": "Damage numbers"
+        },
+        {
+          "id": "bDamageNumbers:Main",
+          "text": "Show damage numbers",
+          "type": "switcher",
+          "help": "A number rises from whoever you hit, one for each pellet. Burning, cryo, plasma and other weapons give it their effect. Effects go by English weapon names.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iDamageNumberSize:Main",
+          "text": "Size (%)",
+          "type": "slider",
+          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
+          "valueOptions": {
+            "min": 33,
+            "max": 200,
+            "step": 1,
+            "sourceType": "ModSettingInt"
           }
         }
       ]
@@ -253,6 +341,10 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Movement"
         },
         {
           "id": "bFreeMovement:Main",
@@ -289,6 +381,10 @@
             "step": 10,
             "sourceType": "ModSettingInt"
           }
+        },
+        {
+          "type": "section",
+          "text": "Camera"
         },
         {
           "id": "bCameraFollow:Main",
@@ -357,6 +453,10 @@
           }
         },
         {
+          "type": "section",
+          "text": "Lean"
+        },
+        {
           "id": "bCoverLean:Main",
           "text": "Lean mode",
           "type": "switcher",
@@ -402,6 +502,10 @@
           }
         },
         {
+          "type": "section",
+          "text": "Head"
+        },
+        {
           "id": "iHeadTracking:Main",
           "text": "Head tracking",
           "type": "dropdown",
@@ -414,6 +518,10 @@
             ],
             "sourceType": "ModSettingInt"
           }
+        },
+        {
+          "type": "section",
+          "text": "Posture"
         },
         {
           "id": "bLeanIntoTurns:Main",
@@ -432,6 +540,10 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Walls"
         },
         {
           "id": "bWallTouch:Main",
@@ -464,10 +576,14 @@
           "id": "bSectionSelect:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Easier selection in third person.",
+          "help": "Easier selection, circle prompts and floating names. Picking up has its own settings below.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Selecting"
         },
         {
           "id": "bEasySelection:Main",
@@ -525,6 +641,10 @@
           }
         },
         {
+          "type": "section",
+          "text": "Prompts"
+        },
+        {
           "id": "bSelectFloatName:Main",
           "text": "Floating item name",
           "type": "switcher",
@@ -553,12 +673,7 @@
             "max": 300,
             "step": 10
           }
-        }
-      ]
-    },
-    {
-      "pageDisplayName": "Picking Up",
-      "content": [
+        },
         {
           "type": "section",
           "text": "Picking Up"
@@ -578,10 +693,35 @@
           }
         },
         {
+          "id": "iGrabSpeed:Main",
+          "text": "Pickup speed (%)",
+          "type": "slider",
+          "help": "How fast the reach, or the flight of the item, goes. Lower is slower.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
+          }
+        },
+        {
+          "id": "bHandOnContainers:Main",
+          "text": "Hand on containers",
+          "type": "switcher",
+          "help": "Your character lays a hand on a container or body, crouching if it is low, and leaves it there until you close the transfer screen. The screen opens as the hand arrives.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Grab item only"
+        },
+        {
           "id": "iGrabTwoHanded:Main",
           "text": "With a two-handed weapon out",
           "type": "dropdown",
-          "help": "Grab item only. Grab one-handed: the right hand keeps the weapon and the left picks up. Needs a free hand: looting is blocked with 'No hands free' until you put the weapon away. One-handed weapons always use the left hand.",
+          "help": "Grab one-handed: the right hand keeps the weapon and the left picks up. Needs a free hand: looting is blocked with No hands free until you put the weapon away. One-handed weapons always use the left hand.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
@@ -594,7 +734,7 @@
           "id": "bGrabNear:Main",
           "text": "Only offer items within reach",
           "type": "switcher",
-          "help": "Grab item only. Loose items show their prompt only when you are close enough to take hold of them.",
+          "help": "Loose items show their prompt only when you are close enough to take hold of them.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -603,7 +743,7 @@
           "id": "iGrabReach:Main",
           "text": "Pickup distance (%)",
           "type": "slider",
-          "help": "Grab item only. How far off an item can be and still be picked up by hand. Beyond his arm, the item slides into his hand. Things on the floor need him closer.",
+          "help": "How far off an item can be and still be picked up by hand. Beyond the arm, the item slides into the hand. Things on the floor need you closer.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "min": 60,
@@ -612,97 +752,15 @@
           }
         },
         {
-          "id": "iGrabSpeed:Main",
-          "text": "Pickup speed (%)",
-          "type": "slider",
-          "help": "How fast the reach, or the item's flight, goes. Lower is slower.",
-          "valueOptions": {
-            "sourceType": "ModSettingInt",
-            "min": 50,
-            "max": 200,
-            "step": 10
-          }
-        },
-        {
           "id": "iGrabBend:Main",
           "text": "Bend amount (%)",
           "type": "slider",
-          "help": "Grab item only. How far the back tips towards an item. The angle depends on how high the item is.",
+          "help": "How far the back tips towards an item. The angle depends on how high it is.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "min": 50,
             "max": 200,
             "step": 10
-          }
-        }
-      ]
-    },
-    {
-      "pageDisplayName": "Perk Adaptation",
-      "content": [
-        {
-          "type": "section",
-          "text": "Perk Adaptation"
-        },
-        {
-          "id": "bSectionPerks:Main",
-          "text": "Turn this section on",
-          "type": "switcher",
-          "help": "Carries your weapon perks into the lock-on aim. Off leaves them to the game alone. Perks themselves are never changed.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bPerkAccuracy:Main",
-          "text": "Perk accuracy",
-          "type": "switcher",
-          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Rifleman, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bPerkEffects:Main",
-          "text": "Focused aim effects",
-          "type": "switcher",
-          "help": "Hold your aim on one part for 3 seconds and your perk's own chance goes up by 7 points: knock down (body), disarm (arm), stagger (leg) or cripple (anywhere). There is no second roll.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "type": "text",
-          "text": "Needs the lock-on from Dynamic Aiming and Focus."
-        }
-      ]
-    },
-    {
-      "pageDisplayName": "Damage numbers",
-      "content": [
-        {
-          "type": "section",
-          "text": "Damage numbers"
-        },
-        {
-          "id": "bDamageNumbers:Main",
-          "text": "Damage numbers",
-          "type": "switcher",
-          "help": "A number rises from whoever you hit, one for each pellet. Burning, cryo, plasma and other weapons give it their effect. Effects go by English weapon names.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "iDamageNumberSize:Main",
-          "text": "Damage number size (%)",
-          "type": "slider",
-          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
-          "valueOptions": {
-            "min": 33,
-            "max": 200,
-            "step": 1,
-            "sourceType": "ModSettingInt"
           }
         }
       ]

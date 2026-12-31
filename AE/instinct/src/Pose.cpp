@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "Pose.h"
+#include "GrabCore.h"
 #include "Movement.h"
 #include "Select.h"
 #include "Grab.h"
@@ -223,7 +224,7 @@ const RE::BSFixedString& Joint(int side, int finger, int joint) {
 }
 
 // Reaches an arm out for something: the back twists and tips as told, the elbow takes up the distance,
-// and the hand comes in under it palm up, and carries it back to the hip on the palm.
+// and the hand takes hold the way the reach brings it, and carries the thing back to the hip.
 void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     TakePose t;
     {
@@ -263,9 +264,8 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(t.side);
     const Vec shoulder = place(kUpper), rest = place(kHand);
     const Vec toward = Unit(Flat(goal - shoulder, up), forward);
-    const Vec fingers = Unit(toward * (1.0 - t.travel) + forward * t.travel - up * (0.4 - 0.3 * t.travel), toward);
-    // Palm up. Reaching steeply down that means turned to face away from the body, hence the lean towards the thing.
-    const Vec palm = Unit(Flat(up + toward * (0.6 * (1.0 - t.travel)), fingers), up);
+    const auto grip = Scintilla::Grab::Carried({t.fingers, t.palm}, t.travel, forward, outward);
+    const Vec fingers = grip.fingers, palm = grip.palm;
     const Vec wrist = goal - fingers * 6.0 - palm * t.under;
     const Vec aim = rest + (wrist - rest) * s;
 
