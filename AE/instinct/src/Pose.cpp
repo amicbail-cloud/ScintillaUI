@@ -249,9 +249,10 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     Turn(tree, spine2, twist);
     const Vec pivot = Read(tree.bone[base].world.translate);
     const double length = Length(place(kFore) - place(kUpper)) + Length(place(kHand) - place(kFore));
-    const double bend = Scintilla::Grab::Bend(pivot, place(kUpper), goal, length * 0.92) * s * (1.0 - t.travel);
-    if (bend > 0.002) {
-        const Mat half = AboutAxis(Right(std::atan2(goal.x - pivot.x, goal.y - pivot.y)), -bend / 2);
+    const double needed = Scintilla::Grab::Bend(pivot, place(kUpper), goal, length * 0.92);
+    const double bend = Scintilla::Grab::BackBend(t.lean, needed) * s * (1.0 - t.travel);
+    if (std::abs(bend) > 0.002) {
+        const Mat half = AboutAxis(Right(t.toward), -bend / 2);
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
     }

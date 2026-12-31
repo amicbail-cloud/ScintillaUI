@@ -284,8 +284,10 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     pose.z = goal.z;
     pose.travel = now.travel;
     pose.curl = now.curl;
-    pose.twist = std::clamp(std::remainder(std::atan2(item.x - at.x, item.y - at.y) - heading, 2.0 * std::numbers::pi),
-        -1.0, 1.0) * (1.0 - now.travel);
+    pose.toward = std::atan2(item.x - at.x, item.y - at.y);
+    pose.twist = std::clamp(std::remainder(pose.toward - heading, 2.0 * std::numbers::pi), -1.0, 1.0) * (1.0 - now.travel);
+    pose.lean = Lean(std::hypot(item.x - at.x, item.y - at.y), item.z - at.z,
+        player.IsSneaking() ? kCrouchedChest : kChest);
     SetTakePose(pose);
 
     // Once gripped, the model rides the hand. It eases on to it rather than jumping.

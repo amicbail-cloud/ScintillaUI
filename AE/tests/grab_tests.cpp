@@ -45,6 +45,13 @@ int main() {
     CHECK(low > 0.2 && lower >= low && lower <= kMostBend + 1e-9);
     CHECK(Bend(pivot, shoulder, {0, 500, 0}, 45) <= kMostBend + 1e-9);
     CHECK(Bend(pivot, shoulder, {0, -50, 20}, 45) > 0.2);                      // bends the way the thing lies
+
+    CHECK(std::abs(Lean(100, 14, kChest) - std::asin(0.5)) < 1e-9);            // below the chest: over
+    CHECK(Lean(30, 0, kChest) == kMostOver);                                   // on the floor, close: as far as it goes
+    CHECK(Lean(60, 64, kChest) == 0 && Lean(60, 90, kChest) < 0);              // above the chest: back a little
+    CHECK(Lean(10, 170, kChest) == -kMostBack);
+    CHECK(Lean(30, 0, kCrouchedChest) <= kMostOver && Lean(80, 0, kCrouchedChest) < Lean(80, 0, kChest));
+    CHECK(BackBend(0.4, 0) == 0.4 && BackBend(0.4, 0.9) == 0.9 && BackBend(-0.3, 0) == -0.3);
     std::printf(failures ? "%d failed\n" : "grab tests passed\n", failures);
     return failures != 0;
 }

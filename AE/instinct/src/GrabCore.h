@@ -72,6 +72,20 @@ inline At Timeline(double t, bool crouching) {
 
 inline constexpr double kMostBend = 1.1;  // radians
 
+// The bend over, worked out the way Animated Interactions does it: the back tips by the angle the thing sits below the
+// chest, or leans back a little for something above it.
+inline constexpr double kChest = 64.0, kCrouchedChest = 44.0;  // above the feet
+inline constexpr double kMostOver = std::numbers::pi / 3, kMostBack = std::numbers::pi / 6;
+
+inline double Lean(double flat, double height, double chest) {
+    const double below = chest - height;
+    const double angle = std::asin(std::min(1.0, std::abs(below) / std::max(flat, 1.0)));
+    return below > 0 ? std::min(angle, kMostOver) : -std::min(angle, kMostBack);
+}
+
+// What the back does: that, or further over where the arm cannot otherwise reach.
+inline double BackBend(double lean, double needed) { return needed > 0 ? std::max(lean, needed) : lean; }
+
 // The least forward bend about `pivot`, towards the target, that brings the shoulder within `reach` of it; failing
 // that, the bend that brings it nearest.
 inline double Bend(Vec pivot, Vec shoulder, Vec target, double reach) {
