@@ -9,6 +9,7 @@
 #include "Live.h"
 #include "FloatName.h"
 #include "Damage.h"
+#include "Spot.h"
 #include "../../src/DamageCore.h"
 #include <REL/Trampoline.h>
 #include <array>
@@ -835,7 +836,7 @@ void ClearCircles() {
     if (!GameMarksFailed()) { GameMarks({}, 1.0); return; }
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudMarks", "null");
-    if (!MarkerShowing() && !DamageShowing()) api->Hide(g_view);
+    if (!MarkerShowing() && !DamageShowing() && !SpotsShowing()) api->Hide(g_view);
 }
 
 // Only circles on the overlay page keep the page up.

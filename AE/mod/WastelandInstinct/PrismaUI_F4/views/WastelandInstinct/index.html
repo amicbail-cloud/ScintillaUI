@@ -287,6 +287,45 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     area.style.opacity = at.a;
   };
 
+  // The cover detector. g and b are lines, green for doorway and hallway edges, blue for low cover; s and c are the
+  // corners of a standing and a crouched figure's box, the foot first. All as shares of the screen.
+  var spots = null;
+  var faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  window.hudSpots = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!spots) {
+      if (!at) return;
+      spots = document.createElement("div");
+      spots.style.cssText = "position:absolute;left:0;top:0;width:1920px;pointer-events:none;z-index:5";
+      stage.appendChild(spots);
+    }
+    spots.style.display = at ? "block" : "none";
+    if (!at) return;
+    var w = 1920, h = stage.clientHeight || 1080, out = "";
+    var p = function(x, y) { return (x * w).toFixed(1) + " " + (y * h).toFixed(1); };
+    var lines = function(list, colour) {
+      var d = "", i, l;
+      for (i = 0; i < list.length; i++) {
+        l = list[i];
+        d += "M" + p(l[0], l[1]) + "L" + p(l[2], l[3]);
+      }
+      return d ? '<path d="' + d + '" stroke="' + colour + '" stroke-width="6" stroke-linecap="round"/>' : "";
+    };
+    var box = function(c, colour) {
+      if (!c) return "";
+      var d = "", i, j, f;
+      for (i = 0; i < faces.length; i++) {
+        f = faces[i];
+        for (j = 0; j < 4; j++) d += (j ? "L" : "M") + p(c[f[j] * 2], c[f[j] * 2 + 1]);
+        d += "Z";
+      }
+      return '<path d="' + d + '" fill="' + colour + '" fill-opacity=".09" stroke="' + colour
+        + '" stroke-width="2" stroke-opacity=".9" stroke-linejoin="round"/>';
+    };
+    out += box(at.s, "#46e06a") + box(at.c, "#3fa9ff") + lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
+    spots.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">' + out + "</svg>";
+  };
+
   window.hudLock = function(data) {
     var at = typeof data === "string" ? JSON.parse(data) : data;
     if (!lockMark) {

@@ -5,6 +5,7 @@
 #include "Live.h"
 #include "Cover.h"
 #include "Pose.h"
+#include "Spot.h"
 #include "../../src/DamageHits.h"
 
 namespace Scintilla::Plugin {
@@ -99,7 +100,7 @@ void ClearDamage() {
     showingUntil = 0;
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudDamage", "null");
-    if (!MarkerShowing() && !CirclesShowing()) api->Hide(g_view);
+    if (!MarkerShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);
 }
 
 void DamageStep() {

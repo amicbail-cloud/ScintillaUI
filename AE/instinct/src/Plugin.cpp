@@ -2,6 +2,7 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Damage.h"
+#include "Spot.h"
 #include "Select.h"
 #include "Grab.h"
 
@@ -71,6 +72,7 @@ void Configure() {
     const auto changes = ReadIni("Data/MCM/Settings/WastelandInstinct.ini");
     ConfigureLockOn(defaults, changes);
     ConfigureDamage(defaults, changes);
+    ConfigureSpots(defaults, changes);
 }
 
 void DomReady(PrismaView ready) noexcept {
@@ -107,6 +109,7 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
                     Later(ClearCircles);
                     Later(RestorePick);
                     Later(ClearDamage);
+                    Later(ClearSpots);
                 }
         return RE::BSEventNotifyControl::kContinue;
     }

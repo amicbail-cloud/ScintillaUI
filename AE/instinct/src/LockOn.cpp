@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Damage.h"
+#include "Spot.h"
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
@@ -146,7 +147,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !areaShowing && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);  // numbers and circles outlast the lock
+    if (gone && !areaShowing && !DamageShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);  // numbers and circles outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -868,7 +869,7 @@ void ShowArea() {
     at = now;
     if (areaShowing) api->Show(g_view);
     api->InteropCall(g_view, "hudArea", next.c_str());
-    if (went && !markerShown && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);
+    if (went && !markerShown && !DamageShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);
 }
 
 void Frame(RE::PlayerCharacter& player, double dt) {
@@ -1218,6 +1219,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         GrabStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
         DamageStep();
+        SpotStep(*player, menu);
     });
     if (player) Guard([&] {
         ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
@@ -1381,6 +1383,7 @@ void ResetLockOn() {
     ResetCover();
     ResetGrab();
     ResetSelect();
+    ResetSpots();
     ResetScope();
     ResetEffects();
     ResetSituation();

@@ -526,6 +526,68 @@
       ]
     },
     {
+      "pageDisplayName": "Cover Detection",
+      "content": [
+        {
+          "type": "section",
+          "text": "Cover Detection"
+        },
+        {
+          "id": "bSectionSpots:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Draws the places the game has found to take cover, so you can check they are right. It does not move your character.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Doorways and hallways"
+        },
+        {
+          "id": "bSpotEdges:Main",
+          "text": "Edge lines (green)",
+          "type": "switcher",
+          "help": "A green line on the floor, a metre down the wall from the edge of a doorway or hallway and round its corner.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSpotStand:Main",
+          "text": "Standing box (green)",
+          "type": "switcher",
+          "help": "A box the size of a standing person against the wall by the green line you are looking at. It slides along with your crosshair.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Low cover"
+        },
+        {
+          "id": "bSpotLow:Main",
+          "text": "Low cover lines (blue)",
+          "type": "switcher",
+          "help": "A blue line along anything lower than about 1.5 m with at least 1.5 m of clear length.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSpotCrouch:Main",
+          "text": "Crouched box (blue)",
+          "type": "switcher",
+          "help": "A box the size of a crouched person against the blue line you are looking at.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    },
+    {
       "pageDisplayName": "Head Tracking and Presence",
       "content": [
         {
