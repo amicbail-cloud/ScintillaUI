@@ -7,6 +7,7 @@
 #include "GrabCore.h"
 #include "TouchCore.h"
 #include "StanceCore.h"
+#include "Body.h"
 #include "LockOn.h"
 #include "Cover.h"
 #include "Live.h"
@@ -22,6 +23,7 @@ using namespace Scintilla::Pose;
 
 bool leanWanted = true, touchWanted = true, slopeWanted = true, braceWanted = true, installed = false;
 bool sideWanted = true, backWanted = true;
+std::atomic<bool> avoidWanted{true}, shapesWanted{false};
 int headMode = 1;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
@@ -429,7 +431,7 @@ std::optional<WallPose> Leaning(double heading) {
     return a;
 }
 
-void LeanBody(RE::BSFlattenedBoneTree& tree, WallPose& a) {
+void LeanBody(RE::BSFlattenedBoneTree& tree, WallPose& a, const Scintilla::Body::Sizes& sizes) {
     static const RE::BSFixedString whole{"COM"}, spine1{"SPINE1"}, neck{"Neck"};
     const int left = Find(tree, ArmBone(-1, kUpper)), right = Find(tree, ArmBone(1, kUpper));
     const int root = Find(tree, whole);
@@ -444,7 +446,12 @@ void LeanBody(RE::BSFlattenedBoneTree& tree, WallPose& a) {
     const Vec shoulder = a.side < 0 ? Place(tree, left) : a.side > 0 ? Place(tree, right)
         : (Place(tree, left) + Place(tree, right)) * 0.5;
     // The back stands a little behind the line of the shoulder joints.
-    const double out = Dot(shoulder - a.feetAt, a.into) + (a.side == 0 ? 3.0 : 0.0);
+    // Armour and packs stand further off the bones, so the lean stops that much sooner.
+    using namespace Scintilla::Body;
+    const double gear = a.side < 0 ? sizes[kUpperArmLeft].side - kBare[kUpperArmLeft].side
+        : a.side > 0 ? sizes[kUpperArmRight].side - kBare[kUpperArmRight].side
+        : sizes[kChest].back - kBare[kChest].back;
+    const double out = Dot(shoulder - a.feetAt, a.into) + (a.side == 0 ? 3.0 : 0.0) + gear;
     const auto meet = Scintilla::Stance::Meet(a.distance, out, shoulder.z - a.feetAt.z);
     a.tilt = meet.tilt * a.amount;
     const Vec axis = Unit(Cross({0, 0, 1}, a.into));
@@ -454,10 +461,85 @@ void LeanBody(RE::BSFlattenedBoneTree& tree, WallPose& a) {
     Turn(tree, neck, AboutAxis(axis, -0.35 * a.tilt));
 }
 
+// The parts of the body as they are in this skeleton now, sized as given. Nothing if a bone is missing.
+std::optional<BodyShapes> Shapes(const RE::BSFlattenedBoneTree& tree, double heading, const Scintilla::Body::Sizes& sizes) {
+    using namespace Scintilla::Body;
+    static const RE::BSFixedString names[]{"HEAD", "Neck", "Chest", "Pelvis", "LArm_UpperArm", "LArm_ForeArm1",
+        "RArm_UpperArm", "RArm_ForeArm1", "LLeg_Thigh", "LLeg_Calf", "RLeg_Thigh", "RLeg_Calf"};
+    Vec at[12];
+    for (int i = 0; i < 12; ++i) {
+        const int bone = Find(tree, names[i]);
+        if (bone < 0) return std::nullopt;
+        at[i] = Read(tree.bone[bone].world.translate);
+    }
+    const Vec facing = Forward(heading), crown = Unit(at[0] - at[1]);
+    const auto part = [&](int p, Vec a, Vec b) { return Make(a, b, facing, sizes[p]); };
+    return BodyShapes{part(kHead, at[0] + crown * 2.0, at[0] + crown * 8.0), part(kNeck, at[1], at[0]),
+        part(kChest, at[2], at[1]), part(kBelly, at[3], at[2]), part(kUpperArmLeft, at[4], at[5]),
+        part(kUpperArmRight, at[6], at[7]), part(kThighLeft, at[8], at[9]), part(kThighRight, at[10], at[11])};
+}
+
+// Where the gun's points are now, out from the weapon bone.
+std::vector<Vec> GunNow(const RE::BSFlattenedBoneTree& tree, const std::vector<Vec>& points) {
+    static const RE::BSFixedString weapon{"WEAPON"};
+    const int gun = Find(tree, weapon);
+    std::vector<Vec> out;
+    if (gun < 0) return out;
+    Mat lies = Read(tree.bone[gun].world.rotate);
+    if (storage.load() == 1) lies = Transpose(lies);
+    const Vec at = Read(tree.bone[gun].world.translate);
+    out.reserve(points.size());
+    for (const auto& p : points) out.push_back(at + Apply(lies, p) * tree.bone[gun].world.scale);
+    return out;
+}
+
+// What an arm carries, as measured from where its wrist is to go: the hand, the forearm, and anything else given.
+struct Keep {
+    const BodyShapes* body = nullptr;
+    const WallPose* wall = nullptr;
+    Vec move[2];  // how far each wrist has been moved, eased from frame to frame
+};
+
+// Moves where a wrist is to go until the hand, forearm and what is held are clear of the body and the wall.
+Vec Clear(Keep& keep, const RE::BSFlattenedBoneTree& tree, int side, Vec wrist, Vec shoulder, Vec forward,
+    const std::vector<Scintilla::Body::Bit>& held) {
+    if (!keep.body || !avoidWanted.load()) return wrist;
+    auto bits = held;
+    bits.push_back({{}, 3.0});
+    // The forearm runs back towards the elbow, which hangs below and a little behind.
+    const Vec elbow = (wrist + shoulder) * 0.5 - Vec{0, 0, 14} - wrist;
+    for (const double t : {0.3, 0.6}) bits.push_back({elbow * t, 3.0});
+    Scintilla::Body::Room room;
+    room.forward = forward;
+    room.outward = Right(std::atan2(forward.x, forward.y)) * static_cast<double>(side);
+    room.skip = 1u << (side < 0 ? Scintilla::Body::kUpperArmLeft : Scintilla::Body::kUpperArmRight);
+    if (keep.wall) {
+        room.wall = true;
+        room.into = keep.wall->into;
+        room.origin = keep.wall->feetAt;
+        room.at = keep.wall->distance;
+    }
+    const auto cleared = Scintilla::Body::Clear(bits, wrist, *keep.body, room);
+    Vec& eased = keep.move[side < 0 ? 0 : 1];
+    // Out of the way quickly, and back slowly, so the arm does not twitch on the edge of touching.
+    eased = eased + (cleared.move - eased) * (Length(cleared.move) > Length(eased) ? 0.45 : 0.12);
+    static int told = 0;
+    if (told < 40 && Length(cleared.move) > 4.0) {
+        ++told;
+        spdlog::info("Body: {} wrist moved {:.0f} to stay clear ({:.1f} still in)", side < 0 ? "left" : "right",
+            Length(cleared.move), cleared.left);
+    }
+    return wrist + eased;
+}
+
 // The arms of someone leaning: a gun is brought up to point at the sky, and a free hand and forearm go to the wall.
-void LeanArms(RE::BSFlattenedBoneTree& tree, double heading, const WallPose* a) {
+void LeanArms(RE::BSFlattenedBoneTree& tree, double heading, const WallPose* a, const BodyShapes* body,
+    const std::vector<Vec>& gunPoints) {
     static ArmMemory memory[2], support;
-    if (!a) { memory[0] = memory[1] = support = {}; return; }
+    static Keep keep;
+    if (!a) { memory[0] = memory[1] = support = {}; keep = {}; return; }
+    keep.body = body;
+    keep.wall = a;
     const Vec up{0, 0, 1}, forward = Apply(AboutAxis(up, a->yaw), Forward(heading));
     const auto armOf = [&](int side) { return WholeArm(tree, side); };
     const auto outwardOf = [&](int side) {
@@ -468,7 +550,8 @@ void LeanArms(RE::BSFlattenedBoneTree& tree, double heading, const WallPose* a) 
         if (!found) return;
         const Vec shoulder = Place(tree, (*found)[kUpper]);
         const double gap = a->distance - Dot(shoulder - a->feetAt, a->into);
-        const Vec wrist = shoulder + a->into * std::max(0.0, gap - 4.0) + up * 7.0 + forward * 9.0;
+        const Vec wrist = Clear(keep, tree, side,
+            shoulder + a->into * std::max(0.0, gap - 4.0) + up * 7.0 + forward * 9.0, shoulder, forward, {});
         ArmAsk ask;
         ask.grip = {Unit(Flat(up + forward * 0.3, a->into), up), a->into};
         ask.wrist = [wrist](const HandWays&) { return wrist; };
@@ -482,7 +565,9 @@ void LeanArms(RE::BSFlattenedBoneTree& tree, double heading, const WallPose* a) 
         for (const int side : {-1, 1}) {
             const auto found = armOf(side);
             if (!found) continue;
-            const Vec wrist = Place(tree, (*found)[kUpper]) + outwardOf(side) * 5.0 - forward * 5.0 - up * 36.0;
+            const Vec shoulder = Place(tree, (*found)[kUpper]);
+            const Vec wrist = Clear(keep, tree, side, shoulder + outwardOf(side) * 5.0 - forward * 5.0 - up * 36.0,
+                shoulder, forward, {});
             ArmAsk ask;
             ask.grip = {up * -1.0, forward * -1.0};
             ask.wrist = [wrist](const HandWays&) { return wrist; };
@@ -517,7 +602,11 @@ void LeanArms(RE::BSFlattenedBoneTree& tree, double heading, const WallPose* a) 
     const Vec skyward = Unit(up + forward * 0.15 - outward * 0.15);
     const Turning lift = Point(barrel, skyward);
     const Mat raise = AboutAxis(lift.axis, lift.angle);
-    const Vec wrist = shoulder + forward * 11.0 - up * 11.0 - outward * 3.0;
+    // The gun as it will be once lifted, so the hand can be put where none of it is in the face or the wall.
+    std::vector<Scintilla::Body::Bit> held;
+    for (const auto& p : GunNow(tree, gunPoints)) held.push_back({Apply(raise, p - gripAt), 1.2});
+    if (both) held.push_back({Apply(raise, otherAt - gripAt), 3.0});
+    const Vec wrist = Clear(keep, tree, 1, shoulder + forward * 12.0 - up * 11.0 + outward * 1.0, shoulder, forward, held);
     ArmAsk ask;
     ask.grip = {Apply(raise, gripWas.fingers), Apply(raise, gripWas.palm)};
     ask.wrist = [wrist](const HandWays&) { return wrist; };
@@ -659,8 +748,10 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
     }
+    const Worn worn = WornNow();
+    if (const auto bare = Shapes(tree, heading, Scintilla::Body::kBare)) NoteBare(*bare);
     auto wall = Leaning(heading);
-    if (wall) LeanBody(tree, *wall);
+    if (wall) LeanBody(tree, *wall, worn.sizes);
     double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
@@ -679,8 +770,11 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     }
     ReachOut(tree, heading, -1);
     ReachOut(tree, heading, 1);
-    LeanArms(tree, heading, wall ? &*wall : nullptr);
+    const auto body = Shapes(tree, heading, worn.sizes);
+    LeanArms(tree, heading, wall ? &*wall : nullptr, body ? &*body : nullptr, worn.gun);
     TakeArm(tree, heading);
+    if (shapesWanted.load())
+        if (const auto after = Shapes(tree, heading, worn.sizes)) NoteShapes(*after, GunNow(tree, worn.gun));
     if (!changed.empty()) Settle(tree, data);
 }
 
@@ -877,6 +971,11 @@ void ConfigurePose(bool leanOn, int headTracking, bool wallTouch, bool slopeLean
     headMode = headTracking;
 }
 
+void ConfigureBody(bool avoid, bool show) {
+    avoidWanted = avoid;
+    shapesWanted = show;
+}
+
 bool RotationsTransposed() { return storage.load() == 1; }
 
 ArmReport TakeArmReport() {
@@ -977,6 +1076,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         smoothedAcceleration = 0;
         grade = 0;
     }
+    BodyStep(player, dt, able && have && lastSpeed < 10);
     StanceStep(player, dt, able && have && !Grabbing(), lastSpeed);
     TouchStep(player, dt, able && have && !Grabbing(), lastSpeed);
     lastYaw = yaw;
@@ -998,6 +1098,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
 }
 
 void ResetPose() {
+    ResetBody();
     playerModel = nullptr;
     std::scoped_lock lock{guard};
     changed.clear();

@@ -522,6 +522,19 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Clipping"
+        },
+        {
+          "id": "bAvoidBody:Main",
+          "text": "Keep arms and gun clear",
+          "type": "switcher",
+          "help": "While leaning, moves the hand so the gun and arm stay out of your head, chest and the wall. It measures what you are wearing and holding.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
         }
       ]
     },
@@ -581,6 +594,19 @@
           "text": "Crouched box (blue)",
           "type": "switcher",
           "help": "A box the size of a crouched person against the blue line you are looking at.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Body"
+        },
+        {
+          "id": "bSpotBody:Main",
+          "text": "Body and gun shapes (white)",
+          "type": "switcher",
+          "help": "Draws the shapes measured from your body, gear and gun, to check they fit. For testing.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

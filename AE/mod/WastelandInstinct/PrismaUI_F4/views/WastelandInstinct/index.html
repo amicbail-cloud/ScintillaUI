@@ -323,6 +323,8 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
         + '" stroke-width="2" stroke-opacity=".9" stroke-linejoin="round"/>';
     };
     out += box(at.s, "#46e06a") + box(at.c, "#3fa9ff") + lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
+    // The shapes the arms are kept out of, drawn finely so the body shows through.
+    out += lines(at.w || [], "#ffffff").replace('stroke-width="6"', 'stroke-width="2" stroke-opacity=".75"');
     spots.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">' + out + "</svg>";
   };
 

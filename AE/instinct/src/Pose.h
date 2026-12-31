@@ -32,6 +32,8 @@ struct TakePose {
 void SetTakePose(const TakePose& pose);
 // Which way round the engine stores rotations, once the player's own bones have told.
 bool RotationsTransposed();
+// Whether arms are kept out of the body and walls, and whether the shapes used are wanted for drawing.
+void ConfigureBody(bool avoid, bool show);
 // Where that hand has got to, for what it carries.
 struct HandSpot {
     bool known = false;

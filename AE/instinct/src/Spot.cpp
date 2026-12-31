@@ -3,6 +3,7 @@
 #include "PluginState.h"
 #include "SpotCore.h"
 #include "Spot.h"
+#include "Body.h"
 #include "LockOn.h"
 #include "Select.h"
 #include "Damage.h"
@@ -15,14 +16,14 @@ using namespace Scintilla::Spot;
 constexpr int kRaysAFrame = 4;
 constexpr double kAimReach = 150.0;  // a line further than this from the place looked at gets no box
 
-bool showEdges = false, showStand = false, showLow = false, showCrouch = false;
+bool showEdges = false, showStand = false, showLow = false, showCrouch = false, showBody = false;
 Sweep sweep;
 bool sweeping = false, up = false;
 std::vector<Edge> edges;
 std::vector<Low> lows;
 std::string sent;
 
-bool Wanted() { return showEdges || showStand || showLow || showCrouch; }
+bool Wanted() { return showEdges || showStand || showLow || showCrouch || showBody; }
 
 RE::NiPoint3 ToGame(Vec v) { return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)}; }
 
@@ -96,6 +97,30 @@ std::pair<double, double> Nearest(Vec from, Vec to, Vec aim) {
     return {t, std::hypot(aim.x - from.x - x * t, aim.y - from.y - y * t)};
 }
 
+// The shapes the arms are kept out of, and the points of what is carried, in white.
+void DrawBody(const Camera& camera, std::string& white) {
+    BodyShapes body;
+    std::vector<Vec> carried;
+    if (!ShownShapes(body, carried)) return;
+    constexpr int kRound = 8;
+    for (const auto& part : body) {
+        const auto ring = [&](Vec centre, int i) {
+            const double a = i * 2.0 * std::numbers::pi / kRound, across = std::cos(a), deep = std::sin(a);
+            return centre + part.right * (across * part.size.side) +
+                part.front * (deep * (deep >= 0 ? part.size.front : part.size.back));
+        };
+        for (int i = 0; i < kRound; ++i) {
+            camera.Line(ring(part.a, i), ring(part.a, i + 1), white);
+            camera.Line(ring(part.b, i), ring(part.b, i + 1), white);
+            if (i % 2 == 0) camera.Line(ring(part.a, i), ring(part.b, i), white);
+        }
+    }
+    for (const auto& p : carried) {
+        camera.Line(p - Vec{0.8, 0, 0}, p + Vec{0.8, 0, 0}, white);
+        camera.Line(p - Vec{0, 0, 0.8}, p + Vec{0, 0, 0.8}, white);
+    }
+}
+
 void Draw(RE::PlayerCharacter& player) {
     const auto* view = RE::Main::WorldRootCamera();
     if (!view) { Put("null"); return; }
@@ -132,8 +157,11 @@ void Draw(RE::PlayerCharacter& player) {
         crouch = camera.Corners(Box(Along(l.from, l.to, lowShare), Unit(l.to - l.from), l.out, kCrouchDeep, kCrouchTall));
     }
 
-    if (green.empty() && blue.empty() && stand == "null" && crouch == "null") { Put("null"); return; }
-    Put(std::format("{{\"g\":[{}],\"b\":[{}],\"s\":{},\"c\":{}}}", green, blue, stand, crouch));
+    std::string white;
+    if (showBody) DrawBody(camera, white);
+
+    if (green.empty() && blue.empty() && white.empty() && stand == "null" && crouch == "null") { Put("null"); return; }
+    Put(std::format("{{\"g\":[{}],\"b\":[{}],\"w\":[{}],\"s\":{},\"c\":{}}}", green, blue, white, stand, crouch));
 }
 
 void Look(RE::PlayerCharacter& player) {
@@ -176,6 +204,7 @@ void ConfigureSpots(const Scintilla::Ini& defaults, const Scintilla::Ini& change
     showStand = on && choice("bSpotStand", 1) != 0;
     showLow = on && choice("bSpotLow", 1) != 0;
     showCrouch = on && choice("bSpotCrouch", 1) != 0;
+    showBody = on && choice("bSpotBody", 0) != 0;
     if (!Wanted()) ResetSpots();
 }
 

@@ -43,6 +43,7 @@ jobs:
           g++ -std=c++23 -Iinstinct/src tests/grab_tests.cpp -o /tmp/grab_tests && /tmp/grab_tests
           g++ -std=c++23 -Iinstinct/src tests/stance_tests.cpp -o /tmp/stance_tests && /tmp/stance_tests
           g++ -std=c++23 -Iinstinct/src tests/spot_tests.cpp -o /tmp/spot_tests && /tmp/spot_tests
+          g++ -std=c++23 -Iinstinct/src tests/body_tests.cpp -o /tmp/body_tests && /tmp/body_tests
           g++ -std=c++23 tests/damage_tests.cpp -o /tmp/damage_tests && /tmp/damage_tests
           for f in damage.js fx-engine.js; do cmp mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/$f mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/$f; done
       - run: python tools/replay.py

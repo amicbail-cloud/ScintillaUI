@@ -1331,6 +1331,8 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0,
         headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0,
         wallOn && choice("bCoverSide", 1) != 0, wallOn && choice("bCoverBack", 1) != 0);
+    ConfigureBody(choice("bAvoidBody", 1) != 0,
+        choice("bSectionSpots", 1) != 0 && choice("bSpotBody", 0) != 0);
     SelectOptions selecting;
     selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
     selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;
