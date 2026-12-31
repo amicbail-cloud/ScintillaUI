@@ -3,6 +3,8 @@
 #include "LockOn.h"
 #include "Select.h"
 #include "Live.h"
+#include "Cover.h"
+#include "Pose.h"
 #include "../../src/DamageHits.h"
 
 namespace Scintilla::Plugin {
@@ -30,6 +32,27 @@ void Draw(const Scintilla::Damage::Pending& hit) {
     api->InteropCall(g_view, "hudDamage", message->c_str());
 }
 
+// Where hits on the player land, with what they were leaning on, to tell whether a lean moves what can be hit.
+void NoteTaken(const RE::TESHitEvent& event) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !event.usesHitData || event.target.get() != player) return;
+    static std::atomic<int> told{0};
+    if (told.fetch_add(1) >= 300) return;
+    const auto* place = reinterpret_cast<const float*>(&event.hitData.impactData);
+    const double x = place[0], y = place[1], z = place[2];
+    const int limb = static_cast<int>(event.hitData.damageLimb.underlying());
+    const float damage = event.hitData.totalDamage;
+    Later([x, y, z, limb, damage] {
+        auto* me = RE::PlayerCharacter::GetSingleton();
+        if (!me) return;
+        const double heading = me->data.angle.z, east = x - me->data.location.x, north = y - me->data.location.y;
+        spdlog::info("Hit taken: limb {}, {:.1f} damage, struck {:.0f} right, {:.0f} ahead, {:.0f} up of where they stand; "
+            "lean mode {:.0f} over, leaning on {}", limb, damage, east * std::cos(heading) - north * std::sin(heading),
+            east * std::sin(heading) + north * std::cos(heading), z - me->data.location.z, CurrentLean().offset,
+            WallLeaning());
+    });
+}
+
 class HitWatch : public RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& event, RE::BSTEventSource<RE::TESHitEvent>*) override {
         try {
@@ -40,6 +63,7 @@ class HitWatch : public RE::BSTEventSink<RE::TESHitEvent> {
                 spdlog::info("Damage: hit event, by player {}, hit data {}, total {:.1f}",
                     event.cause.get() == RE::PlayerCharacter::GetSingleton(), event.usesHitData,
                     event.usesHitData ? event.hitData.totalDamage : 0.0F);
+            NoteTaken(event);
             if (numbers)
                 if (const auto hit = Scintilla::Damage::Read(event)) Later([copy = *hit] { Draw(copy); });
         } catch (...) {}

@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "Movement.h"
 #include "Cover.h"
+#include "Pose.h"
 #include "MoveCore.h"
 #include "Live.h"
 
@@ -414,6 +415,19 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
         const double turn = follow.Step(player.data.angle.z - *heading, followWanted && running && !s.attacking, looking, dt);
         orbit.x += static_cast<float>(turn);
     }
+    // Back to a wall with a gun out: the camera comes off the wall's side of them and, until the player looks about,
+    // round from dead in front, so there is something to see but the wall.
+    static bool onWall = false, easing = false;
+    static double wallSide = 1;
+    if (const auto back = BackToWall(); back && s.weaponOut) {
+        const double off = WrapAngle(orbit.x - *back), much = std::abs(off);
+        if (!onWall) { onWall = easing = true; wallSide = off < 0 ? -1 : 1; }
+        if (much >= 1.3) wallSide = off < 0 ? -1 : 1;
+        if (std::hypot(pad.x, pad.y) > 0.15) easing = false;
+        const double to = much < 1.3 ? wallSide * 1.3 : easing && much > 2.2 ? wallSide * 2.2 : off;
+        orbit.x += static_cast<float>(WrapAngle(to - off) * std::min(1.0, 3.0 * dt));
+    } else
+        onWall = false;
     leftAt = orbit;
     viewPitch = player.data.angle.x + orbit.y;
     Remap(player, dt);

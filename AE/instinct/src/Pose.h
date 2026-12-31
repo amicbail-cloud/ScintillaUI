@@ -1,5 +1,6 @@
 #pragma once
 #include "PoseCore.h"
+#include <optional>
 
 namespace RE {
 class PlayerCharacter;
@@ -7,8 +8,10 @@ class PlayerCharacter;
 
 namespace Scintilla::Plugin {
 // Leaning into turns and on slopes, head tracking and hands on nearby walls in third person. See PoseCore.h and TouchCore.h.
-// head: 0 off, 1 targeted, 2 curious.
-void ConfigurePose(bool lean, int headTracking, bool wallTouch, bool slopeLean, bool wallBrace);
+// head: 0 off, 1 targeted, 2 curious. `coverSide` and `coverBack` are leaning on a wall when stood still beside it or with
+// it behind. See StanceCore.h.
+void ConfigurePose(bool lean, int headTracking, bool wallTouch, bool slopeLean, bool wallBrace, bool coverSide,
+    bool coverBack);
 void InstallPose();
 void PoseStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetPose();
@@ -35,4 +38,12 @@ struct HandSpot {
     Scintilla::Pose::Vec wrist, fingers, palm;
 };
 HandSpot TakingHand();
+// The most that has been asked of the arm doing a pickup since this was last called. Radians, and reach as a share of
+// the arm's length.
+struct ArmReport { double reach = 0, wrist = 0, twist = 0, jump = 0; };
+ArmReport TakeArmReport();
+// The way the character faces while their back is on a wall, for the camera to keep off that side.
+std::optional<double> BackToWall();
+// What the character is leaning on: 0 nothing, 1 a wall to the left, 2 to the right, 3 behind.
+int WallLeaning();
 }

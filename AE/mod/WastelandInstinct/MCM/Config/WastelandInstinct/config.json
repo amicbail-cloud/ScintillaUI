@@ -486,6 +486,46 @@
       ]
     },
     {
+      "pageDisplayName": "Cover",
+      "content": [
+        {
+          "type": "section",
+          "text": "Cover"
+        },
+        {
+          "id": "bSectionWallCover:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Your character leans on walls when stood still by them. Off leaves only the hand on the wall.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Leaning on walls"
+        },
+        {
+          "id": "bCoverSide:Main",
+          "text": "Walls beside you",
+          "type": "switcher",
+          "help": "Stop side on to a wall or door frame and a shoulder goes against it. A gun is held up; with empty hands the forearm rests on the wall. Moving or aiming comes straight off it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bCoverBack:Main",
+          "text": "Walls behind you",
+          "type": "switcher",
+          "help": "Stop with your back to a wall and you lean back on it. A gun is held up, and the camera moves off to one side.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    },
+    {
       "pageDisplayName": "Head Tracking and Presence",
       "content": [
         {
@@ -708,7 +748,7 @@
           "id": "bHandOnContainers:Main",
           "text": "Hand on containers",
           "type": "switcher",
-          "help": "Your character lays a hand on a container or body, crouching if it is low, and leaves it there until you close the transfer screen. The screen opens as the hand arrives.",
+          "help": "When you take something from a container or body without opening it, your character lays a hand on it, crouching if it is low. The transfer screen opens straight away.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

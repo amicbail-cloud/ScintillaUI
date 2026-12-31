@@ -88,18 +88,25 @@ inline double Pull(double t, bool crouching) {
 struct Grip {
     Vec fingers, palm;
 };
-inline Grip GripFor(Vec shoulder, Vec thing, Vec forward, Vec outward) {
+inline Grip GripFor(Vec shoulder, Vec thing, Vec forward, Vec outward, bool flat_thing = false) {
     const Vec up{0, 0, 1}, down{0, 0, -1};
     const Vec to = thing - shoulder, flat = Pose::Flat(to, up);
     const Vec toward = Pose::Unit(flat, forward);
     const double rise = std::atan2(to.z, Pose::Length(flat));  // below the shoulder is less than nothing
-    const double top = Ease((-rise - 0.25) / 0.55), high = Ease((rise - 0.15) / 0.5);
+    const double high = Ease((rise - 0.15) / 0.5);
+    // A thing lying flat is taken from above unless it is up over the shoulder.
+    const double top = std::max(Ease((-rise - 0.25) / 0.55), flat_thing ? 1.0 - high : 0.0);
     const double side = std::max(0.0, 1.0 - top - high);
     const Vec inward = Pose::Unit(Pose::Flat(outward * -1.0, toward), outward * -1.0);
     const Vec fingers = Pose::Unit(toward * (1.0 - 0.7 * high) + up * (high - 0.35 * top - 0.1 * side), toward);
     const Vec palm = Pose::Unit(Pose::Flat(down * top + inward * side + toward * high, fingers), down);
     return {fingers, palm};
 }
+// Flat: much wider than it is tall, and not tall in itself. Sizes are half the thing's height and widths as it lies.
+inline bool LiesFlat(double halfUp, double halfAcross, double halfAlong) {
+    return halfUp <= 5.0 && halfUp <= 0.4 * std::max(halfAcross, halfAlong);
+}
+
 // Carried to the hip the hand comes round to hang as a hand does, palm to the body.
 inline Grip Carried(const Grip& took, double travel, Vec forward, Vec outward) {
     const Vec hang = Pose::Unit(forward - Vec{0, 0, 0.15});
@@ -108,11 +115,9 @@ inline Grip Carried(const Grip& took, double travel, Vec forward, Vec outward) {
     return {fingers, palm};
 }
 
-// Containers and bodies are not picked up: the hand goes on them and stays while they are looked through.
+// Containers and bodies are not picked up: the hand goes on them as things are taken out.
 inline constexpr double kRestFlat = 80.0,  // further off than this and no hand could be laid on it
-    kRestCrouch = 40.0,                     // a place lower than this is crouched to
-    kRestSettle = 0.15,                     // with the hand on, before the screen is asked for
-    kRestPatience = 0.8;                    // for the screen to show, once asked for
+    kRestCrouch = 40.0;                     // a place lower than this is crouched to
 
 struct Touch {
     Vec at, normal;
@@ -143,18 +148,28 @@ inline Grip Laid(Vec shoulder, const Touch& touch, Vec forward) {
     return {Pose::Unit(Pose::Flat(along, palm), toward), palm};
 }
 
-// The resting hand, `t` seconds in. `let` is when it was let go, under nothing while it has not been.
+// The hand on a container something has been taken from: out to it, there while more is being taken, and back.
+inline constexpr double kLinger = 0.7;  // after the last thing taken, or after arriving if that was later
+inline double RestArrives(bool crouching) { return (crouching ? kCrouchTime : 0.0) + kReachTime; }
+inline double RestLet(double last, bool crouching) { return std::max(last, RestArrives(crouching)) + kLinger; }
+
 struct Resting {
     double arm = 0, curl = 0;
-    bool ask = false, done = false;  // time to ask for the screen; the arm is back
+    bool done = false;  // the arm is back
 };
+// `t` seconds in; `let` is when it comes away.
 inline Resting Rest(double t, bool crouching, double let) {
     const double start = crouching ? kCrouchTime : 0.0;
     const auto out = [&](double at) { return at < start ? 0.0 : Ease((at - start) / kReachTime); };
-    const bool ask = t >= start + kReachTime + kRestSettle;
-    if (let < 0 || t < let) return {out(t), 0.15, ask, false};
+    if (t < let) return {out(t), 0.15, false};
     const double back = Ease((t - let) / kReturnTime);
-    return {out(let) * (1.0 - back), 0.15, ask, t - let >= kReturnTime};
+    return {out(let) * (1.0 - back), 0.15, t - let >= kReturnTime};
+}
+// The time on the way out at which the arm had got `arm` of the way, to carry on from when more is taken as it goes back.
+inline double RestResume(double arm, bool crouching) {
+    const double a = std::clamp(arm, 0.0, 1.0);
+    const double u = 0.5 - std::sin(std::asin(1.0 - 2.0 * a) / 3.0);
+    return (crouching ? kCrouchTime : 0.0) + kReachTime * u;
 }
 
 // Where a thing was in the hand as the fingers closed on it. From then on it goes where the hand goes and turns as

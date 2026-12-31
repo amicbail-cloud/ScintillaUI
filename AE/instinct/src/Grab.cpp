@@ -11,6 +11,9 @@
 // made. Anything that gets in the way makes it at once, so a thing asked for is never lost. Holding the pickup until
 // the hand arrives follows Animated Interactions for Skyrim (github.com/Monitor221hz/skyrim-animated-interactions-ng);
 // no code is taken from it.
+//
+// Containers and bodies are left to the game. What they hold is counted, and when something goes from the one being
+// offered, the hand is laid on it.
 namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Grab;
@@ -20,7 +23,7 @@ bool installed = false;
 
 using TakeFn = bool (*)(RE::TESForm*, RE::TESObjectREFR*, RE::TESObjectREFR*, RE::TESBoundObject*, std::int32_t);
 constexpr std::size_t kActivateSlot = 0x40;  // TESForm::Activate
-constexpr std::size_t kKinds = 10, kContainer = 8, kPerson = 9;  // the last two are rested on, not picked up
+constexpr std::size_t kKinds = 8;
 std::array<TakeFn, kKinds> takes{};
 
 struct Job {
@@ -44,10 +47,9 @@ struct Job {
     std::optional<Anchor> anchor;  // where it sits in the closed hand
     std::optional<Vec> wrist;      // where the hand was last seen
     Grip grip{};                   // how the hand lies as it takes hold
-    bool rest = false;             // a container or a body: the hand stays on it while it is looked through
+    bool rest = false;             // a container or a body: a hand on it as things are taken
     Vec touch;                     // the place it rests
-    double asked = 0, let = -1;    // when the screen was asked for, and when the hand was let go
-    bool seen = false;             // the screen showed
+    double last = 0;               // when something was last taken from it
     RE::NiMatrix3 turned{};        // the model's own turn
     RE::NiPoint3 home{}, offset{}, start{};  // the model's own place, and its middle
     RE::NiPoint3 stood{}, placed{};          // where the player started, and where the model was last put
@@ -57,6 +59,13 @@ struct Job {
 std::optional<Job> job;
 bool taking = false;  // the game's own call is being made now
 std::atomic<bool> screen{false};  // the container screen has opened since it was last looked for
+
+// The container or body last offered, and how much it held.
+struct Watch {
+    RE::ObjectRefHandle ref;
+    int count = -1;
+    double since = 0;  // since it was last the one offered
+} watch;
 
 bool ThirdPerson() {
     const auto* camera = RE::PlayerCamera::GetSingleton();
@@ -160,13 +169,23 @@ void Take(Job& j) {
     const bool done = j.take(j.base, ref.get(), player, j.object, j.count);
     taking = false;
     if (!done) PutBack(j);
-    spdlog::info("Grab: {:08X} {}", j.id, !done ? "not taken by the game" : j.rest ? "opened" : "taken");
+    spdlog::info("Grab: {:08X} {}", j.id, !done ? "not taken by the game" : "taken");
+}
+
+// What the arm was asked to do, for the log: how hard it was pushed says which pickups looked wrong.
+void ReportArm(std::uint32_t id) {
+    const auto report = TakeArmReport();
+    if (report.reach <= 0) return;
+    spdlog::info("Grab: {:08X} arm: reach {:.0f}% of its length, wrist asked {:.0f} deg, forearm asked {:.0f} deg, elbow "
+        "swung {:.0f} deg in one step at most", id, report.reach * 100, report.wrist * 180 / std::numbers::pi,
+        report.twist * 180 / std::numbers::pi, report.jump * 180 / std::numbers::pi);
 }
 
 void End(RE::PlayerCharacter* player) {
     if (!job) return;
     GiveBack(*job);
     if (job->crouched && player) Crouch(*player, false);
+    ReportArm(job->id);
     SetTakePose({});
     job.reset();
 }
@@ -174,7 +193,7 @@ void End(RE::PlayerCharacter* player) {
 void Finish(RE::PlayerCharacter* player, const char* why) {
     if (!job) return;
     spdlog::info("Grab: finished early ({})", why);
-    if (!job->rest) Take(*job);  // a screen put off is not forced over whatever came instead
+    if (!job->rest) Take(*job);
     End(player);
 }
 
@@ -191,6 +210,21 @@ double PalmGap(RE::TESObjectREFR& ref, const RE::NiAVObject& node, Vec palm) {
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) rotate[i][j] = node.world.rotate.entry[i][j];
     return 1.5 + std::clamp(Pose::Extent(rotate, RotationsTransposed(), half, palm), 0.5, 12.0);
+}
+
+// Whether a thing lies flat, from the bounds of its base object as it lies.
+bool LyingFlat(RE::TESObjectREFR& ref, const RE::NiAVObject& node) {
+    const auto* bound = ref.GetObjectReference();
+    if (!bound) return false;
+    const auto& low = bound->boundData.boundMin;
+    const auto& high = bound->boundData.boundMax;
+    const double scale = node.world.scale * 0.5;
+    const Vec half{(high.x - low.x) * scale, (high.y - low.y) * scale, (high.z - low.z) * scale};
+    Pose::Mat rotate{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) rotate[i][j] = node.world.rotate.entry[i][j];
+    const auto across = [&](Vec way) { return Pose::Extent(rotate, RotationsTransposed(), half, way); };
+    return LiesFlat(across({0, 0, 1}), across({1, 0, 0}), across({0, 1, 0}));
 }
 
 // Where the shoulder will be, near enough, to tell how a thing is reached for.
@@ -229,97 +263,114 @@ std::optional<Touch> Spot(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     return Touch{origin + world(local.at), world(local.normal)};
 }
 
-// A hand laid on a container or a body before its screen is opened. True if the game's call has been dealt with.
-bool BeginRest(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObject* object, std::int32_t count) {
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    if (!player || !wanted.containers || !ThirdPerson() || player->lifeState != 0 || player->knockState != 0 ||
-        player->IsSwimming() || player->interactingState != static_cast<RE::INTERACTING_STATE>(0) ||
-        RE::PowerArmor::ActorInPowerArmor(*player))
-        return false;
-    const auto offered = PromptTarget();
-    if (!offered || offered.get() != ref) return false;
-    if (auto* actor = ref->As<RE::Actor>(); actor && !actor->IsDead(false)) return false;  // talk, or a pocket
-    if (object && object != ref->GetObjectReference()) return false;  // one thing out of it, not the screen
-    if (const auto* lock = ref->GetLock(); lock && (lock->flags & 0x1) != 0) return false;
-    if (job && job->id == ref->GetFormID() && !job->taken) return true;  // already on its way
-    const auto pad = Scintilla::Live::ReadPadAim();
-    if (FacingForAction() || (player->GetWeaponMagicDrawn() && (pad.aim || pad.attack))) return false;
-    const auto spot = Spot(*player, *ref);
-    if (!spot) return false;
+// How many things a container or body holds, or -1 while the game has not filled it.
+int Contents(RE::TESObjectREFR& ref) {
+    auto* list = ref.inventoryList;
+    if (!list) return -1;
+    RE::BSAutoReadLock lock{list->rwLock};
+    int total = 0;
+    for (const auto& entry : list->data)
+        if (entry.object) total += static_cast<int>(entry.GetCount());
+    return total;
+}
 
-    const auto& at = player->data.location;
-    const double dx = spot->at.x - at.x, dy = spot->at.y - at.y, heading = player->data.angle.z;
+bool Lootable(RE::TESObjectREFR& ref) {
+    if (auto* actor = ref.As<RE::Actor>()) return actor->IsDead(false);
+    const auto* base = ref.GetObjectReference();
+    return base && base->GetFormType() == RE::ENUM_FORM_ID::kCONT;
+}
+
+// A hand laid on a container or a body something has just been taken from.
+void TouchContainer(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    if (!wanted.containers || !ThirdPerson() || player.lifeState != 0 || player.knockState != 0 || player.IsSwimming() ||
+        player.interactingState != static_cast<RE::INTERACTING_STATE>(0) || RE::PowerArmor::ActorInPowerArmor(player))
+        return;
+    if (job && job->rest && job->id == ref.GetFormID()) {
+        // Still there, or on the way back: it stays, or goes out again from where it had got to.
+        const auto now = Rest(job->t, job->crouch, RestLet(job->last, job->crouch));
+        if (job->t >= RestLet(job->last, job->crouch)) job->t = RestResume(now.arm, job->crouch);
+        job->last = job->t;
+        return;
+    }
+    if (job && !job->rest) return;  // a pickup is being acted: that hand is busy
+    const auto pad = Scintilla::Live::ReadPadAim();
+    if (FacingForAction() || (player.GetWeaponMagicDrawn() && (pad.aim || pad.attack))) return;
+    const auto spot = Spot(player, ref);
+    if (!spot) return;
+
+    const auto& at = player.data.location;
+    const double dx = spot->at.x - at.x, dy = spot->at.y - at.y, heading = player.data.angle.z;
     const double flat = std::hypot(dx, dy), height = spot->at.z - at.z;
     const double angle = std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
     if (flat > kRestFlat || height > kReachUp || height < -kReachDown || std::abs(angle) > kFront) {
-        spdlog::info("Grab: {:08X} out of a hand's way ({:.0f} off, {:.0f} up), opened as usual", ref->GetFormID(),
-            flat, height);
-        return false;
+        spdlog::info("Grab: {:08X} out of a hand's way ({:.0f} off, {:.0f} up)", ref.GetFormID(), flat, height);
+        return;
     }
-    const Hand hand = Choose(InHand(*player), wanted.needFreeHand, dx * std::cos(heading) - dy * std::sin(heading));
-    if (hand == Hand::None) return false;
+    const Hand hand = Choose(InHand(player), wanted.needFreeHand, dx * std::cos(heading) - dy * std::sin(heading));
+    if (hand == Hand::None) return;
 
     const bool down = job && job->crouched;
-    if (job) {
-        job->crouched = false;
-        Finish(player, "another was picked");
-    }
+    if (job) End(nullptr);
     Job j;
     j.rest = true;
     j.crouched = down;
     j.stood = at;
-    j.ref = ref->GetHandle();
-    j.id = ref->GetFormID();
-    j.take = takes[static_cast<std::size_t>(kind)];
-    j.base = base;
-    j.object = object;
-    j.count = count;
+    j.ref = ref.GetHandle();
+    j.id = ref.GetFormID();
     j.side = hand == Hand::Left ? -1 : 1;
-    j.crouch = height < kRestCrouch && !player->IsSneaking();
+    j.crouch = height < kRestCrouch && !player.IsSneaking();
     j.touch = spot->at;
     j.under = 2.0;
-    j.grip = Laid(ShoulderAt(at, heading, j.side, j.crouch || down || player->IsSneaking()), *spot,
-        Pose::Forward(heading));
+    j.grip = Laid(ShoulderAt(at, heading, j.side, j.crouch || down || player.IsSneaking()), *spot, Pose::Forward(heading));
     job = j;
-    screen = false;
     if (j.crouch) {
-        Crouch(*player, true);
+        Crouch(player, true);
         job->crouched = true;
     }
-    spdlog::info("Grab: {:08X} '{}', {} hand on {} of it, {:.0f} off, {:.0f} up{}{}", j.id, ref->GetDisplayFullName(),
-        j.side < 0 ? "left" : "right", spot->normal.z > 0.7 ? "the top" : "the side", flat, height,
-        j.crouch ? ", crouching" : "", object ? " (object given)" : "");
-    return true;
+    spdlog::info("Grab: {:08X} '{}', taken from: {} hand on {} of it, {:.0f} off, {:.0f} up{}", j.id,
+        ref.GetDisplayFullName(), j.side < 0 ? "left" : "right", spot->normal.z > 0.7 ? "the top" : "the side", flat,
+        height, j.crouch ? ", crouching" : "");
 }
 
-// The resting hand, once per update: on to the thing, the screen asked for, held till it shuts, and back.
+// Counts what the offered container holds, and lays a hand on it when something goes.
+void WatchStep(RE::PlayerCharacter& player, float delta, bool menu) {
+    const auto* ui = RE::UI::GetSingleton();
+    const bool looking = ui && ui->GetMenuOpen(RE::BSFixedString("ContainerMenu"));
+    if (screen.exchange(false) || looking || menu) {
+        watch.count = -1;  // what moves in a screen is not acted out
+        return;
+    }
+    watch.since += std::clamp<double>(delta, 0.0, 0.1);
+    if (const auto offered = PromptTarget(); offered && Lootable(*offered)) {
+        if (watch.ref != offered->GetHandle()) {
+            watch.ref = offered->GetHandle();
+            watch.count = -1;
+        }
+        watch.since = 0;
+    }
+    const auto ref = watch.ref.get();
+    // The last thing out can take the prompt away with it, so it is watched a moment longer than it is offered.
+    if (!ref || watch.since > 0.5) {
+        watch.count = -1;
+        if (!ref || watch.since > 2.0) watch.ref = {};
+        return;
+    }
+    const int now = Contents(*ref);
+    const bool taken = watch.count >= 0 && now >= 0 && now < watch.count;
+    watch.count = now;
+    if (taken) TouchContainer(player, *ref);
+}
+
+// The hand on a container, once per update: on to it, there while more is taken, and back.
 void RestStep(RE::PlayerCharacter& player, float delta, bool menu) {
     auto& j = *job;
-    const auto* ui = RE::UI::GetSingleton();
-    const bool open = ui && ui->GetMenuOpen(RE::BSFixedString("ContainerMenu"));
-    if (screen.exchange(false)) j.seen = true;
-    if (open) { j.seen = true; return; }  // the arm stays as it was put
-    if (menu) { End(&player); return; }   // some other screen: let go
     const auto& at = player.data.location;
     const bool broken = !ThirdPerson() || player.lifeState != 0 || player.knockState != 0 || FacingForAction();
     const bool walked = std::hypot(at.x - j.stood.x, at.y - j.stood.y) > 30.0;
-    if (broken || walked) {
-        if (!j.taken) Take(j);  // what was asked for is still given
-        End(&player);
-        return;
-    }
+    if (menu || broken || walked) { End(&player); return; }
     j.t += std::clamp<double>(delta, 0.0, 0.05) * wanted.speed;
-    const auto now = Rest(j.t, j.crouch, j.let);
+    const auto now = Rest(j.t, j.crouch, RestLet(j.last, j.crouch));
     if (now.done) { End(&player); return; }
-    if (now.ask && !j.taken) {
-        screen = false;
-        j.asked = j.t;
-        Take(j);
-    }
-    if (j.taken && j.let < 0 && (j.seen || j.t - j.asked > kRestPatience)) {
-        if (!j.seen) spdlog::info("Grab: no screen came, hand back");
-        j.let = j.t;
-    }
 
     const double heading = player.data.angle.z;
     TakePose pose;
@@ -394,8 +445,9 @@ bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObje
     j.offset = {middle.x - node->world.translate.x, middle.y - node->world.translate.y,
         middle.z - node->world.translate.z};
     j.start = middle;
+    const bool flat_thing = LyingFlat(*ref, *node);
     j.grip = GripFor(ShoulderAt(at, heading, j.side, j.crouch || down || player->IsSneaking()), {middle.x, middle.y, middle.z},
-        Pose::Forward(heading), Pose::Right(heading) * static_cast<double>(j.side));
+        Pose::Forward(heading), Pose::Right(heading) * static_cast<double>(j.side), flat_thing);
     j.under = PalmGap(*ref, *node, j.grip.palm);
     job = j;
     if (j.crouch) {
@@ -405,9 +457,9 @@ bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObje
     if (j.attract)
         spdlog::info("Grab: {:08X} '{}' attracted, {:.0f} off, {:.0f} up", j.id, ref->GetDisplayFullName(), flat, height);
     else
-        spdlog::info("Grab: {:08X} '{}', {} hand, {:.0f} off, {:.0f} up, {:.1f} off the palm{}", j.id,
+        spdlog::info("Grab: {:08X} '{}', {} hand, {:.0f} off, {:.0f} up, {:.1f} off the palm{}{}", j.id,
             ref->GetDisplayFullName(), j.side < 0 ? "left" : "right", flat, height, j.under,
-            j.crouch ? ", crouching" : "");
+            flat_thing ? ", lying flat" : "", j.crouch ? ", crouching" : "");
     return true;
 }
 
@@ -417,8 +469,7 @@ bool Activated(RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESObjectREFR* act
     if (!taking && ref && actor && actor == RE::PlayerCharacter::GetSingleton()) {
         bool held = false;
         Guard([&] {
-            held = Kind >= kContainer ? BeginRest(static_cast<int>(Kind), base, ref, object, count)
-                                      : Begin(static_cast<int>(Kind), base, ref, object, count);
+            held = Begin(static_cast<int>(Kind), base, ref, object, count);
         });
         if (held) return true;
     }
@@ -491,8 +542,6 @@ void InstallGrab() {
     Hook<5>(RE::VTABLE::TESObjectBOOK[0]);
     Hook<6>(RE::VTABLE::BGSNote[0]);
     Hook<7>(RE::VTABLE::TESKey[0]);
-    Hook<kContainer>(RE::VTABLE::TESObjectCONT[0]);
-    Hook<kPerson>(RE::VTABLE::TESNPC[0]);
     REL::Relocation<std::uintptr_t> activate{ RE::VTABLE::ActivateHandler[0] };
     handles = reinterpret_cast<const HandleFn*>(activate.address())[1];
     activate.write_vfunc(0x1, &Handles);  // ShouldHandleEvent
@@ -504,6 +553,7 @@ void GrabContainerMenu() { screen = true; }
 bool Grabbing() { return job && !job->attract; }
 
 void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
+    WatchStep(player, delta, menu);
     if (!job) return;
     const auto ref = job->ref.get();
     if (!job->taken && (!ref || ref->IsDisabled() || ref->IsDeleted())) { End(&player); return; }
@@ -606,5 +656,6 @@ void ResetGrab() {
     if (job) GiveBack(*job);
     job.reset();
     SetTakePose({});
+    watch = {};
 }
 }

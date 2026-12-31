@@ -110,12 +110,25 @@ inline double HeadTurn(double animated, double wanted) {
     return std::clamp(animated + (wanted - animated) * share, -kMostHeadTurn, kMostHeadTurn) - animated;
 }
 
+// The head's turn for a camera `off` radians round from where the body faces (clockwise). It goes no further than its
+// limit, and stays there on the side it went however far round the camera goes: it changes sides only once the camera
+// is well over on the other one.
+inline constexpr double kHeadSwap = 2.1;
+struct HeadHold {
+    int side = 0;
+    double Step(double off) {
+        if (std::abs(off) <= kHeadSwap || side == 0) side = off < 0 ? -1 : 1;
+        return std::abs(off) <= kHeadYaw ? off : side * kHeadYaw;
+    }
+};
+
 // Where the head should turn for a camera at `cameraYaw` / `cameraPitch`. With the camera round in front of the
-// character there is nothing to look at, and the head goes back to straight.
-inline Look WantedLook(double bodyYaw, double cameraYaw, double cameraPitch) {
-    const double yaw = std::remainder(cameraYaw - bodyYaw, 2.0 * std::numbers::pi);
-    if (!std::isfinite(yaw) || !std::isfinite(cameraPitch) || std::abs(yaw) > kHeadGiveUp) return {};
-    return {std::clamp(yaw, -kHeadYaw, kHeadYaw), std::clamp(cameraPitch * 0.7, -kHeadPitch, kHeadDown)};
+// character the head stays turned as far as it goes, but no longer nods after the camera.
+inline Look WantedLook(HeadHold& hold, double bodyYaw, double cameraYaw, double cameraPitch) {
+    const double off = std::remainder(cameraYaw - bodyYaw, 2.0 * std::numbers::pi);
+    if (!std::isfinite(off) || !std::isfinite(cameraPitch)) return {};
+    const bool front = std::abs(off) > kHeadGiveUp;
+    return {hold.Step(off), front ? 0.0 : std::clamp(cameraPitch * 0.7, -kHeadPitch, kHeadDown)};
 }
 
 // How much to take off the nod (downwards positive) once `added` has gone on to the animation, so the head stays

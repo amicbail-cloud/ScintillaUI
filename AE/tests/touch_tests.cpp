@@ -46,7 +46,31 @@ int main() {
     }
     // Out of reach, it stops just short of straight.
     const auto far = BendElbow(shoulder, {0, 4, 78}, {0, 0, 58}, 500, forward);
-    CHECK(std::abs(Length(Vec{0, 4, 78} + Apply(Matrix(far), Vec{0, -4, -20}) - shoulder) - 0.97 * (std::hypot(4, 22) + std::hypot(4, 20))) < 1e-6);
+    CHECK(std::abs(Length(Vec{0, 4, 78} + Apply(Matrix(far), Vec{0, -4, -20}) - shoulder) - kStretch * (std::hypot(4, 22) + std::hypot(4, 20))) < 1e-6);
+    // The elbow goes out and down, further back for a low reach, and does not jump as the reach moves.
+    {
+        const Vec ahead{0, 1, 0}, out{1, 0, 0};
+        const Vec level = ElbowPole(ahead, ahead, out), low = ElbowPole(Unit({0, 1, -2}), ahead, out);
+        CHECK(level.z < -0.5 && level.x > 0.2 && low.y < -0.3);
+        for (double z = -3; z <= 3; z += 0.05)
+            for (const double x : {-1.0, 0.0, 1.0}) {
+                const Vec reach = Unit({x, 1, z}), pole = ElbowPole(reach, ahead, out);
+                CHECK(std::abs(Dot(pole, reach)) < 1e-6 && std::abs(Length(pole) - 1) < 1e-6);
+                CHECK(Dot(pole, ElbowPole(Unit({x, 1, z + 0.05}), ahead, out)) > 0.95);
+            }
+    }
+    // A turn near half a circle carries on the way it was going.
+    CHECK(Unwrap(3.0, -3.1) > 3.0 && Unwrap(-3.0, 3.1) < -3.0 && std::abs(Unwrap(0.2, 0.3) - 0.3) < 1e-9);
+    CHECK(std::abs(Unwrap(4.6, 4.8)) < std::numbers::pi);
+    // A wrist goes only so far.
+    {
+        const HandWays along{{0, 1, 0}, {0, 0, -1}}, back{{0, 0, 1}, {0, 1, 0}};
+        CHECK(same(BentNoFurther(along, {0, 1, 0}).fingers, along.fingers));
+        const auto held = BentNoFurther(back, {0, 0, -1});
+        CHECK(std::abs(std::acos(Dot(held.fingers, {0, 0, -1})) - kWristMost) < 1e-6);
+        CHECK(std::abs(Dot(held.fingers, held.palm)) < 1e-6);
+    }
+
     CHECK(Point({1, 0, 0}, {1, 0, 0}).angle == 0);
     CHECK(same(Apply(Matrix(Point({1, 0, 0}, {-1, 0, 0})), {1, 0, 0}), {-1, 0, 0}));
 

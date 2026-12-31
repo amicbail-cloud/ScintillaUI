@@ -1324,9 +1324,11 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     percentPlace = std::clamp(choice("iAimPercentPlace", 1), 0, 7);
     panelView = std::clamp(choice("iAimPanelView", 2), 0, 3);
     panelZone = std::clamp(choice("iAimPanelZone", 2), 0, 7);
+    const bool wallOn = choice("bSectionWallCover", 1) != 0;
     ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
         headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0,
-        headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0);
+        headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0,
+        wallOn && choice("bCoverSide", 1) != 0, wallOn && choice("bCoverBack", 1) != 0);
     SelectOptions selecting;
     selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
     selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;

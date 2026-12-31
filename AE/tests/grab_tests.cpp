@@ -119,14 +119,23 @@ int main() {
         const auto flat = Laid({0, -50, 100}, face, {0, 1, 0});
         CHECK(flat.palm.y == 1 && flat.fingers.z > 0.9);
     }
-    {   // the resting hand: out, the screen asked for, held till let go, and back
-        CHECK(Rest(0, false, -1).arm == 0 && !Rest(0.5, false, -1).ask);
-        CHECK(Rest(kReachTime + kRestSettle, false, -1).ask && Rest(30, false, -1).arm == 1);
-        CHECK(!Rest(kReachTime + kRestSettle, true, -1).ask);
-        CHECK(Rest(kCrouchTime + kReachTime + kRestSettle, true, -1).ask);
-        CHECK(Rest(2.0, false, 2.0).arm == 1 && !Rest(2.0, false, 2.0).done);
-        CHECK(Rest(2.0 + kReturnTime, false, 2.0).done && Rest(2.0 + kReturnTime, false, 2.0).arm == 0);
-        CHECK(Rest(0.4, false, 0.4).arm < 1);  // let go on the way out: back from where it had got to
+    {   // the hand on a container something was taken from: out, there a moment after the last thing, and back
+        const double arrives = RestArrives(false), let = RestLet(0, false);
+        CHECK(arrives == kReachTime && let == arrives + kLinger && RestArrives(true) == kCrouchTime + kReachTime);
+        CHECK(Rest(0, false, let).arm == 0 && Rest(arrives, false, let).arm == 1 && !Rest(arrives, false, let).done);
+        CHECK(RestLet(2.0, false) == 2.0 + kLinger);                        // taking more keeps the hand there
+        CHECK(Rest(2.5, false, RestLet(2.0, false)).arm == 1);
+        CHECK(Rest(let + kReturnTime + 1e-9, false, let).done && Rest(let + kReturnTime + 1e-9, false, let).arm == 0);
+        CHECK(Rest(0.1, true, RestLet(0, true)).arm == 0);                  // crouching comes first
+        for (const bool crouching : {false, true})                          // taken again on the way back
+            for (double a = 0; a <= 1.0; a += 0.1)
+                CHECK(std::abs(Rest(RestResume(a, crouching), crouching, 100).arm - a) < 1e-6);
+    }
+    {   // flat things are taken from above, at whatever height
+        CHECK(LiesFlat(1.5, 2, 12) && !LiesFlat(12, 2, 12) && !LiesFlat(6, 30, 30) && !LiesFlat(3, 4, 4));
+        const Vec shoulder{0, 0, 100}, ahead{0, 1, 0}, outward{1, 0, 0};
+        CHECK(GripFor(shoulder, {0, 35, 95}, ahead, outward, true).palm.z < -0.8);
+        CHECK(GripFor(shoulder, {0, 35, 95}, ahead, outward).palm.z > -0.3);
     }
     std::printf(failures ? "%d failed\n" : "grab tests passed\n", failures);
     return failures != 0;

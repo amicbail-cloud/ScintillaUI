@@ -30,9 +30,16 @@ int main() {
     CHECK(WantedLean(350, 3, 0).roll > 0 && WantedLean(350, -3, 0).roll < 0);
     CHECK(WantedLean(0, 3, 0).roll == 0 && WantedLean(350, 100, 1e6).roll == kMostRoll);
     CHECK(WantedLean(350, 0, 500).pitch > 0);
-    CHECK(WantedLook(0, 0.5, 0).yaw > 0 && WantedLook(0, -0.5, 0).yaw < 0);
-    CHECK(WantedLook(0, 1.8, 0).yaw == kHeadYaw && WantedLook(0, 3.0, 0).yaw == 0);
-    CHECK(std::abs(WantedLook(3.1, -3.1, 0).yaw - (2 * std::numbers::pi - 6.2)) < 1e-9);
+    {
+        HeadHold hold;
+        CHECK(WantedLook(hold, 0, 0.5, 0).yaw == 0.5 && WantedLook(hold, 0, -0.5, 0).yaw == -0.5);
+        CHECK(std::abs(WantedLook(hold, 3.1, -3.1, 0).yaw - (2 * std::numbers::pi - 6.2)) < 1e-9);
+        // Past the limit it holds there, all the way round the back, and does not flick across.
+        CHECK(WantedLook(hold, 0, 1.8, 0).yaw == kHeadYaw && WantedLook(hold, 0, 3.0, 0).yaw == kHeadYaw);
+        CHECK(WantedLook(hold, 0, -3.0, 0).yaw == kHeadYaw && WantedLook(hold, 0, -2.3, 0).yaw == kHeadYaw);
+        CHECK(WantedLook(hold, 0, -2.0, 0).yaw == -kHeadYaw && WantedLook(hold, 0, -3.0, 0).yaw == -kHeadYaw);
+        CHECK(WantedLook(hold, 0, 3.0, 0.3).pitch == 0 && WantedLook(hold, 0, 0.5, 0.2).pitch > 0);
+    }
 
     CHECK(HeadTurn(0, 0) == 0 && std::abs(HeadTurn(0, 1.0) - 1.0) < 1e-9);
     CHECK(std::abs(HeadTurn(0.6, 0.9) - 0.3) < 1e-9);             // not added on top of the animation
