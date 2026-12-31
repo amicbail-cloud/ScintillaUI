@@ -33,12 +33,15 @@ inline Hand Choose(Held held, bool needFreeHand, double itemRightOfMiddle) {
 
 // In game units from the middle of the character and the soles of the feet.
 inline constexpr double kPickFlat = 115.0,  // past an arm's length the thing is drawn to the hand
+     kPickFloor = 70.0,  // on the floor there is nothing in the way of stepping closer
      kReachUp = 170.0, kReachDown = 40.0;
 inline constexpr double kFront = 1.9;   // radians either side of ahead
 inline constexpr double kFloor = 28.0;  // lower than this, shin height and under, is picked up crouching
 
+inline double PickReach(double height, double scale) { return (height < kFloor ? kPickFloor : kPickFlat) * scale; }
+
 inline bool Reachable(double flat, double height, double angle, double scale) {
-    return flat <= kPickFlat * scale && height <= kReachUp && height >= -kReachDown && std::abs(angle) <= kFront;
+    return flat <= PickReach(height, scale) && height <= kReachUp && height >= -kReachDown && std::abs(angle) <= kFront;
 }
 
 inline constexpr double kCrouchTime = 0.55, kReachTime = 0.8, kGripTime = 0.2, kCarryTime = 0.75, kReturnTime = 0.45;
@@ -86,7 +89,7 @@ struct Mark {
     double height, degrees;
 };
 inline constexpr std::array<Mark, 3> kStanding{{{38, 40}, {56, 25}, {85, 0}}};  // knee, hip, chest
-inline constexpr std::array<Mark, 2> kCrouched{{{28, 20}, {55, 0}}};            // the crouch does most of it
+inline constexpr std::array<Mark, 2> kCrouched{{{28, 5}, {55, 0}}};             // the crouch does all but a nod of it
 
 template <std::size_t N>
 double Along(const std::array<Mark, N>& marks, double height) {

@@ -35,6 +35,7 @@ struct Job {
     bool crouched = false;   // we did the crouching, so we stand them up again
     bool taken = false;      // it is in the pack
     double t = 0;
+    double under = 3;        // how far the model's middle stands off the palm
     bool moved = false;      // the model has been moved
     bool told = false;       // how the hand did is in the log
     bool measured = false;   // how far short the hand was is in the log
@@ -149,6 +150,20 @@ void Finish(RE::PlayerCharacter* player, const char* why) {
     End(player);
 }
 
+// How far a thing's middle sits above the palm: half its height as it lies, from the bounds of its base object.
+double PalmGap(RE::TESObjectREFR& ref, const RE::NiAVObject& node) {
+    const auto* bound = ref.GetObjectReference();
+    if (!bound) return 3.0;
+    const auto& low = bound->boundData.boundMin;
+    const auto& high = bound->boundData.boundMax;
+    const double scale = node.world.scale * 0.5;
+    const Vec half{(high.x - low.x) * scale, (high.y - low.y) * scale, (high.z - low.z) * scale};
+    Pose::Mat rotate{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) rotate[i][j] = node.world.rotate.entry[i][j];
+    return 1.5 + std::clamp(Pose::Extent(rotate, RotationsTransposed(), half, {0, 0, 1}), 0.5, 12.0);
+}
+
 // Whether to act a pickup out. True if the game's call has been dealt with.
 bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObject* object, std::int32_t count) {
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -197,13 +212,14 @@ bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObje
     j.offset = {middle.x - node->world.translate.x, middle.y - node->world.translate.y,
         middle.z - node->world.translate.z};
     j.start = middle;
+    j.under = PalmGap(*ref, *node);
     job = j;
     if (j.crouch) {
         Crouch(*player, true);
         job->crouched = true;
     }
-    spdlog::info("Grab: {:08X} '{}', {} hand, {:.0f} off, {:.0f} up{}", j.id, ref->GetDisplayFullName(),
-        j.side < 0 ? "left" : "right", flat, height, j.crouch ? ", crouching" : "");
+    spdlog::info("Grab: {:08X} '{}', {} hand, {:.0f} off, {:.0f} up, {:.1f} off the palm{}", j.id,
+        ref->GetDisplayFullName(), j.side < 0 ? "left" : "right", flat, height, j.under, j.crouch ? ", crouching" : "");
     return true;
 }
 
@@ -327,8 +343,10 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     pose.z = goal.z;
     pose.travel = now.travel;
     pose.curl = now.curl;
+    pose.under = job->under;
     pose.toward = std::atan2(item.x - at.x, item.y - at.y);
-    pose.twist = std::clamp(std::remainder(pose.toward - heading, 2.0 * std::numbers::pi), -1.0, 1.0) * (1.0 - now.travel);
+    pose.twist = std::clamp(std::remainder(pose.toward - heading, 2.0 * std::numbers::pi), -1.0, 1.0) * (1.0 - now.travel) *
+        (low ? 0.5 : 1.0);  // crouched, a full twist on top of the squat looks like crawling
     pose.lean = BendFor(item.z - at.z, low) * wanted.bend;
     SetTakePose(pose);
 
@@ -338,7 +356,7 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     const auto hand = TakingHand();
     auto* node = Model(*ref);
     if (!hand.known || !node) return;
-    const Vec palm = hand.wrist + hand.fingers * 7.0 + hand.palm * 3.0;
+    const Vec palm = hand.wrist + hand.fingers * 6.0 + hand.palm * job->under;
     const Vec middle = item + (palm - item) * pull;
     const auto& above = node->parent->world.translate;
     if (job->moved && !job->told && now.phase == Phase::Carry && now.travel > 0.3) {

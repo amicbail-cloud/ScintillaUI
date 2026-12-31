@@ -25,7 +25,7 @@ std::atomic<float> feet{0};
 std::atomic<bool> upright{false}, itemNamed{false};  // for the note below
 // Each hand reaching for a wall, left then right: how far it has got, a point on the wall, the way into it, and how
 // much the wall is one ahead.
-struct Reach { std::atomic<float> amount{0}, x{0}, y{0}, z{0}, east{0}, north{0}, ahead{0}; };
+struct Reach { std::atomic<float> amount{0}, x{0}, y{0}, z{0}, east{0}, north{0}, ahead{0}, low{0}; };
 Reach reach[2];
 std::atomic<int> storage{-1};                       // how the engine stores rotations, once a bone has shown it
 
@@ -223,7 +223,7 @@ const RE::BSFixedString& Joint(int side, int finger, int joint) {
 }
 
 // Reaches an arm out for something: the back twists and tips as told, the elbow takes up the distance,
-// and the hand comes down on it palm first, then turns in as it comes back to the hip.
+// and the hand comes in under it palm up, and carries it back to the hip on the palm.
 void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     TakePose t;
     {
@@ -263,9 +263,10 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(t.side);
     const Vec shoulder = place(kUpper), rest = place(kHand);
     const Vec toward = Unit(Flat(goal - shoulder, up), forward);
-    const Vec fingers = Unit(toward * (1.0 - t.travel) - up * (0.45 + 0.55 * t.travel), toward);
-    const Vec palm = Unit(up * -(1.0 - t.travel) - outward * t.travel, up * -1.0);
-    const Vec wrist = goal - fingers * 6.0 - palm * 3.0;
+    const Vec fingers = Unit(toward * (1.0 - t.travel) + forward * t.travel - up * (0.4 - 0.3 * t.travel), toward);
+    // Palm up. Reaching steeply down that means turned to face away from the body, hence the lean towards the thing.
+    const Vec palm = Unit(Flat(up + toward * (0.6 * (1.0 - t.travel)), fingers), up);
+    const Vec wrist = goal - fingers * 6.0 - palm * t.under;
     const Vec aim = rest + (wrist - rest) * s;
 
     Turn(tree, arm(kFore), Matrix(BendElbow(shoulder, place(kFore), rest, Length(aim - shoulder), forward)));
@@ -285,7 +286,8 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     const HandWays want{fingers, palm};
     Turn(tree, arm(kHand), Matrix(Axis(Between(ways(), want)), s));
 
-    // The fingers close round the thing, more at each joint.
+    // The fingers cup the thing, more at each joint, and less the bigger it is so they stay out of it.
+    const double cup = std::clamp(0.85 - (t.under - 1.5) * 0.07, 0.25, 0.8);
     const Vec across = Unit(Cross(fingers, palm), outward);
     constexpr double kClose[3] = {0.35, 0.9, 1.6};
     for (int finger = 0; finger < 4; ++finger) {
@@ -295,7 +297,7 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
             const int next = joint < 2 ? Find(tree, Joint(t.side, finger, joint + 1)) : -1;
             if (here >= 0 && next >= 0) {
                 const Vec now = Unit(Read(tree.bone[next].world.translate) - Read(tree.bone[here].world.translate));
-                const Vec curled = fingers + palm * (kClose[joint] * t.curl) + across * Dot(now, across);
+                const Vec curled = fingers + palm * (kClose[joint] * cup * t.curl) + across * Dot(now, across);
                 last = Point(now, Unit(curled));
             }
             if (here >= 0) Turn(tree, Joint(t.side, finger, joint), Matrix(last, 0.85 * s));
@@ -314,7 +316,8 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     const auto& goal = reach[side < 0 ? 0 : 1];
     const double amount = goal.amount.load(), infront = goal.ahead.load();
     if (amount < 0.01) return;
-    const double drop = 9.0 - 5.0 * infront;  // below the shoulder, less when bracing against a wall ahead
+    const double low = goal.low.load();       // crouched, the head is down by the shoulder, so the hand goes lower
+    const double drop = 9.0 + 11.0 * low - 5.0 * infront;  // below the shoulder, less when bracing against a wall ahead
     enum { kUpper, kFore, kTwist, kOuterTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
     static const RE::BSFixedString names[2][kCount] = {
         {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
@@ -355,7 +358,7 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     const Vec into = Unit({goal.east.load(), goal.north.load(), 0}, outward);
     const Vec wall{goal.x.load(), goal.y.load(), goal.z.load()};
     const Vec shoulder = place(kUpper), rest = place(kHand);
-    Vec target = shoulder + forward * kAhead - up * drop;
+    Vec target = shoulder + forward * (kAhead - 4.0 * low) - up * drop;
     target = target + into * (Dot(wall - target, into) - kPalm);
     const Vec aim = rest + (target - rest) * s;
 
@@ -522,6 +525,8 @@ void TouchStep(RE::PlayerCharacter& player, double dt, bool able, double speed) 
     // A wall ahead takes both hands, so the one beside is let go of.
     touch.Step(dt, free && !press.on, left, right);
 
+    static double crouched = 0;  // eases, so the hand does not jump as he drops
+    crouched = Approach(crouched, player.IsSneaking() ? 1.0 : 0.0, 6.0, dt);
     const Vec forward = Forward(heading), across = Right(heading);
     const auto& at = player.data.location;
     const double height = at.z + kFeelHigh - lower;
@@ -547,6 +552,7 @@ void TouchStep(RE::PlayerCharacter& player, double dt, bool able, double speed) 
         out.east = static_cast<float>(hand.into.x);
         out.north = static_cast<float>(hand.into.y);
         out.ahead = static_cast<float>(hand.ahead);
+        out.low = static_cast<float>(crouched);
         out.amount = static_cast<float>(hand.amount);
     }
 }
@@ -560,6 +566,8 @@ void ConfigurePose(bool leanOn, int headTracking, bool wallTouch, bool slopeLean
     leanWanted = leanOn;
     headMode = headTracking;
 }
+
+bool RotationsTransposed() { return storage.load() == 1; }
 
 void SetTakePose(const TakePose& pose) {
     std::scoped_lock lock{takeGuard};

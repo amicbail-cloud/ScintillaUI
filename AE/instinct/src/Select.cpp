@@ -3,6 +3,7 @@
 #include "LockOn.h"
 #include "Movement.h"
 #include "SelectCore.h"
+#include "GrabCore.h"
 #include "HeadCore.h"
 #include "Mods.h"
 #include "Live.h"
@@ -478,7 +479,13 @@ bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     switch (base->GetFormType()) {
         case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
         case Form::kBOOK: case Form::kMISC:
-            return Flat(player.data.location, ref.data.location) > handReach;
+        {
+            // Floor things ask him closer than shelves do. Told by the model's middle, as the pickup itself is.
+            const auto* model = ref.Get3D();
+            const double height = (model ? model->worldBound.center.z : ref.data.location.z) - player.data.location.z;
+            return Flat(player.data.location, ref.data.location) >
+                handReach * Grab::PickReach(height, 1.0) / Grab::kPickFlat;
+        }
         default:
             return false;
     }

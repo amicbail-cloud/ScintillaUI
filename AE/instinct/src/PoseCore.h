@@ -42,6 +42,18 @@ inline Mat AboutAxis(Vec a, double angle) {
              {t * a.x * a.z - s * a.y, t * a.y * a.z + s * a.x, t * a.z * a.z + c}}};
 }
 
+// How far a box with these half sizes reaches from its middle along a unit direction, turned as `rotate` says.
+// `transposed` is which way round the engine stores rotations.
+inline double Extent(const Mat& rotate, bool transposed, Vec half, Vec along) {
+    const double size[3] = {half.x, half.y, half.z};
+    double out = 0;
+    for (int axis = 0; axis < 3; ++axis) {
+        const auto at = [&](int i) { return transposed ? rotate[axis][i] : rotate[i][axis]; };
+        out += std::abs(at(0) * along.x + at(1) * along.y + at(2) * along.z) * size[axis];
+    }
+    return out;
+}
+
 // The game's headings: clockwise from +y seen from above.
 inline Vec Forward(double heading) { return {std::sin(heading), std::cos(heading), 0}; }
 inline Vec Right(double heading) { return {std::cos(heading), -std::sin(heading), 0}; }
