@@ -75,15 +75,29 @@ inline std::optional<Wall> FindWallAhead(std::optional<double> left, std::option
     return Wall{middle, slant};
 }
 
+// Running at a wall, the hands come up to meet it rather than waiting. By the time it is reached they may have slowed,
+// so what counts is how fast they were going a moment ago.
+inline constexpr double kBraceSpeed = 220.0, kBraceHold = 0.6;
+inline double RecentSpeed(double recent, double speed, double dt) { return std::max(speed, recent - 900.0 * dt); }
+
 // Both hands on the wall ahead.
 struct Press {
     bool on = false;
     double amount = 0;
     Wall wall;
     double seen = 0, lost = 0;
+    double hurry = 0;  // time left of a brace, while the hands come up quickly
 
-    void Step(double dt, bool able, std::optional<Wall> found) {
+    void Step(double dt, bool able, std::optional<Wall> found, bool rushing = false) {
         if (!able) found = std::nullopt;
+        hurry = std::max(0.0, hurry - dt);
+        if (rushing && found && !on) {
+            on = true;
+            wall = *found;
+            amount = 0;
+            seen = lost = 0;
+            hurry = kBraceHold;
+        }
         if (on && found) {
             lost = 0;
             const double k = 1 - std::exp(-10.0 * dt);
@@ -92,7 +106,7 @@ struct Press {
         } else if (on)
             lost += dt;
         const bool hold = on && able && lost < 0.2;
-        amount = Approach(amount, hold ? 1.0 : 0.0, hold ? 5.0 : 7.0, dt);
+        amount = Approach(amount, hold ? 1.0 : 0.0, hold ? (hurry > 0 ? 14.0 : 5.0) : 7.0, dt);
         if (on && !hold && amount < 0.02) on = false;
         if (on) return;
         if (!found) { seen = 0; return; }

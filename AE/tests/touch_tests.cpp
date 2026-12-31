@@ -86,6 +86,16 @@ int main() {
     for (int i = 0; i < 100; ++i) press.Step(0.02, false, wall(24));
     CHECK(!press.on && press.amount < 0.02);
 
+    // Running at a wall the hands go up at once, and quickly.
+    Press brace;
+    brace.Step(0.02, true, wall(40), true);
+    CHECK(brace.on && brace.amount > 0.2 && brace.hurry > 0);
+    for (int i = 0; i < 9; ++i) brace.Step(0.02, true, wall(30), false);
+    CHECK(brace.amount > 0.9);
+    for (int i = 0; i < 60; ++i) brace.Step(0.02, true, wall(30), false);
+    CHECK(brace.on && brace.hurry == 0);
+    CHECK(RecentSpeed(350, 0, 0.1) == 260 && RecentSpeed(0, 300, 0.1) == 300);
+
     // A hand moving from the wall beside to the one ahead goes between the two spots.
     const HandAt beside{1.0, {30, 10, 95}, {1, 0, 0}}, infront{1.0, {14, 30, 95}, {0, 1, 0}};
     CHECK(Blend({}, {}).amount == 0);

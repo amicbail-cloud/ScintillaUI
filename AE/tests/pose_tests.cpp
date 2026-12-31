@@ -131,6 +131,9 @@ int main() {
         seen.Checked(false);
         CHECK(!seen.shown);
     }
+    // Into a climb, back on the way down, nothing when barely moving, and never far.
+    CHECK(SlopeLean(0.3, 300) > 0 && SlopeLean(-0.3, 300) < 0 && SlopeLean(0.3, 0) == 0);
+    CHECK(SlopeLean(5, 300) == kMostClimb && SlopeLean(-5, 300) == -kMostDescent);
     std::printf("pose tests passed\n");
     return 0;
 }

@@ -74,6 +74,14 @@ inline Lean WantedLean(double speed, double turnRate, double acceleration) {
             std::clamp(0.05 * acceleration / kRunSpeed, -kMostPitch, kMostPitch)};
 }
 
+inline constexpr double kMostClimb = 0.14, kMostDescent = 0.09;
+
+// Into a climb, and back on the way down. `grade` is the height gained for each unit walked.
+inline double SlopeLean(double grade, double speed) {
+    if (!std::isfinite(grade) || !std::isfinite(speed)) return 0;
+    return std::clamp(0.3 * grade, -kMostDescent, kMostClimb) * std::clamp(speed / 100.0, 0.0, 1.0);
+}
+
 struct Look { double yaw = 0, pitch = 0; };  // radians: yaw clockwise from the body, pitch downwards
 
 inline constexpr double kHeadYaw = 1.047, kHeadGiveUp = 2.0, kHeadPitch = 0.5;

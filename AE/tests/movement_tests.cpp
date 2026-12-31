@@ -1,5 +1,6 @@
 #include "MoveCore.h"
 #include <cstdio>
+#include <utility>
 
 using namespace Scintilla::Movement;
 static int failures = 0;
@@ -48,6 +49,34 @@ int main() {
         CHECK(follow.Step(1.0, true, true, 0.1) == 0);         // the player is looking about
         CHECK(follow.Step(1.0, true, false, 0.5) == 0);        // and it waits again
         CHECK(follow.Step(1.0, false, false, 5.0) == 0);       // standing still
+    }
+    {
+        const Feel own = FeelFor(0), natural = FeelFor(1), quick = FeelFor(2), heavy = FeelFor(3);
+        CHECK(FeelFor(-3).start == 0 && FeelFor(9).start == heavy.start);
+        CHECK(quick.turn > natural.turn && natural.turn > heavy.turn && heavy.lean > natural.lean);
+        Pace pace;
+        CHECK(Length(pace.Step({0, 1}, own, dt)) == 1 && Length(pace.Step({0, 0}, own, dt)) == 0);  // as the game does
+        const auto reach = [&](const Feel& feel) {
+            Pace p;
+            double t = 0;
+            while (Length(p.Step({0, 1}, feel, dt)) < 1 && t < 3) t += dt;
+            double s = 0;
+            while (Length(p.Step({0, 0}, feel, dt)) > 0 && s < 3) s += dt;
+            return std::pair{t, s};
+        };
+        CHECK(reach(quick).first < reach(natural).first && reach(natural).first < reach(heavy).first);
+        CHECK(reach(quick).second < reach(natural).second && reach(natural).second < reach(heavy).second);
+        CHECK(reach(heavy).first < 1.0 && reach(heavy).second < 0.45);
+        pace.Reset();
+        const double first = Length(pace.Step({0, 1}, natural, dt));
+        CHECK(first >= kSetOff && first < 0.5);                             // sets off at a walk
+        for (int i = 0; i < 60; ++i) pace.Step({0, 1}, natural, dt);
+        CHECK(!pace.Braking() && pace.Step({0, 0}, natural, dt).y > 0.8 && pace.Braking());  // carries on
+        for (int i = 0; i < 60; ++i) pace.Step({0, 1}, natural, dt);
+        CHECK(pace.Step({0, -1}, natural, dt).y > -0.5);                    // drops to a walk to turn about
+        CHECK(Length(pace.Step({0, 0.2}, natural, dt)) <= 0.2 + 1e-9);      // never more than is pushed
+        const double held = Length(pace.Step({0, 1}, natural, 0.0));
+        CHECK(Length(pace.Step({0, 1}, natural, 0.0)) == held);             // asked twice in a frame, no faster
     }
     std::printf(failures ? "%d failed\n" : "movement tests passed\n", failures);
     return failures != 0;

@@ -225,7 +225,7 @@
           "id": "bSectionMovement:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Free movement, shoulder swap and third person scopes. Off leaves movement and camera as the game does them.",
+          "help": "Free movement, movement feel, shoulder swap and third person scopes. Off leaves movement and camera as the game does them.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -237,6 +237,21 @@
           "help": "In third person, run in any direction while the camera orbits freely. Aiming, locking on and attacking use the game's usual movement.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iMovementFeel:Main",
+          "text": "Movement feel",
+          "type": "dropdown",
+          "help": "How your character sets off, stops, turns and leans in third person. Natural builds up from a walk and takes a step to stop, Quick is snappier, Heavy has more weight. With a weapon out it needs free movement on.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Game's own",
+              "Natural",
+              "Quick",
+              "Heavy"
+            ]
           }
         },
         {
@@ -357,7 +372,7 @@
           "id": "bSectionHead:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Head tracking, leaning into turns and touching walls.",
+          "help": "Head tracking, leaning into turns and on slopes, and hands on walls.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -386,10 +401,28 @@
           }
         },
         {
+          "id": "bSlopeLean:Main",
+          "text": "Lean on slopes",
+          "type": "switcher",
+          "help": "Third person. The upper body leans into a climb and holds back on the way down.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "bWallTouch:Main",
           "text": "Touch nearby walls",
           "type": "switcher",
           "help": "Third person, with your weapon put away, standing or crouched: beside a wall your nearest hand rests on it, and facing one closely you put both hands to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bWallBrace:Main",
+          "text": "Brace against walls",
+          "type": "switcher",
+          "help": "Third person, weapon put away: run or sprint at a wall and both hands come up to meet it.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

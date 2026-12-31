@@ -1209,7 +1209,8 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     ReadSettings();
     if (enabled && noAutoAim) SetAutoAim(!aimingOn);
     ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100),
-        choice("bCameraFollow", 1) != 0);
+        choice("bCameraFollow", 1) != 0,
+        movementOn ? choice("iMovementFeel", 1) : 0);
     relaxedPull = movementOn ? std::clamp(choice("iRelaxedCamera", 40), 0, 100) : 0;
     meleeWanted = choice("bLockOnMelee", 1) != 0;
     leadShots = choice("bLeadShots", 1) != 0;
@@ -1220,7 +1221,8 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     panelView = std::clamp(choice("iAimPanelView", 2), 0, 3);
     panelZone = std::clamp(choice("iAimPanelZone", 2), 0, 7);
     ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
-        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0);
+        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0,
+        headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0);
     SelectOptions selecting;
     selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
     selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;

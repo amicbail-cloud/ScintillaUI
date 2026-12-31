@@ -12,7 +12,7 @@ namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::Pose;
 
-bool leanWanted = true, touchWanted = true, installed = false;
+bool leanWanted = true, touchWanted = true, slopeWanted = true, braceWanted = true, installed = false;
 int headMode = 1;
 
 // Written on the main thread, read by whichever thread updates the skeleton.
@@ -32,7 +32,7 @@ Lean lean;
 Look look;
 Touch touch;
 Press press;
-double lastYaw = 0, lastSpeed = 0, smoothedAcceleration = 0;
+double lastYaw = 0, lastSpeed = 0, smoothedAcceleration = 0, grade = 0, recentSpeed = 0;
 RE::NiPoint3 lastPlace;
 bool have = false;
 
@@ -381,22 +381,29 @@ std::optional<Wall> WallAhead(RE::PlayerCharacter& player, double heading, doubl
         Feel(player, heading, {0, 0, kFeelLow - lower}, forward), touching);
 }
 
+bool OnGround(RE::PlayerCharacter& player) {
+    const auto state = player.DoGetCharacterState();
+    return state != RE::IMovementState::CHARACTER_STATE::kJumping && state != RE::IMovementState::CHARACTER_STATE::kInAir;
+}
+
 // Empty hands, on foot or crouched, on the ground: whether there is a wall for them.
 void TouchStep(RE::PlayerCharacter& player, double dt, bool able, double speed) {
     constexpr std::uint32_t kSprinting = 0x100;
-    const auto state = player.DoGetCharacterState();
-    const bool free = able && touchWanted && !player.GetWeaponMagicDrawn() && speed < 420 &&
-        (player.moveMode & kSprinting) == 0 && state != RE::IMovementState::CHARACTER_STATE::kJumping &&
-        state != RE::IMovementState::CHARACTER_STATE::kInAir;
+    const bool empty = able && !player.GetWeaponMagicDrawn() && OnGround(player);
+    const bool free = empty && touchWanted && speed < 420 && (player.moveMode & kSprinting) == 0;
+    recentSpeed = RecentSpeed(recentSpeed, speed, dt);
+    const bool rushing = empty && braceWanted && recentSpeed > kBraceSpeed;
+    // Once braced, the hands stay while the wall is there: always with wall touching on, else just for a moment.
+    const bool reaching = free || rushing || (empty && press.on && (touchWanted || press.hurry > 0));
     const double heading = player.data.angle.z;
     const double lower = player.IsSneaking() ? kFeelCrouch : 0.0;
     std::optional<Wall> left, right, ahead;
+    if (reaching) ahead = WallAhead(player, heading, lower, press.on || rushing);
     if (free) {
-        ahead = WallAhead(player, heading, lower, press.on);
         left = WallBeside(player, heading, -1, lower);
         right = WallBeside(player, heading, 1, lower);
     }
-    press.Step(dt, free, ahead);
+    press.Step(dt, reaching, ahead, rushing);
     // A wall ahead takes both hands, so the one beside is let go of.
     touch.Step(dt, free && !press.on, left, right);
 
@@ -431,7 +438,9 @@ void TouchStep(RE::PlayerCharacter& player, double dt, bool able, double speed) 
 
 }
 
-void ConfigurePose(bool leanOn, int headTracking, bool wallTouch) {
+void ConfigurePose(bool leanOn, int headTracking, bool wallTouch, bool slopeLean, bool wallBrace) {
+    slopeWanted = slopeLean;
+    braceWanted = wallBrace;
     touchWanted = wallTouch;
     leanWanted = leanOn;
     headMode = headTracking;
@@ -477,7 +486,15 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         const double turnRate = std::remainder(yaw - lastYaw, 2.0 * std::numbers::pi) / dt;
         smoothedAcceleration = Approach(smoothedAcceleration, (speed - lastSpeed) / dt, 8.0, dt);
         lastSpeed = speed;
-        if (leanWanted && MovingFreely()) wantLean = WantedLean(speed, turnRate, smoothedAcceleration);
+        if (leanWanted && MovingFreely()) {
+            wantLean = WantedLean(speed, turnRate, smoothedAcceleration);
+            wantLean.roll *= MovementLean();
+            wantLean.pitch *= MovementLean();
+        }
+        // Weapon out or away, but not crouched (already bent) or aiming.
+        const bool footing = speed > 40 && OnGround(player);
+        grade = Approach(grade, footing ? std::clamp((place.z - lastPlace.z) / moved, -1.2, 1.2) : 0.0, 4.0, dt);
+        if (slopeWanted && !player.IsSneaking() && !FacingForAction()) wantLean.pitch += SlopeLean(grade, speed);
         // Not while facing the camera to shoot: the game is already aiming the body there.
         if (headMode != 0 && !FacingForAction()) {
             // Someone talking comes first, then what the prompt names, then (if curious) something passed by.
@@ -499,6 +516,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     } else {
         lastSpeed = 0;
         smoothedAcceleration = 0;
+        grade = 0;
     }
     TouchStep(player, dt, able && have, lastSpeed);
     lastYaw = yaw;
@@ -529,6 +547,7 @@ void ResetPose() {
     touch = {};
     press = {};
     for (auto& hand : reach) hand.amount = 0;
+    grade = recentSpeed = 0;
     have = false;
 }
 }

@@ -25,6 +25,9 @@ bool installed = false, lateHooked = false;
 Mode mode = Mode::Off;
 AttackHold attack;
 Bounce bounce;
+Pace pace;
+Feel feel;
+bool walking = false;         // weapon away, third person: the game moves them, we only set the pace
 
 // The orbit while it is ours: x is the camera's heading in the world, y its pitch relative to the character.
 RE::NiPoint2 orbit{};
@@ -172,20 +175,34 @@ void Restore() {
     remapped = false;
 }
 
-// The game is told "forward", as hard as the stick is pushed; where to is decided by turning the body.
+// With a weapon out the game is told "forward", as hard as the stick is pushed; where to is decided by turning the body.
+// With it away only the strength of the push changes. Either way the pace is the chosen feel's.
 void Remap(RE::PlayerCharacter& player, double dt) {
     Restore();
     auto* controls = RE::PlayerControls::GetSingleton();
-    if (!controls || mode != Mode::Free) return;
+    if (!controls || (mode != Mode::Free && !walking)) { pace.Reset(); return; }
     stick = bounce.Filter({controls->data.moveInputVec.x, controls->data.moveInputVec.y}, dt);
-    if (!Running(player)) return;
-    double drive = 0;
-    if (Length(stick) > kDeadZone) {
-        const double turn = WrapAngle(cameraYaw + std::atan2(stick.x, stick.y) - player.data.angle.z);
-        drive = Drive(Length(stick), turn, InAir(player));
+    const bool free = Running(player);
+    if (!free && !walking) return;
+    const bool inAir = InAir(player);
+    Stick paced = stick;
+    if (inAir) pace.Reset();  // nothing to set off from or brake against
+    else paced = pace.Step(stick, feel, dt);
+    RE::NiPoint2 wantedInput{};
+    if (free) {
+        double drive = 0;
+        if (Length(stick) > kDeadZone) {
+            const double turn = WrapAngle(cameraYaw + std::atan2(stick.x, stick.y) - player.data.angle.z);
+            drive = Drive(Length(paced), turn, inAir);
+        } else if (pace.Braking())
+            drive = Length(paced);  // straight on to a stop
+        wantedInput = {0.0F, static_cast<float>(drive)};
+    } else {
+        if (!(feel.start > 0) || inAir || (Length(stick) <= kDeadZone && !pace.Braking())) return;
+        wantedInput = {static_cast<float>(paced.x), static_cast<float>(paced.y)};
     }
     taken = controls->data.moveInputVec;
-    given = {0.0F, static_cast<float>(drive)};
+    given = wantedInput;
     controls->data.moveInputVec = given;
     remapped = true;
 }
@@ -196,7 +213,8 @@ void ControlsOutput(RE::IMovementPlayerControls* self, std::uint32_t id, RE::Pla
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (player) Remap(*player, 0.0);
     outputOriginal(self, id, output);
-    if (!player || !Running(*player) || Length(stick) > kDeadZone || std::abs(output.movementSpeed) > 1.0F) return;
+    if (!player || !Running(*player) || Length(stick) > kDeadZone) return;
+    if (std::abs(output.movementSpeed) > 1.0F && !pace.Braking()) return;
     output.rotationSpeed.z = 0.0F;
     output.targetAngle.z = player->data.angle.z;
 }
@@ -211,7 +229,7 @@ void Modify(RE::Actor* actor, float delta, RE::NiPoint3& move, RE::NiPoint3& ang
     if (Length(stick) <= kDeadZone) { angle.z = 0; return; }
     const double turn = WrapAngle(*camera + std::atan2(stick.x, stick.y) - player->data.angle.z);
     const Gait gait{(player->moveMode & kSprintingBit) != 0, InAir(*player)};
-    angle.z = static_cast<float>(TurnStep(turn, delta, gait, turnSpeed));
+    angle.z = static_cast<float>(TurnStep(turn, delta, gait, turnSpeed * feel.turn));
 }
 
 // Out of the combat stance the game runs the way the body faces, rather than strafing.
@@ -281,12 +299,15 @@ void KeepView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, const Sc
     state->freeRotation.x += static_cast<float>(error * 0.4);
 }
 
-void ConfigureMovement(bool enabled, int turnSpeedPercent, bool cameraFollows) {
+void ConfigureMovement(bool enabled, int turnSpeedPercent, bool cameraFollows, int feelChoice) {
     wanted = enabled;
     followWanted = cameraFollows;
     turnSpeed = std::clamp(turnSpeedPercent, 25, 300) / 100.0;
-    spdlog::info("Movement: {} (turn speed {}%)", wanted ? "on" : "off", turnSpeedPercent);
+    feel = FeelFor(feelChoice);
+    spdlog::info("Movement: {} (turn speed {}%, feel {})", wanted ? "on" : "off", turnSpeedPercent, feelChoice);
 }
+
+double MovementLean() { return feel.lean; }
 
 void InstallMovement() {
     if (installed) return;
@@ -309,6 +330,7 @@ void InstallMovement() {
 
 void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool menu) {
     Restore();
+    if (menu) { walking = false; pace.Reset(); }
     if (!installed || menu) return;  // a menu leaves everything as it was
     const double dt = std::clamp<double>(delta, 0.0, 0.1);
     auto* controls = RE::PlayerControls::GetSingleton();
@@ -374,7 +396,14 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
         spdlog::info("Movement: {}", mode == Mode::Free ? "free" : mode == Mode::Strafe ? "facing the camera" : "off");
     }
     wasSheathed = !s.weaponOut;
-    if (mode != Mode::Free) { follow.quiet = 0; leftAt = orbit; return; }
+    frozen = Forced(player);
+    walking = controls && s.thirdPerson && s.able && !s.weaponOut && !frozen;
+    if (mode != Mode::Free) {
+        follow.quiet = 0;
+        leftAt = orbit;
+        Remap(player, dt);
+        return;
+    }
 
     if (const auto heading = CameraHeading()) {
         cameraYaw = *heading;
@@ -387,7 +416,6 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     }
     leftAt = orbit;
     viewPitch = player.data.angle.x + orbit.y;
-    frozen = Forced(player);
     Remap(player, dt);
 }
 
@@ -405,5 +433,7 @@ void ResetMovement() {
     wasSheathed = true;
     attack.Reset();
     bounce.Reset();
+    pace.Reset();
+    walking = false;
 }
 }
