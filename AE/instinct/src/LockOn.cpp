@@ -1243,6 +1243,8 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     grabbing.enabled = choice("bSectionGrab", 1) != 0;
     grabbing.needFreeHand = choice("iGrabTwoHanded", 0) == 1;
     grabbing.reach = std::clamp(choice("iGrabReach", 100), 60, 160) / 100.0;
+    grabbing.speed = std::clamp(choice("iGrabSpeed", 100), 50, 200) / 100.0;
+    grabbing.bend = std::clamp(choice("iGrabBend", 100), 50, 200) / 100.0;
     ConfigureGrab(grabbing);
     SetSelectReach(grabbing.enabled && choice("bGrabNear", 1) != 0 ? Grab::kReachFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);

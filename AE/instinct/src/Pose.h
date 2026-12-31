@@ -20,7 +20,7 @@ struct TakePose {
     double x = 0, y = 0, z = 0;  // what the hand is bound for, in the world
     double travel = 0;         // 0 reaching out, 1 at the hip
     double twist = 0;          // of the upper body towards it, radians clockwise
-    double lean = 0;           // of the back over towards it, radians; below zero leans back
+    double lean = 0;           // of the back over towards it, radians
     double toward = 0;         // the way the thing lies, a world heading
     double curl = 0;           // how closed the fingers are
 };

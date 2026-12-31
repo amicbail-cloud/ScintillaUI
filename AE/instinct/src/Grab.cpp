@@ -36,7 +36,11 @@ struct Job {
     bool taken = false;      // it is in the pack
     double t = 0;
     bool moved = false;      // the model has been moved
+    bool told = false;       // how the hand did is in the log
     RE::NiPoint3 home{}, offset{}, start{};  // the model's own place, and its middle
+    RE::NiPoint3 stood{}, placed{};          // where the player started, and where the model was last put
+    // The physics taken off the model while it rides the hand, to go back on.
+    std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, RE::NiPointer<RE::NiCollisionObject>>> physics;
 };
 std::optional<Job> job;
 bool taking = false;  // the game's own call is being made now
@@ -82,16 +86,43 @@ void Place(RE::NiAVObject& node, const RE::NiPoint3& local) {
     node.Update(update);
 }
 
+// While a model has its physics, every update puts it back where the physics has it, so it cannot be moved by hand.
+void SetAside(Job& j, RE::NiAVObject& object, int depth = 0) {
+    if (object.collisionObject) {
+        j.physics.emplace_back(RE::NiPointer<RE::NiAVObject>{ &object }, object.collisionObject);
+        object.collisionObject.reset();
+    }
+    if (auto* node = object.IsNode(); node && depth < 8)
+        for (auto& child : node->children)
+            if (child) SetAside(j, *child, depth + 1);
+}
+
+// Always before the game takes the thing or unloads it, or its body is left behind in the world.
+void GiveBack(Job& j) {
+    for (auto& [object, collision] : j.physics) object->collisionObject = collision;
+    j.physics.clear();
+}
+
 void PutBack(const Job& j) {
     const auto ref = j.ref.get();
     if (!j.moved || !ref || ref->IsDisabled() || ref->IsDeleted()) return;
     if (auto* node = Model(*ref)) Place(*node, j.home);
 }
 
+// The game's own crouch. Setting it changes the state; the animation has to be told to move.
+void Crouch(RE::PlayerCharacter& player, bool down) {
+    if (player.IsSneaking() == down) return;
+    player.SetSneaking(down);
+    static const RE::BSFixedString rise{ "sneakStop" }, duck{ "sneakStart" };
+    const bool played = player.NotifyAnimationGraphImpl(down ? duck : rise);
+    spdlog::info("Grab: {} (animation {})", down ? "crouching" : "standing up", played ? "taken" : "refused");
+}
+
 // The pickup the game asked for, made now.
 void Take(Job& j) {
     if (j.taken) return;
     j.taken = true;
+    GiveBack(j);
     const auto ref = j.ref.get();
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!ref || !player || ref->IsDisabled() || ref->IsDeleted()) return;
@@ -104,7 +135,8 @@ void Take(Job& j) {
 
 void End(RE::PlayerCharacter* player) {
     if (!job) return;
-    if (job->crouched && player && player->IsSneaking()) player->SetSneaking(false);
+    GiveBack(*job);
+    if (job->crouched && player) Crouch(*player, false);
     SetTakePose({});
     job.reset();
 }
@@ -143,8 +175,15 @@ bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObje
         dx * std::cos(heading) - dy * std::sin(heading));
     if (hand == Hand::None) { NoHands(); return true; }
 
-    if (job) Finish(player, "another was picked");
+    // Already down for the last one: stay down for this, and stand after it.
+    const bool down = job && job->crouched;
+    if (job) {
+        job->crouched = false;
+        Finish(player, "another was picked");
+    }
     Job j;
+    j.crouched = down;
+    j.stood = at;
     j.ref = ref->GetHandle();
     j.id = ref->GetFormID();
     j.take = takes[static_cast<std::size_t>(kind)];
@@ -159,7 +198,7 @@ bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObje
     j.start = middle;
     job = j;
     if (j.crouch) {
-        player->SetSneaking(true);
+        Crouch(*player, true);
         job->crouched = true;
     }
     spdlog::info("Grab: {:08X} '{}', {} hand, {:.0f} off, {:.0f} up{}", j.id, ref->GetDisplayFullName(),
@@ -260,10 +299,12 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
         return;
     }
     const auto& at = player.data.location;
-    const double flat = std::hypot(job->start.x - at.x, job->start.y - at.y);
-    if (!job->taken && flat > kReachFlat * wanted.reach + 60.0) { Finish(&player, "walked away"); return; }
+    if (!job->taken && std::hypot(at.x - job->stood.x, at.y - job->stood.y) > 30.0) {
+        Finish(&player, "walked off");
+        return;
+    }
 
-    job->t += std::clamp<double>(delta, 0.0, 0.05);
+    job->t += std::clamp<double>(delta, 0.0, 0.05) * wanted.speed;
     const auto now = Timeline(job->t, job->crouch);
     if (now.phase == Phase::Done) { Take(*job); End(&player); return; }
     if (now.phase == Phase::Return) Take(*job);
@@ -286,8 +327,7 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     pose.curl = now.curl;
     pose.toward = std::atan2(item.x - at.x, item.y - at.y);
     pose.twist = std::clamp(std::remainder(pose.toward - heading, 2.0 * std::numbers::pi), -1.0, 1.0) * (1.0 - now.travel);
-    pose.lean = Lean(std::hypot(item.x - at.x, item.y - at.y), item.z - at.z,
-        player.IsSneaking() ? kCrouchedChest : kChest);
+    pose.lean = BendFor(item.z - at.z, player.IsSneaking()) * wanted.bend;
     SetTakePose(pose);
 
     // Once gripped, the model rides the hand. It eases on to it rather than jumping.
@@ -298,14 +338,28 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     const Vec palm = hand.wrist + hand.fingers * 7.0 + hand.palm * 3.0;
     const Vec middle = item + (palm - item) * Grab::Ease(now.travel * 4.0);
     const auto& above = node->parent->world.translate;
+    if (job->moved && !job->told && now.phase == Phase::Carry && now.travel > 0.3) {
+        job->told = true;
+        const auto& is = node->world.translate;
+        const double drift = std::hypot(is.x - job->placed.x, is.y - job->placed.y, is.z - job->placed.z);
+        spdlog::info("Grab: model {} ({:.1f} off where it was put), {} physics parts set aside",
+            drift < 2.0 ? "rode the hand" : "was moved back", drift, job->physics.size());
+    }
+    if (!job->moved) {
+        const Vec short_by = palm - item;
+        spdlog::info("Grab: hand {:.0f} from it at the grip", std::hypot(short_by.x, short_by.y, short_by.z));
+        SetAside(*job, *node);
+    }
     Place(*node, {static_cast<float>(middle.x) - job->offset.x - above.x,
         static_cast<float>(middle.y) - job->offset.y - above.y,
         static_cast<float>(middle.z) - job->offset.z - above.z});
+    job->placed = node->world.translate;
     job->moved = true;
 }
 
 void ResetGrab() {
     // A load: what was in hand belongs to the game being left.
+    if (job) GiveBack(*job);
     job.reset();
     SetTakePose({});
 }

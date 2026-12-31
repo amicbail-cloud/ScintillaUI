@@ -9,6 +9,8 @@ namespace Scintilla::Plugin {
 struct GrabOptions {
     bool enabled = true;
     bool needFreeHand = false;  // with both hands on a weapon nothing is looted
+    double speed = 1.0;  // of the whole motion
+    double bend = 1.0;   // of how far the back tips
     double reach = 1.0;         // how far off a thing can be, against the standard
 };
 void ConfigureGrab(const GrabOptions& chosen);

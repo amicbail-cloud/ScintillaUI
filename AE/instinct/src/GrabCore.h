@@ -1,7 +1,8 @@
 #pragma once
-// Picking a thing up by hand: which hand does it, how far off it can be, how the motion runs and how far the back has to
-// bend. Plain maths, no game types. The idea follows the Skyrim mod Animated Interactions; the code is our own.
+// Picking a thing up by hand: which hand does it, how far off it can be, how the motion runs and how far the back
+// bends. Plain maths, no game types. The idea follows the Skyrim mod Animated Interactions; the code is our own.
 #include "PoseCore.h"
+#include <array>
 #include <numbers>
 
 namespace Scintilla::Grab {
@@ -31,15 +32,16 @@ inline Hand Choose(Held held, bool needFreeHand, double itemRightOfMiddle) {
 }
 
 // In game units from the middle of the character and the soles of the feet.
-inline constexpr double kReachFlat = 80.0, kReachUp = 170.0, kReachDown = 40.0;
+inline constexpr double kReachFlat = 58.0,  // about an arm's length
+     kReachUp = 170.0, kReachDown = 40.0;
 inline constexpr double kFront = 1.9;   // radians either side of ahead
-inline constexpr double kFloor = 45.0;  // lower than this is picked up crouching
+inline constexpr double kFloor = 28.0;  // lower than this, shin height and under, is picked up crouching
 
 inline bool Reachable(double flat, double height, double angle, double scale) {
     return flat <= kReachFlat * scale && height <= kReachUp && height >= -kReachDown && std::abs(angle) <= kFront;
 }
 
-inline constexpr double kCrouchTime = 0.3, kReachTime = 0.4, kGripTime = 0.12, kCarryTime = 0.45, kReturnTime = 0.3;
+inline constexpr double kCrouchTime = 0.55, kReachTime = 0.8, kGripTime = 0.2, kCarryTime = 0.75, kReturnTime = 0.45;
 
 enum class Phase { Crouch, Reach, Grip, Carry, Return, Done };
 struct At {
@@ -70,39 +72,27 @@ inline At Timeline(double t, bool crouching) {
     return {Phase::Done, 0, 1, 0};
 }
 
-inline constexpr double kMostBend = 1.1;  // radians
+// How far the back tips, in radians, by how high the thing is above the feet and nothing else: it is never folded
+// further to make up distance. Straight lines between the heights, so there is no jump from one angle to the next.
+struct Mark {
+    double height, degrees;
+};
+inline constexpr std::array<Mark, 3> kStanding{{{38, 40}, {56, 25}, {85, 0}}};  // knee, hip, chest
+inline constexpr std::array<Mark, 2> kCrouched{{{28, 20}, {55, 0}}};            // the crouch does most of it
 
-// The bend over, worked out the way Animated Interactions does it: the back tips by the angle the thing sits below the
-// chest, or leans back a little for something above it.
-inline constexpr double kChest = 64.0, kCrouchedChest = 44.0;  // above the feet
-inline constexpr double kMostOver = std::numbers::pi / 3, kMostBack = std::numbers::pi / 6;
-
-inline double Lean(double flat, double height, double chest) {
-    const double below = chest - height;
-    const double angle = std::asin(std::min(1.0, std::abs(below) / std::max(flat, 1.0)));
-    return below > 0 ? std::min(angle, kMostOver) : -std::min(angle, kMostBack);
+template <std::size_t N>
+double Along(const std::array<Mark, N>& marks, double height) {
+    double degrees = marks.front().degrees;
+    for (std::size_t i = 1; i < N; ++i)
+        if (height > marks[i - 1].height) {
+            const auto& a = marks[i - 1];
+            const auto& b = marks[i];
+            degrees = a.degrees + (b.degrees - a.degrees) * std::min(1.0, (height - a.height) / (b.height - a.height));
+        }
+    return degrees;
 }
 
-// What the back does: that, or further over where the arm cannot otherwise reach.
-inline double BackBend(double lean, double needed) { return needed > 0 ? std::max(lean, needed) : lean; }
-
-// The least forward bend about `pivot`, towards the target, that brings the shoulder within `reach` of it; failing
-// that, the bend that brings it nearest.
-inline double Bend(Vec pivot, Vec shoulder, Vec target, double reach) {
-    const double dx = target.x - pivot.x, dy = target.y - pivot.y;
-    if (std::hypot(dx, dy) < 1e-3) return 0;
-    const Vec axis = Pose::Right(std::atan2(dx, dy));
-    double best = 0, nearest = Pose::Length(target - shoulder);
-    for (int step = 0; step * 0.05 <= kMostBend + 1e-9; ++step) {
-        const double angle = step * 0.05;
-        const Vec moved = pivot + Pose::Apply(Pose::AboutAxis(axis, -angle), shoulder - pivot);
-        const double distance = Pose::Length(target - moved);
-        if (distance <= reach) return angle;
-        if (distance < nearest - 1e-9) {
-            nearest = distance;
-            best = angle;
-        }
-    }
-    return best;
+inline double BendFor(double height, bool crouched) {
+    return (crouched ? Along(kCrouched, height) : Along(kStanding, height)) * std::numbers::pi / 180.0;
 }
 }

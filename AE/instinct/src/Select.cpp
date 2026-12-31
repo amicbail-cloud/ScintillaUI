@@ -467,6 +467,11 @@ bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
 // A loose thing too far off for the hand to get to.
 bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     if (!(handReach > 0)) return false;
+    // Only where a hand is going to do the taking: in first person and in power armor things are picked up as ever.
+    const auto* camera = RE::PlayerCamera::GetSingleton();
+    if (!camera || !camera->currentState || camera->currentState->id.get() != RE::CameraStates::k3rdPerson ||
+        RE::PowerArmor::ActorInPowerArmor(player))
+        return false;
     const auto* base = ref.GetObjectReference();
     if (!base) return false;
     using Form = RE::ENUM_FORM_ID;

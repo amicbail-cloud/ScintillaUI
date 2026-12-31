@@ -222,7 +222,7 @@ const RE::BSFixedString& Joint(int side, int finger, int joint) {
     return all[side < 0 ? 0 : 1][finger][joint];
 }
 
-// Reaches an arm out for something: the back twists and bends as far as it has to, the elbow takes up the distance,
+// Reaches an arm out for something: the back twists and tips as told, the elbow takes up the distance,
 // and the hand comes down on it palm first, then turns in as it comes back to the hip.
 void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     TakePose t;
@@ -247,14 +247,14 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     const Mat twist = AboutAxis(up, -t.twist * s / 2);
     Turn(tree, spine1, twist);
     Turn(tree, spine2, twist);
-    const Vec pivot = Read(tree.bone[base].world.translate);
-    const double length = Length(place(kFore) - place(kUpper)) + Length(place(kHand) - place(kFore));
-    const double needed = Scintilla::Grab::Bend(pivot, place(kUpper), goal, length * 0.92);
-    const double bend = Scintilla::Grab::BackBend(t.lean, needed) * s * (1.0 - t.travel);
-    if (std::abs(bend) > 0.002) {
+    const double bend = t.lean * s * (1.0 - t.travel);
+    if (bend > 0.002) {
         const Mat half = AboutAxis(Right(t.toward), -bend / 2);
         Turn(tree, spine1, half);
         Turn(tree, spine2, half);
+        // The other arm goes on hanging as it did, rather than swinging back with the chest.
+        const auto& other = ArmBone(-t.side, kUpper);
+        if (Find(tree, other) >= 0) Turn(tree, other, AboutAxis(Right(t.toward), bend));
     }
 
     const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(t.side);

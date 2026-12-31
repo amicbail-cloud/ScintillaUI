@@ -581,6 +581,30 @@
             "max": 160,
             "step": 10
           }
+        },
+        {
+          "id": "iGrabSpeed:Main",
+          "text": "Pickup speed (%)",
+          "type": "slider",
+          "help": "How fast the whole reach goes. Lower is slower.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
+          }
+        },
+        {
+          "id": "iGrabBend:Main",
+          "text": "Bend amount (%)",
+          "type": "slider",
+          "help": "How far the back tips towards an item. The angle depends on how high the item is.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
+          }
         }
       ]
     },
