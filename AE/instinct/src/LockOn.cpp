@@ -4,6 +4,8 @@
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
+#include "Grab.h"
+#include "GrabCore.h"
 #include "Cover.h"
 #include "Scope.h"
 #include "LockOnCore.h"
@@ -1116,6 +1118,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         const bool menu = BlockingMenu();
         CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
         PoseStep(*player, delta, menu);
+        GrabStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
         DamageStep();
     });
@@ -1236,6 +1239,12 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     selecting.circleSize = std::clamp(choice("iSelectCircleSize", 100), 50, 300) / 100.0;
     selecting.aim = std::clamp(choice("iSelectAim", 100), 50, 200) / 100.0;
     ConfigureSelect(selecting);
+    GrabOptions grabbing;
+    grabbing.enabled = choice("bSectionGrab", 1) != 0;
+    grabbing.needFreeHand = choice("iGrabTwoHanded", 0) == 1;
+    grabbing.reach = std::clamp(choice("iGrabReach", 100), 60, 160) / 100.0;
+    ConfigureGrab(grabbing);
+    SetSelectReach(grabbing.enabled && choice("bGrabNear", 1) != 0 ? Grab::kReachFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
     ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),
@@ -1253,6 +1262,7 @@ void InstallLockOn() {
     InstallMovement();  // after the shoulder swap, so it runs around it
     InstallPose();
     InstallSelect();
+    InstallGrab();
     InstallEffects();
     ReadSettings();
     spdlog::info("Lock-on: ready");
@@ -1263,6 +1273,7 @@ void ResetLockOn() {
     ResetMovement();
     ResetPose();
     ResetCover();
+    ResetGrab();
     ResetSelect();
     ResetScope();
     ResetEffects();

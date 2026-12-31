@@ -4,6 +4,8 @@
 namespace RE {
 class PlayerCharacter;
 class NiPoint3;
+class TESObjectREFR;
+template <class T> class NiPointer;
 }
 
 namespace Scintilla::Plugin {
@@ -25,6 +27,10 @@ void ResetSelect();
 void RestorePick();     // puts the game's crosshair reach back, as when a menu opens
 void ClearCircles();    // takes every circle down at once, as when a menu opens
 bool CirclesShowing();  // the overlay has to stay up while there are any
+// What the game's prompt names, whether or not the pick is being changed.
+RE::NiPointer<RE::TESObjectREFR> PromptTarget();
+// Loose things further off than this are not offered, so that they can be picked up by hand; 0 for no limit.
+void SetSelectReach(double flat);
 // Where the thing named by the prompt is, if there is one.
 std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player);
 // Someone close by who is talking to the character, as a point to look at.

@@ -1,4 +1,5 @@
 #pragma once
+#include "PoseCore.h"
 
 namespace RE {
 class PlayerCharacter;
@@ -11,4 +12,21 @@ void ConfigurePose(bool lean, int headTracking, bool wallTouch, bool slopeLean, 
 void InstallPose();
 void PoseStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetPose();
+
+// A hand reaching for something and bringing it back. The back bends and twists to suit.
+struct TakePose {
+    double arm = 0;            // 0 where the animation has the arm, 1 where this puts it
+    int side = -1;             // -1 left, 1 right
+    double x = 0, y = 0, z = 0;  // what the hand is bound for, in the world
+    double travel = 0;         // 0 reaching out, 1 at the hip
+    double twist = 0;          // of the upper body towards it, radians clockwise
+    double curl = 0;           // how closed the fingers are
+};
+void SetTakePose(const TakePose& pose);
+// Where that hand has got to, for what it carries.
+struct HandSpot {
+    bool known = false;
+    Scintilla::Pose::Vec wrist, fingers, palm;
+};
+HandSpot TakingHand();
 }

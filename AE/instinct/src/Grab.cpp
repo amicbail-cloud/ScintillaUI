@@ -1,0 +1,310 @@
+#include "PluginState.h"
+#include "Grab.h"
+#include "GrabCore.h"
+#include "Pose.h"
+#include "Select.h"
+#include "Movement.h"
+#include "Live.h"
+
+// How it works. The game is about to put a loose item in the pack when its base form's Activate is called. That call is
+// held back while the character reaches for the item, the item's model rides the hand to the hip, and then the call is
+// made. Anything that gets in the way makes it at once, so a thing asked for is never lost. Holding the pickup until
+// the hand arrives follows Animated Interactions for Skyrim (github.com/Monitor221hz/skyrim-animated-interactions-ng);
+// no code is taken from it.
+namespace Scintilla::Plugin {
+namespace {
+using namespace Scintilla::Grab;
+
+GrabOptions wanted;
+bool installed = false;
+
+using TakeFn = bool (*)(RE::TESForm*, RE::TESObjectREFR*, RE::TESObjectREFR*, RE::TESBoundObject*, std::int32_t);
+constexpr std::size_t kActivateSlot = 0x40;  // TESForm::Activate
+constexpr std::size_t kKinds = 8;
+std::array<TakeFn, kKinds> takes{};
+
+struct Job {
+    RE::ObjectRefHandle ref;
+    std::uint32_t id = 0;
+    TakeFn take = nullptr;
+    RE::TESForm* base = nullptr;
+    RE::TESBoundObject* object = nullptr;
+    std::int32_t count = 1;
+    int side = -1;
+    bool crouch = false;     // the motion starts by crouching
+    bool crouched = false;   // we did the crouching, so we stand them up again
+    bool taken = false;      // it is in the pack
+    double t = 0;
+    bool moved = false;      // the model has been moved
+    RE::NiPoint3 home{}, offset{}, start{};  // the model's own place, and its middle
+};
+std::optional<Job> job;
+bool taking = false;  // the game's own call is being made now
+
+bool ThirdPerson() {
+    const auto* camera = RE::PlayerCamera::GetSingleton();
+    return camera && camera->currentState && camera->currentState->id.get() == RE::CameraStates::k3rdPerson;
+}
+
+Held InHand(RE::PlayerCharacter& player) {
+    WeaponTraits traits = Scintilla::Live::HeldTraits();
+    traits.drawn = player.GetWeaponMagicDrawn();
+    return HeldKind(traits);
+}
+
+void NoHands() {
+    static std::chrono::steady_clock::time_point last{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds(1)) return;
+    last = now;
+    RE::SendHUDMessage::ShowHUDMessage("No hands free", nullptr, false, false);
+}
+
+// Both hands are on the weapon and the player has asked for one to be free first.
+bool Blocked(RE::PlayerCharacter& player) {
+    return wanted.enabled && wanted.needFreeHand && ThirdPerson() && !RE::PowerArmor::ActorInPowerArmor(player) &&
+        InHand(player) == Held::TwoHanded;
+}
+
+// The model is moved, never the reference, so a save or a failed pickup leaves the thing where it lay.
+RE::NiAVObject* Model(RE::TESObjectREFR& ref) {
+    auto* node = ref.Get3D();
+    if (!node || !node->parent) return nullptr;
+    const auto& above = node->parent->world;
+    for (int i = 0; i < 3; ++i)
+        if (std::abs(above.rotate.entry[i][i] - 1.0F) > 0.01F) return nullptr;  // only under an unturned parent
+    return std::abs(above.scale - 1.0F) < 0.01F ? node : nullptr;
+}
+
+void Place(RE::NiAVObject& node, const RE::NiPoint3& local) {
+    node.local.translate = local;
+    RE::NiUpdateData update;
+    node.Update(update);
+}
+
+void PutBack(const Job& j) {
+    const auto ref = j.ref.get();
+    if (!j.moved || !ref || ref->IsDisabled() || ref->IsDeleted()) return;
+    if (auto* node = Model(*ref)) Place(*node, j.home);
+}
+
+// The pickup the game asked for, made now.
+void Take(Job& j) {
+    if (j.taken) return;
+    j.taken = true;
+    const auto ref = j.ref.get();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!ref || !player || ref->IsDisabled() || ref->IsDeleted()) return;
+    taking = true;
+    const bool done = j.take(j.base, ref.get(), player, j.object, j.count);
+    taking = false;
+    if (!done) PutBack(j);
+    spdlog::info("Grab: {:08X} {}", j.id, done ? "taken" : "not taken by the game");
+}
+
+void End(RE::PlayerCharacter* player) {
+    if (!job) return;
+    if (job->crouched && player && player->IsSneaking()) player->SetSneaking(false);
+    SetTakePose({});
+    job.reset();
+}
+
+void Finish(RE::PlayerCharacter* player, const char* why) {
+    if (!job) return;
+    spdlog::info("Grab: finished early ({})", why);
+    Take(*job);
+    End(player);
+}
+
+// Whether to act a pickup out. True if the game's call has been dealt with.
+bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObject* object, std::int32_t count) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !wanted.enabled || !ThirdPerson() || player->lifeState != 0 || player->knockState != 0 ||
+        player->IsSwimming() || player->interactingState != static_cast<RE::INTERACTING_STATE>(0) ||
+        RE::PowerArmor::ActorInPowerArmor(*player))
+        return false;
+    // Only what the player is being offered: scripts and other mods hand things over as they always did.
+    const auto offered = PromptTarget();
+    if (!offered || offered.get() != ref) return false;
+    if (job && job->id == ref->GetFormID()) return true;  // already on its way
+    if (Blocked(*player)) { NoHands(); return true; }
+    const auto pad = Scintilla::Live::ReadPadAim();
+    if (FacingForAction() || (player->GetWeaponMagicDrawn() && (pad.aim || pad.attack))) return false;  // busy: at once
+    const auto* node = Model(*ref);
+    if (!node) return false;
+
+    const auto& at = player->data.location;
+    const RE::NiPoint3 middle = node->worldBound.center;
+    const double dx = middle.x - at.x, dy = middle.y - at.y, heading = player->data.angle.z;
+    const double flat = std::hypot(dx, dy), height = middle.z - at.z;
+    const double angle = std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
+    if (!Reachable(flat, height, angle, wanted.reach)) return false;
+    const Hand hand = Choose(InHand(*player), wanted.needFreeHand,
+        dx * std::cos(heading) - dy * std::sin(heading));
+    if (hand == Hand::None) { NoHands(); return true; }
+
+    if (job) Finish(player, "another was picked");
+    Job j;
+    j.ref = ref->GetHandle();
+    j.id = ref->GetFormID();
+    j.take = takes[static_cast<std::size_t>(kind)];
+    j.base = base;
+    j.object = object;
+    j.count = count;
+    j.side = hand == Hand::Left ? -1 : 1;
+    j.crouch = height < kFloor && !player->IsSneaking();
+    j.home = node->local.translate;
+    j.offset = {middle.x - node->world.translate.x, middle.y - node->world.translate.y,
+        middle.z - node->world.translate.z};
+    j.start = middle;
+    job = j;
+    if (j.crouch) {
+        player->SetSneaking(true);
+        job->crouched = true;
+    }
+    spdlog::info("Grab: {:08X} '{}', {} hand, {:.0f} off, {:.0f} up{}", j.id, ref->GetDisplayFullName(),
+        j.side < 0 ? "left" : "right", flat, height, j.crouch ? ", crouching" : "");
+    return true;
+}
+
+template <std::size_t Kind>
+bool Activated(RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESObjectREFR* actor, RE::TESBoundObject* object,
+    std::int32_t count) {
+    if (!taking && ref && actor && actor == RE::PlayerCharacter::GetSingleton()) {
+        bool held = false;
+        Guard([&] { held = Begin(static_cast<int>(Kind), base, ref, object, count); });
+        if (held) return true;
+    }
+    return takes[Kind](base, ref, actor, object, count);
+}
+
+template <std::size_t Kind>
+void Hook(REL::ID id) {
+    REL::Relocation<std::uintptr_t> table{ id };
+    // Read first, so the hook never runs without somewhere to go on to.
+    takes[Kind] = reinterpret_cast<const TakeFn*>(table.address())[kActivateSlot];
+    table.write_vfunc(kActivateSlot, &Activated<Kind>);
+}
+
+// Both hands on a weapon, with a free one asked for: the activate button does nothing to anything that holds loot.
+bool Loot(RE::TESObjectREFR& ref) {
+    const auto* base = ref.GetObjectReference();
+    if (!base) return false;
+    using Form = RE::ENUM_FORM_ID;
+    switch (base->GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC: case Form::kCONT:
+            return true;
+        case Form::kNPC_: {
+            auto* actor = ref.As<RE::Actor>();
+            return actor && actor->IsDead(false);
+        }
+        default:
+            return false;
+    }
+}
+
+using HandleFn = bool (*)(RE::BSInputEventUser*, const RE::InputEvent*);
+HandleFn handles = nullptr;
+
+bool Handles(RE::BSInputEventUser* self, const RE::InputEvent* event) {
+    bool refused = false;
+    if (event && event->eventType.get() == RE::INPUT_EVENT_TYPE::kButton) {
+        Guard([&] {
+            const auto* button = static_cast<const RE::ButtonEvent*>(event);
+            if (std::string_view(button->QUserEvent().c_str()) != "Activate") return;
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            const auto offered = player ? PromptTarget() : RE::NiPointer<RE::TESObjectREFR>{};
+            if (!offered || !Loot(*offered) || !Blocked(*player)) return;
+            if (button->QJustPressed()) NoHands();
+            refused = true;
+        });
+    }
+    return !refused && handles(self, event);
+}
+
+}
+
+void ConfigureGrab(const GrabOptions& chosen) {
+    wanted = chosen;
+    spdlog::info("Grab: {} ({} with a two handed weapon, reach {:.0f}%)", wanted.enabled ? "on" : "off",
+        wanted.needFreeHand ? "needs a free hand" : "one handed", wanted.reach * 100);
+}
+
+void InstallGrab() {
+    if (installed) return;
+    installed = true;
+    Hook<0>(RE::VTABLE::TESObjectMISC[0]);
+    Hook<1>(RE::VTABLE::TESObjectWEAP[0]);
+    Hook<2>(RE::VTABLE::TESObjectARMO[0]);
+    Hook<3>(RE::VTABLE::TESAmmo[0]);
+    Hook<4>(RE::VTABLE::AlchemyItem[0]);
+    Hook<5>(RE::VTABLE::TESObjectBOOK[0]);
+    Hook<6>(RE::VTABLE::BGSNote[0]);
+    Hook<7>(RE::VTABLE::TESKey[0]);
+    REL::Relocation<std::uintptr_t> activate{ RE::VTABLE::ActivateHandler[0] };
+    handles = reinterpret_cast<const HandleFn*>(activate.address())[1];
+    activate.write_vfunc(0x1, &Handles);  // ShouldHandleEvent
+    spdlog::info("Grab: ready");
+}
+
+bool Grabbing() { return job.has_value(); }
+
+void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
+    if (!job) return;
+    const auto ref = job->ref.get();
+    if (!job->taken && (!ref || ref->IsDisabled() || ref->IsDeleted())) { End(&player); return; }
+    if (menu) { Finish(&player, "a menu opened"); return; }
+    if (!ThirdPerson() || player.lifeState != 0 || player.knockState != 0 || FacingForAction()) {
+        Finish(&player, "interrupted");
+        return;
+    }
+    const auto& at = player.data.location;
+    const double flat = std::hypot(job->start.x - at.x, job->start.y - at.y);
+    if (!job->taken && flat > kReachFlat * wanted.reach + 60.0) { Finish(&player, "walked away"); return; }
+
+    job->t += std::clamp<double>(delta, 0.0, 0.05);
+    const auto now = Timeline(job->t, job->crouch);
+    if (now.phase == Phase::Done) { Take(*job); End(&player); return; }
+    if (now.phase == Phase::Return) Take(*job);
+
+    // Where the hand is bound: the item, then on to the hip.
+    const double heading = player.data.angle.z, side = job->side;
+    const double hipHeight = player.IsSneaking() ? 48.0 : 68.0;
+    const Vec hip = Vec{at.x, at.y, at.z + hipHeight} + Pose::Right(heading) * (side * 13.0) + Pose::Forward(heading) * 5.0;
+    const Vec item{job->start.x, job->start.y, job->start.z};
+    Vec goal = item + (hip - item) * now.travel;
+    goal.z += std::sin(now.travel * std::numbers::pi) * 8.0;
+
+    TakePose pose;
+    pose.arm = now.arm;
+    pose.side = job->side;
+    pose.x = goal.x;
+    pose.y = goal.y;
+    pose.z = goal.z;
+    pose.travel = now.travel;
+    pose.curl = now.curl;
+    pose.twist = std::clamp(std::remainder(std::atan2(item.x - at.x, item.y - at.y) - heading, 2.0 * std::numbers::pi),
+        -1.0, 1.0) * (1.0 - now.travel);
+    SetTakePose(pose);
+
+    // Once gripped, the model rides the hand. It eases on to it rather than jumping.
+    if (job->taken || !ref || (now.phase != Phase::Grip && now.phase != Phase::Carry)) return;
+    const auto hand = TakingHand();
+    auto* node = Model(*ref);
+    if (!hand.known || !node) return;
+    const Vec palm = hand.wrist + hand.fingers * 7.0 + hand.palm * 3.0;
+    const Vec middle = item + (palm - item) * Grab::Ease(now.travel * 4.0);
+    const auto& above = node->parent->world.translate;
+    Place(*node, {static_cast<float>(middle.x) - job->offset.x - above.x,
+        static_cast<float>(middle.y) - job->offset.y - above.y,
+        static_cast<float>(middle.z) - job->offset.z - above.z});
+    job->moved = true;
+}
+
+void ResetGrab() {
+    // A load: what was in hand belongs to the game being left.
+    job.reset();
+    SetTakePose({});
+}
+}

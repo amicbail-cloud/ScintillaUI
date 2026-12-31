@@ -27,6 +27,8 @@ constexpr std::ptrdiff_t kActivateCall = 0xA9F, kSightCall = 0x1995;  // the two
 constexpr double kLookSeconds = 0.1;
 
 SelectOptions picking;
+double handReach = 0;        // see SetSelectReach
+RE::ObjectRefHandle prompted;  // the last answer given to the game
 bool installed = false;
 double wait = 0;
 RE::ObjectRefHandle offered;  // what to answer with; empty for none
@@ -462,6 +464,21 @@ bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     return Nearest(player, SpotsOf(ref)) <= kReach;
 }
 
+// A loose thing too far off for the hand to get to.
+bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    if (!(handReach > 0)) return false;
+    const auto* base = ref.GetObjectReference();
+    if (!base) return false;
+    using Form = RE::ENUM_FORM_ID;
+    switch (base->GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC:
+            return Flat(player.data.location, ref.data.location) > handReach;
+        default:
+            return false;
+    }
+}
+
 void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
     shown = ref && Usable(player, *ref) && InReach(player, *ref) ? RE::ObjectRefHandle{ref->GetHandle()}
                                                                 : RE::ObjectRefHandle{};
@@ -476,10 +493,15 @@ RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
     if (object) ++askedSolid;
     auto* found = activateOriginal(object);
     overrode = false;
-    if (!watching) return found;
+    const auto answer = [](RE::TESObjectREFR* ref) {
+        prompted = ref ? RE::ObjectRefHandle{ref->GetHandle()} : RE::ObjectRefHandle{};
+        return ref;
+    };
+    if (!watching) return answer(found);
     auto* player = RE::PlayerCharacter::GetSingleton();
-    if (!player) return found;
-    if (!active) { Note(*player, found); return found; }
+    if (!player) return answer(found);
+    if (found && TooFar(*player, *found)) found = nullptr;
+    if (!active) { Note(*player, found); return answer(found); }
     const bool reached = found && Usable(*player, *found) && InReach(*player, *found);
     crosshair = reached ? RE::ObjectRefHandle{found->GetHandle()} : RE::ObjectRefHandle{};
     // The crosshair's own thing has had its say in the ranking, so what was chosen stands.
@@ -488,11 +510,11 @@ RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
         // A lengthened ray must not bring up things across the room.
         auto* kept = stretched && found && !reached ? nullptr : found;
         Note(*player, kept);
-        return kept;
+        return answer(kept);
     }
     Note(*player, ref.get());
     overrode = true;
-    return ref.get();
+    return answer(ref.get());
 }
 
 // The second cast checks nothing stands in the way. Ours was checked when it was chosen.
@@ -631,6 +653,9 @@ void ConfigureSelect(const SelectOptions& chosen) {
         picking.circles ? std::format("{:.0f}%", picking.circleSize * 100) : std::string("off"));
 }
 
+RE::NiPointer<RE::TESObjectREFR> PromptTarget() { return prompted.get(); }
+void SetSelectReach(double flat) { handReach = flat; }
+
 void InstallSelect() {
     static bool tried = false;
     if (tried) return;
@@ -721,6 +746,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         if (!ref) return RE::BSContainer::ForEachResult::kContinue;
         const auto penalty = Usable(player, *ref);
         if (!penalty) return RE::BSContainer::ForEachResult::kContinue;
+        if (TooFar(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
         const bool aimed = ref->GetFormID() == underID;  // looking straight at a thing always works
         if (!aimed && !Worth(*ref)) return RE::BSContainer::ForEachResult::kContinue;
         const auto spots = SpotsOf(*ref);

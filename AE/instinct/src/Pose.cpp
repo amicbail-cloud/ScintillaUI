@@ -2,6 +2,8 @@
 #include "Pose.h"
 #include "Movement.h"
 #include "Select.h"
+#include "Grab.h"
+#include "GrabCore.h"
 #include "TouchCore.h"
 #include "LockOn.h"
 
@@ -193,6 +195,114 @@ void NoteStoop(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& hea
     low = now;
 }
 
+std::mutex takeGuard;
+TakePose taking;
+HandSpot takingHand;
+
+// The bones of one arm, left then right.
+enum { kUpper, kFore, kTwist, kOuterTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
+const RE::BSFixedString& ArmBone(int side, int which) {
+    static const RE::BSFixedString names[2][kCount] = {
+        {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
+            "LArm_Finger31", "LArm_Finger51"},
+        {"RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand", "RArm_Finger13", "RArm_Finger21",
+            "RArm_Finger31", "RArm_Finger51"}};
+    return names[side < 0 ? 0 : 1][which];
+}
+const RE::BSFixedString& Joint(int side, int finger, int joint) {
+    static const auto all = [] {
+        std::array<std::array<std::array<RE::BSFixedString, 3>, 4>, 2> out;
+        for (int hand = 0; hand < 2; ++hand)
+            for (int f = 0; f < 4; ++f)
+                for (int j = 0; j < 3; ++j)
+                    out[hand][f][j] =
+                        RE::BSFixedString{std::format("{}Arm_Finger{}{}", hand == 0 ? 'L' : 'R', f + 2, j + 1).c_str()};
+        return out;
+    }();
+    return all[side < 0 ? 0 : 1][finger][joint];
+}
+
+// Reaches an arm out for something: the back twists and bends as far as it has to, the elbow takes up the distance,
+// and the hand comes down on it palm first, then turns in as it comes back to the hip.
+void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
+    TakePose t;
+    {
+        std::scoped_lock lock{takeGuard};
+        t = taking;
+        takingHand.known = false;
+    }
+    if (t.arm < 0.01) return;
+    int at[kCount];
+    for (int i = 0; i < kCount; ++i) at[i] = Find(tree, ArmBone(t.side, i));
+    bool whole = true;
+    for (int i = 0; i < kCount; ++i) whole = whole && (at[i] >= 0 || i == kTwist || i == kOuterTwist);
+    static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"};
+    const int base = Find(tree, spine1);
+    if (!whole || base < 0 || !Under(tree, at[kHand], at[kFore]) || !Under(tree, at[kFore], at[kUpper])) return;
+    const auto place = [&](int i) { return Read(tree.bone[at[i]].world.translate); };
+    const auto& arm = [&](int i) -> const RE::BSFixedString& { return ArmBone(t.side, i); };
+    const double s = std::clamp(t.arm, 0.0, 1.0);
+    const Vec up{0, 0, 1}, goal{t.x, t.y, t.z};
+
+    const Mat twist = AboutAxis(up, -t.twist * s / 2);
+    Turn(tree, spine1, twist);
+    Turn(tree, spine2, twist);
+    const Vec pivot = Read(tree.bone[base].world.translate);
+    const double length = Length(place(kFore) - place(kUpper)) + Length(place(kHand) - place(kFore));
+    const double bend = Scintilla::Grab::Bend(pivot, place(kUpper), goal, length * 0.92) * s * (1.0 - t.travel);
+    if (bend > 0.002) {
+        const Mat half = AboutAxis(Right(std::atan2(goal.x - pivot.x, goal.y - pivot.y)), -bend / 2);
+        Turn(tree, spine1, half);
+        Turn(tree, spine2, half);
+    }
+
+    const Vec forward = Forward(heading), outward = Right(heading) * static_cast<double>(t.side);
+    const Vec shoulder = place(kUpper), rest = place(kHand);
+    const Vec toward = Unit(Flat(goal - shoulder, up), forward);
+    const Vec fingers = Unit(toward * (1.0 - t.travel) - up * (0.45 + 0.55 * t.travel), toward);
+    const Vec palm = Unit(up * -(1.0 - t.travel) - outward * t.travel, up * -1.0);
+    const Vec wrist = goal - fingers * 6.0 - palm * 3.0;
+    const Vec aim = rest + (wrist - rest) * s;
+
+    Turn(tree, arm(kFore), Matrix(BendElbow(shoulder, place(kFore), rest, Length(aim - shoulder), forward)));
+    Turn(tree, arm(kUpper), Matrix(Point(place(kHand) - shoulder, aim - shoulder)));
+    const Vec along = Unit(place(kHand) - shoulder);
+    const Vec pole = up * -1.0 - forward * 0.4 + outward * 0.3;
+    Turn(tree, arm(kUpper), AboutAxis(along, AngleAbout(along, place(kFore) - shoulder, pole) * s));
+
+    const auto ways = [&] { return Ways(place(kHand), place(kIndex), place(kMiddle), place(kLittle), place(kThumb)); };
+    if (at[kTwist] >= 0 || at[kOuterTwist] >= 0) {
+        const Vec forearm = Unit(place(kHand) - place(kFore));
+        const double turn = std::clamp(AngleAbout(forearm, ways().palm, palm), -2.4, 2.4) * s;
+        const bool nested = at[kTwist] >= 0 && at[kOuterTwist] >= 0 && Under(tree, at[kOuterTwist], at[kTwist]);
+        if (at[kTwist] >= 0) Turn(tree, arm(kTwist), AboutAxis(forearm, turn * (at[kOuterTwist] >= 0 ? 1.0 / 3 : 0.5)));
+        if (at[kOuterTwist] >= 0) Turn(tree, arm(kOuterTwist), AboutAxis(forearm, turn * (nested ? 1.0 / 3 : 2.0 / 3)));
+    }
+    const HandWays want{fingers, palm};
+    Turn(tree, arm(kHand), Matrix(Axis(Between(ways(), want)), s));
+
+    // The fingers close round the thing, more at each joint.
+    const Vec across = Unit(Cross(fingers, palm), outward);
+    constexpr double kClose[3] = {0.35, 0.9, 1.6};
+    for (int finger = 0; finger < 4; ++finger) {
+        Turning last;
+        for (int joint = 0; joint < 3; ++joint) {
+            const int here = Find(tree, Joint(t.side, finger, joint));
+            const int next = joint < 2 ? Find(tree, Joint(t.side, finger, joint + 1)) : -1;
+            if (here >= 0 && next >= 0) {
+                const Vec now = Unit(Read(tree.bone[next].world.translate) - Read(tree.bone[here].world.translate));
+                const Vec curled = fingers + palm * (kClose[joint] * t.curl) + across * Dot(now, across);
+                last = Point(now, Unit(curled));
+            }
+            if (here >= 0) Turn(tree, Joint(t.side, finger, joint), Matrix(last, 0.85 * s));
+        }
+    }
+
+    const auto held = ways();
+    std::scoped_lock lock{takeGuard};
+    takingHand = {true, place(kHand), held.fingers, held.palm};
+}
+
 // Lays the free hand on the wall beside: the elbow bends to the right length, the arm points at the spot, the elbow
 // drops, and the hand turns palm to the wall with the fingers up.
 void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
@@ -331,6 +441,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     }
     ReachOut(tree, heading, -1);
     ReachOut(tree, heading, 1);
+    TakeArm(tree, heading);
     if (!changed.empty()) Settle(tree, data);
 }
 
@@ -446,6 +557,17 @@ void ConfigurePose(bool leanOn, int headTracking, bool wallTouch, bool slopeLean
     headMode = headTracking;
 }
 
+void SetTakePose(const TakePose& pose) {
+    std::scoped_lock lock{takeGuard};
+    taking = pose;
+    if (pose.arm <= 0) takingHand.known = false;
+}
+
+HandSpot TakingHand() {
+    std::scoped_lock lock{takeGuard};
+    return takingHand;
+}
+
 void InstallPose() {
     if (installed) return;
     installed = true;
@@ -518,7 +640,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         smoothedAcceleration = 0;
         grade = 0;
     }
-    TouchStep(player, dt, able && have, lastSpeed);
+    TouchStep(player, dt, able && have && !Grabbing(), lastSpeed);
     lastYaw = yaw;
     lastPlace = place;
     have = true;

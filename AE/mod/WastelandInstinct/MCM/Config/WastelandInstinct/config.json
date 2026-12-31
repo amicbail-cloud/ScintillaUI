@@ -533,6 +533,58 @@
       ]
     },
     {
+      "pageDisplayName": "Picking Up by Hand",
+      "content": [
+        {
+          "type": "section",
+          "text": "Picking Up by Hand"
+        },
+        {
+          "id": "bSectionGrab:Main",
+          "text": "Pick items up by hand",
+          "type": "switcher",
+          "help": "Third person. Your character reaches for a loose item, carries it to the hip and then takes it, crouching for things on the floor.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iGrabTwoHanded:Main",
+          "text": "With a two-handed weapon out",
+          "type": "dropdown",
+          "help": "Grab one-handed: the right hand keeps the weapon and the left picks up. Needs a free hand: looting is blocked with 'No hands free' until you put the weapon away. One-handed weapons always use the left hand.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Grab one-handed",
+              "Needs a free hand"
+            ]
+          }
+        },
+        {
+          "id": "bGrabNear:Main",
+          "text": "Only offer items within reach",
+          "type": "switcher",
+          "help": "Loose items show their prompt only when you are close enough to take hold of them.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iGrabReach:Main",
+          "text": "Arm's reach (%)",
+          "type": "slider",
+          "help": "How far off an item can be and still be picked up by hand.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 60,
+            "max": 160,
+            "step": 10
+          }
+        }
+      ]
+    },
+    {
       "pageDisplayName": "Perk Adaptation",
       "content": [
         {
