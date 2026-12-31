@@ -1240,13 +1240,13 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     selecting.aim = std::clamp(choice("iSelectAim", 100), 50, 200) / 100.0;
     ConfigureSelect(selecting);
     GrabOptions grabbing;
-    grabbing.enabled = choice("bSectionGrab", 1) != 0;
+    grabbing.mode = static_cast<Pickup>(std::clamp(choice("iGrabMode", 2), 0, 2));
     grabbing.needFreeHand = choice("iGrabTwoHanded", 0) == 1;
     grabbing.reach = std::clamp(choice("iGrabReach", 100), 60, 160) / 100.0;
     grabbing.speed = std::clamp(choice("iGrabSpeed", 100), 50, 200) / 100.0;
     grabbing.bend = std::clamp(choice("iGrabBend", 100), 50, 200) / 100.0;
     ConfigureGrab(grabbing);
-    SetSelectReach(grabbing.enabled && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
+    SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
     ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),

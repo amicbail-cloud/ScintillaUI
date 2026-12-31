@@ -1,7 +1,7 @@
 #pragma once
 // Picking a thing up by hand: which hand does it, how far off it can be, how the motion runs and how far the back
 // bends. Plain maths, no game types. The idea follows the Skyrim mod Animated Interactions; the code is our own.
-#include "PoseCore.h"
+#include "TouchCore.h"
 #include <array>
 #include <numbers>
 
@@ -81,6 +81,48 @@ inline double Pull(double t, bool crouching) {
     const double reach = crouching ? kCrouchTime : 0.0;
     const double from = reach + kReachTime * 0.5, to = reach + kReachTime + kGripTime;
     return Ease(std::clamp((t - from) / (to - from), 0.0, 1.0));
+}
+
+// How a thing sits in the hand. A palm that is not quite level tips what lands on it: this is the turn, in the world,
+// from level to flat on the palm, `share` of the way. Never more than a radian.
+inline Pose::Mat Settle(Vec palm, double share) {
+    const Vec up{0, 0, 1}, axis = Pose::Cross(up, palm);
+    const double size = Pose::Length(axis);
+    if (size < 1e-6) return Pose::Identity();
+    const double angle = std::min(1.0, std::atan2(size, Pose::Dot(up, palm)));
+    return Pose::AboutAxis(axis * (1.0 / size), angle * std::clamp(share, 0.0, 1.0));
+}
+
+// Where a thing was in the hand as the fingers closed on it. From then on it goes where the hand goes and turns as
+// the hand turns.
+struct Anchor {
+    Pose::HandWays ways;
+    Vec offset;      // of its middle from the wrist
+    Pose::Mat turn;  // how it had been turned from the way it lay
+};
+struct InPalm {
+    Vec middle;
+    Pose::Mat turn;
+};
+inline InPalm HeldAt(const Anchor& anchor, Vec wrist, const Pose::HandWays& now) {
+    const Pose::Mat moved = Pose::Between(anchor.ways, now);
+    return {wrist + Pose::Apply(moved, anchor.offset), Pose::Multiply(moved, anchor.turn)};
+}
+
+// The hand is read a frame after it was posed: carry it on by what it moved last, so the thing does not trail.
+inline Vec Ahead(Vec now, Vec before, double most) {
+    const Vec step = now - before;
+    const double length = Pose::Length(step);
+    return now + (length > most ? step * (most / length) : step);
+}
+
+// Item attract: no reaching, the thing flies to the body, gathering speed, and is gone.
+inline double AttractTime(double distance) { return std::clamp(0.2 + distance / 600.0, 0.25, 0.6); }
+inline Vec AttractAt(Vec from, Vec body, double share) {
+    share = std::clamp(share, 0.0, 1.0);
+    Vec at = from + (body - from) * (share * share);
+    at.z += std::sin(share * std::numbers::pi) * 8.0;
+    return at;
 }
 
 // How far the back tips, in radians, by how high the thing is above the feet and nothing else: it is never folded

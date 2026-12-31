@@ -5,9 +5,10 @@ class PlayerCharacter;
 }
 
 namespace Scintilla::Plugin {
-// Picking loose things up by hand in third person. See GrabCore.h.
+// Picking loose things up in third person. See GrabCore.h.
+enum class Pickup { Normal, Attract, Grab };  // the game's own, flies to the body, or taken by hand
 struct GrabOptions {
-    bool enabled = true;
+    Pickup mode = Pickup::Grab;
     bool needFreeHand = false;  // with both hands on a weapon nothing is looted
     double speed = 1.0;  // of the whole motion
     double bend = 1.0;   // of how far the back tips
@@ -17,5 +18,5 @@ void ConfigureGrab(const GrabOptions& chosen);
 void InstallGrab();
 void GrabStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetGrab();
-bool Grabbing();
+bool Grabbing();  // by hand: an attracted thing does not count
 }

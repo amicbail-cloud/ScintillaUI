@@ -533,26 +533,31 @@
       ]
     },
     {
-      "pageDisplayName": "Picking Up by Hand",
+      "pageDisplayName": "Picking Up",
       "content": [
         {
           "type": "section",
-          "text": "Picking Up by Hand"
+          "text": "Picking Up"
         },
         {
-          "id": "bSectionGrab:Main",
-          "text": "Pick items up by hand",
-          "type": "switcher",
-          "help": "Third person. Your character reaches for a loose item, carries it to the hip and then takes it, crouching for things on the floor.",
+          "id": "iGrabMode:Main",
+          "text": "Picking things up",
+          "type": "dropdown",
+          "help": "Third person, loose items. Normal Fallout: the game's own, items just go in your pack. Item attract: the item flies to your body and disappears. Grab item: your character reaches for it and carries it to the hip.",
           "valueOptions": {
-            "sourceType": "ModSettingBool"
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Normal Fallout",
+              "Item attract",
+              "Grab item"
+            ]
           }
         },
         {
           "id": "iGrabTwoHanded:Main",
           "text": "With a two-handed weapon out",
           "type": "dropdown",
-          "help": "Grab one-handed: the right hand keeps the weapon and the left picks up. Needs a free hand: looting is blocked with 'No hands free' until you put the weapon away. One-handed weapons always use the left hand.",
+          "help": "Grab item only. Grab one-handed: the right hand keeps the weapon and the left picks up. Needs a free hand: looting is blocked with 'No hands free' until you put the weapon away. One-handed weapons always use the left hand.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
@@ -565,7 +570,7 @@
           "id": "bGrabNear:Main",
           "text": "Only offer items within reach",
           "type": "switcher",
-          "help": "Loose items show their prompt only when you are close enough to take hold of them.",
+          "help": "Grab item only. Loose items show their prompt only when you are close enough to take hold of them.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -574,7 +579,7 @@
           "id": "iGrabReach:Main",
           "text": "Pickup distance (%)",
           "type": "slider",
-          "help": "How far off an item can be and still be picked up by hand. Beyond his arm, the item slides into his hand. Things on the floor need him closer.",
+          "help": "Grab item only. How far off an item can be and still be picked up by hand. Beyond his arm, the item slides into his hand. Things on the floor need him closer.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "min": 60,
@@ -586,7 +591,7 @@
           "id": "iGrabSpeed:Main",
           "text": "Pickup speed (%)",
           "type": "slider",
-          "help": "How fast the whole reach goes. Lower is slower.",
+          "help": "How fast the reach, or the item's flight, goes. Lower is slower.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "min": 50,
@@ -598,7 +603,7 @@
           "id": "iGrabBend:Main",
           "text": "Bend amount (%)",
           "type": "slider",
-          "help": "How far the back tips towards an item. The angle depends on how high the item is.",
+          "help": "Grab item only. How far the back tips towards an item. The angle depends on how high the item is.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "min": 50,

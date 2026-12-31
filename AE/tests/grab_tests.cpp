@@ -2,6 +2,7 @@
 #include <cstdio>
 
 using namespace Scintilla::Grab;
+namespace Pose = Scintilla::Pose;
 static int failures = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("failed line %d: %s\n", __LINE__, #x); ++failures; } } while (0)
 
@@ -64,6 +65,32 @@ int main() {
         CHECK(std::abs(degrees(h + 1, false) - degrees(h, false)) < 1.5);       // no steps
         CHECK(degrees(h, false) >= degrees(h + 1, false) && degrees(h, false) <= 40);
         CHECK(degrees(h, true) <= 5);
+    }
+    {
+        const auto same = [](Vec a, Vec b) { return Pose::Length(a - b) < 1e-6; };
+        // A level palm tips nothing; a tilted one carries straight up round to the way it faces.
+        CHECK(same(Pose::Apply(Settle({0, 0, 1}, 1), {0, 0, 1}), {0, 0, 1}));
+        const Vec tilted = Pose::Unit({0.5, 0.2, 1}, {0, 0, 1});
+        CHECK(same(Pose::Apply(Settle(tilted, 1), {0, 0, 1}), tilted));
+        CHECK(same(Pose::Apply(Settle(tilted, 0), {0, 0, 1}), {0, 0, 1}));
+
+        const Pose::HandWays grip{{0, 1, 0}, {0, 0, 1}};
+        const Anchor anchor{grip, {0, 6, 3}, Pose::Identity()};
+        const auto still = HeldAt(anchor, {10, 20, 30}, grip);
+        CHECK(same(still.middle, {10, 26, 33}));
+        // The hand turns to point east and rolls over: the thing goes round with it and turns over too.
+        const Pose::HandWays turned{{1, 0, 0}, {0, 0, -1}};
+        const auto moved = HeldAt(anchor, {10, 20, 30}, turned);
+        CHECK(same(moved.middle, {16, 20, 27}));
+        CHECK(same(Pose::Apply(moved.turn, {0, 0, 1}), {0, 0, -1}));
+
+        CHECK(same(Ahead({2, 0, 0}, {0, 0, 0}, 6), {4, 0, 0}));
+        CHECK(same(Ahead({20, 0, 0}, {0, 0, 0}, 6), {26, 0, 0}));
+
+        const Vec from{100, 0, 0}, body{0, 0, 80};
+        CHECK(same(AttractAt(from, body, 0), from) && same(AttractAt(from, body, 1), body));
+        CHECK(AttractAt(from, body, 0.5).x > 70);  // slow away, fast in
+        CHECK(AttractTime(0) == 0.25 && AttractTime(100) < AttractTime(200) && AttractTime(2000) == 0.6);
     }
     std::printf(failures ? "%d failed\n" : "grab tests passed\n", failures);
     return failures != 0;
