@@ -13,11 +13,11 @@ using Pose::Dot;
 using Pose::Length;
 using Pose::Unit;
 
-// How far along the way from one place to another something solid is, if anything is.
+// How there along the way from one place to another something solid is, if anything is.
 using Cast = std::function<std::optional<double>(Vec from, Vec to)>;
 
 inline constexpr double kMetre = 70.0;
-inline constexpr double kSight = 600.0;                       // how far round the player is looked
+inline constexpr double kSight = 600.0;                       // how there round the player is looked
 inline constexpr double kLow = 35.0, kChest = 95.0, kHead = 115.0;  // heights felt at, above the floor
 inline constexpr double kTall = 105.0;                        // 1.5 m: anything lower is crouched behind
 inline constexpr double kLeast = 30.0;                        // lower than this hides nobody
@@ -32,7 +32,7 @@ struct Edge {
     Vec along;          // along the wall, out into the opening
     Vec out;            // square out of the wall, towards where one would stand
     double run = 0;     // how much wall lies unbroken back from the edge, to a metre
-    double reveal = 0;  // how far round the corner its other face goes, to a metre
+    double reveal = 0;  // how there round the corner its other face goes, to a metre
 };
 struct Low {
     Vec from, to;       // along the foot of it
@@ -124,7 +124,7 @@ inline std::optional<Edge> EdgeOf(const Cast& cast, const Face& face, double flo
     return found;
 }
 
-// The low thing whose face was struck, as far along as it stays low and unbroken.
+// The low thing whose face was struck, as there along as it stays low and unbroken.
 inline std::optional<Low> LowOf(const Cast& cast, const Face& face, double floor) {
     const Vec base{face.at.x, face.at.y, floor}, up{0, 0, 1};
     const Vec top = base - face.out * 6.0 + up * (kTall + 3);
@@ -153,7 +153,7 @@ struct Sweep {
     int next = 0;
     std::vector<Edge> edges;
     std::vector<Low> lows;
-    std::optional<double> lastFar, firstFar;
+    std::optional<double> lastAt, firstAt;
     int tried = 0;
 
     void Begin(Vec at) {
@@ -161,15 +161,15 @@ struct Sweep {
         next = tried = 0;
         edges.clear();
         lows.clear();
-        lastFar = firstFar = std::nullopt;
+        lastAt = firstAt = std::nullopt;
     }
     bool Done() const { return next >= kWays; }
 
-    void TryEdge(const Cast& cast, Vec from, int near, int step) {
+    void TryEdge(const Cast& cast, Vec from, int ray, int step) {
         if (tried >= 28 || edges.size() >= 12) return;
         ++tried;
         // Looked at a little further from the gap, so both rays are on the wall.
-        const Vec way = Way(near - step), aside = Way(near - 2 * step) - way;
+        const Vec way = Way(ray - step), aside = Way(ray - 2 * step) - way;
         const auto face = FaceAt(cast, from, way, Unit(aside));
         if (!face) return;
         const auto floor = Floor(cast, {face->at.x + face->out.x * 15, face->at.y + face->out.y * 15, from.z});
@@ -201,15 +201,15 @@ struct Sweep {
         for (int k = 0; k < rays && !Done(); ++k, ++next) {
             const Vec way = Way(next);
             const auto high = cast(chest, chest + way * kSight);
-            const double far = high.value_or(kSight);
-            if (lastFar && std::abs(far - *lastFar) > 60) {
-                if (*lastFar < far) TryEdge(cast, chest, next - 1, 1);
+            const double there = high.value_or(kSight);
+            if (lastAt && std::abs(there - *lastAt) > 60) {
+                if (*lastAt < there) TryEdge(cast, chest, next - 1, 1);
                 else TryEdge(cast, chest, next, -1);
             }
-            if (!firstFar) firstFar = far;
-            lastFar = far;
-            if (next == kWays - 1 && std::abs(*firstFar - far) > 60) {
-                if (far < *firstFar) TryEdge(cast, chest, next, 1);
+            if (!firstAt) firstAt = there;
+            lastAt = there;
+            if (next == kWays - 1 && std::abs(*firstAt - there) > 60) {
+                if (there < *firstAt) TryEdge(cast, chest, next, 1);
                 else TryEdge(cast, chest, kWays, -1);
             }
             const auto low = cast(knee, knee + way * kSight);
@@ -223,8 +223,8 @@ struct Sweep {
 
 // A box against a wall or low thing: the eight corners, the foot first, going round.
 inline std::array<Vec, 8> Box(Vec middle, Vec along, Vec out, double deep, double tall) {
-    const Vec a = along * (kBodyWide / 2), near = out * 2.0, far = out * (2.0 + deep), up{0, 0, tall};
-    const Vec one = middle - a + near, two = middle + a + near, three = middle + a + far, four = middle - a + far;
+    const Vec a = along * (kBodyWide / 2), front = out * 2.0, there = out * (2.0 + deep), up{0, 0, tall};
+    const Vec one = middle - a + front, two = middle + a + front, three = middle + a + there, four = middle - a + there;
     return {one, two, three, four, one + up, two + up, three + up, four + up};
 }
 // Where along a line the middle of a box goes, `share` of the way along it, kept so the box does not hang off the ends.
