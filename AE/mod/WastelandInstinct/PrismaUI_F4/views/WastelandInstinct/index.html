@@ -303,13 +303,16 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     if (!at) return;
     var w = 1920, h = stage.clientHeight || 1080, out = "";
     var p = function(x, y) { return (x * w).toFixed(1) + " " + (y * h).toFixed(1); };
-    var lines = function(list, colour) {
-      var d = "", i, l;
+    // One element to each line: run together in a single path, the renderer draws solid wedges between them.
+    var lines = function(list, colour, width, solid) {
+      var out = "", i, l;
       for (i = 0; i < list.length; i++) {
         l = list[i];
-        d += "M" + p(l[0], l[1]) + "L" + p(l[2], l[3]);
+        out += '<line x1="' + (l[0] * w).toFixed(1) + '" y1="' + (l[1] * h).toFixed(1) + '" x2="' + (l[2] * w).toFixed(1)
+          + '" y2="' + (l[3] * h).toFixed(1) + '" stroke="' + colour + '" stroke-width="' + (width || 6)
+          + '" stroke-opacity="' + (solid || 1) + '" stroke-linecap="round"/>';
       }
-      return d ? '<path d="' + d + '" stroke="' + colour + '" stroke-width="6" stroke-linecap="round"/>' : "";
+      return out;
     };
     var box = function(c, colour) {
       if (!c) return "";
@@ -324,7 +327,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     };
     out += box(at.s, "#46e06a") + box(at.c, "#3fa9ff") + lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
     // The shapes the arms are kept out of, drawn finely so the body shows through.
-    out += lines(at.w || [], "#ffffff").replace('stroke-width="6"', 'stroke-width="2" stroke-opacity=".75"');
+    out += lines(at.w || [], "#ffffff", 2, .75);
     spots.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">' + out + "</svg>";
   };
 

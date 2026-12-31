@@ -12,6 +12,7 @@ using namespace Scintilla::Body;
 std::mutex guard;
 Worn worn;
 BodyShapes bare{}, shown{};
+std::vector<Limb> bareLimbs;
 std::vector<Vec> shownBits;
 bool haveBare = false, haveShown = false;
 
@@ -214,30 +215,46 @@ std::vector<Vec> PlainGun() {
     return out;
 }
 
-bool Measure(const std::vector<RE::BSGeometry*>& meshes, RE::NiAVObject* gun, const BodyShapes& shapes) {
-    Fitter fitter(shapes);
+bool Measure(const std::vector<RE::BSGeometry*>& meshes, RE::NiAVObject* gun, const BodyShapes& shapes,
+    const std::vector<Limb>& limbs) {
+    Fitter fitter(shapes, limbs);
     int read = 0, skinned = 0, way = -1;
+    int noPoints = 0, noBones = 0, unsure = 0;  // why the rest were not read
     double best = 0;
     for (auto* geometry : meshes) {
         if (!geometry->skinInstance) continue;
         ++skinned;
         const auto mesh = Open(*geometry);
         const auto skin = OpenSkin(*geometry);
-        if (!mesh || mesh->skinAt < 0 || static_cast<std::uint32_t>(mesh->skinAt) + 12 > mesh->stride || !skin) continue;
+        if (!mesh || mesh->skinAt < 0 || static_cast<std::uint32_t>(mesh->skinAt) + 12 > mesh->stride) {
+            ++noPoints;
+            continue;
+        }
+        if (!skin) {
+            ++noBones;
+            continue;
+        }
         if (way < 0) {
             double closest = 3.0;  // units: further apart than this and the reading is wrong
             for (int w = 0; w < 4; ++w)
                 if (const auto apart = Apart(*mesh, *skin, w); apart && *apart < closest) closest = *apart, way = w;
-            if (way < 0) continue;
+            if (way < 0) {
+                ++unsure;
+                continue;
+            }
             best = closest;
-        } else if (const auto apart = Apart(*mesh, *skin, way); apart && *apart > 6.0)
+        } else if (const auto apart = Apart(*mesh, *skin, way); apart && *apart > 6.0) {
+            ++unsure;
             continue;
+        }
         const std::uint32_t every = std::max(1u, mesh->count / 500);
         for (std::uint32_t i = 0; i < mesh->count; i += every) {
             const auto [a, b] = Pulls(*mesh, i);
             if (a.weight <= 0 || static_cast<std::uint32_t>(a.bone) >= skin->count) continue;
             const Vec p = Skinned(*skin, a.bone, Point(*mesh, i), way);
-            if (Sound(p)) fitter.Add(p);
+            const auto& carrier = skin->worlds[a.bone]->translate;
+            const Vec bone{carrier.x, carrier.y, carrier.z};
+            if (Sound(p) && Sound(bone)) fitter.Add(p, bone);
         }
         ++read;
     }
@@ -254,8 +271,9 @@ bool Measure(const std::vector<RE::BSGeometry*>& meshes, RE::NiAVObject* gun, co
         spdlog::info("Body: gun {} from {} points, {:.0f} behind the grip to {:.0f} ahead", readGun ? "read" : "standing in",
             points.size(), -low, high);
     }
-    spdlog::info("Body: {} of {} worn meshes read, {} points, rotations read way {}, out by {:.2f}", read, skinned,
-        fitter.Count(), way, best);
+    spdlog::info("Body: {} of {} worn meshes read, {} points, rotations read way {}, out by {:.2f}; not read: {} "
+        "without points, {} without bones, {} that did not agree", read, skinned, fitter.Count(), way, best, noPoints,
+        noBones, unsure);
     for (int i = 0; good && i < kParts; ++i)
         spdlog::info("Body:   {} side {:.1f} front {:.1f} back {:.1f}", kPartNames[i], now.sizes[i].side,
             now.sizes[i].front, now.sizes[i].back);
@@ -270,10 +288,12 @@ void BodyStep(RE::PlayerCharacter& player, double dt, bool still) {
     if (wait > 0 || !still) return;
     wait = 0.5;
     BodyShapes shapes;
+    std::vector<Limb> limbs;
     {
         std::scoped_lock lock{guard};
         if (!haveBare) return;
         shapes = bare;
+        limbs = bareLimbs;
     }
     auto* root = player.Get3D();
     if (!root) return;
@@ -287,7 +307,7 @@ void BodyStep(RE::PlayerCharacter& player, double dt, bool still) {
     mix(gun);
     if (mark == measured) return;
     // Meshes can still be loading just after a change: tried a few times before giving up on this set.
-    if (Measure(meshes, gun, shapes) || ++failures >= 4) {
+    if (Measure(meshes, gun, shapes, limbs) || ++failures >= 4) {
         measured = mark;
         failures = 0;
     } else
@@ -308,9 +328,10 @@ Worn WornNow() {
     return worn;
 }
 
-void NoteBare(const BodyShapes& shapes) {
+void NoteBare(const BodyShapes& shapes, std::vector<Limb> limbs) {
     std::scoped_lock lock{guard};
     bare = shapes;
+    bareLimbs = std::move(limbs);
     haveBare = true;
 }
 

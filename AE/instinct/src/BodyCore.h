@@ -22,7 +22,7 @@ using Sizes = std::array<Size, kParts>;
 // With nothing on. Gear only ever adds to these, and no more than kMostGear.
 inline constexpr Sizes kBare{{{6.5, 7, 7}, {4, 4, 4}, {11.5, 8, 7}, {10, 7.5, 7}, {4, 4, 4}, {4, 4, 4}, {6, 6, 6},
     {6, 6, 6}}};
-inline constexpr double kMostGear = 12.0;
+inline constexpr double kMostGear = 10.0, kMostGearSide = 6.0;
 
 // A part as it is now: from one end to the other, and which way its front and side face.
 struct Capsule {
@@ -61,28 +61,37 @@ inline std::optional<Press> Inside(const Capsule& c, Vec p, double r) {
     return Press{away * (1.0 / k - 1.0), o.from * (1.0 / away)};
 }
 
+struct Limb { Vec a, b; };  // a part of the body that nothing needs to stay out of: forearm, hand, shin
+
+inline double Away(Vec a, Vec b, Vec p) {  // from a line between two places
+    const Vec span = b - a;
+    const double t = std::clamp(Dot(p - a, span) / std::max(1e-6, Dot(span, span)), 0.0, 1.0);
+    return Length(p - (a + span * t));
+}
+
 // The sizes of each part, taken from the points of what is worn.
 class Fitter {
 public:
-    explicit Fitter(const std::array<Capsule, kParts>& bare) : parts(bare) {
+    explicit Fitter(const std::array<Capsule, kParts>& bare, std::vector<Limb> others = {})
+        : parts(bare), limbs(std::move(others)) {
         for (int i = 0; i < kParts; ++i) parts[i].size = kBare[i];
     }
-    // One point of the skin or of the gear: it counts towards the part it is nearest, unless it is far from them all
-    // (the tail of a coat, a cape).
-    void Add(Vec p) {
+    // One point of the skin or of the gear, and where the bone that carries it is. It belongs to whichever part that
+    // bone lies along, so a forearm held across the chest is not taken for a broad chest. A point far out from its
+    // part (the tail of a coat, a cape) is left out.
+    void Add(Vec p, Vec bone) {
         int best = -1;
-        double nearest = 2.4;
-        Offset at;
-        for (int i = 0; i < kParts; ++i) {
-            const auto o = From(parts[i], p);
-            const auto& s = kBare[i];
-            const double face = o.y >= 0 ? s.front : s.back;
-            const double k = std::sqrt(o.x * o.x / (s.side * s.side) + o.y * o.y / (face * face) +
-                o.z * o.z / (s.side * s.side));
-            if (k < nearest) nearest = k, best = i, at = o;
-        }
-        if (best < 0 || std::abs(at.z) > 1.0) return;  // past an end says nothing about how thick the part is
+        double nearest = 1e9;
+        for (int i = 0; i < kParts; ++i)
+            if (const double d = Away(parts[i].a, parts[i].b, bone); d < nearest) nearest = d, best = i;
+        for (const auto& limb : limbs)
+            if (Away(limb.a, limb.b, bone) < nearest) return;
+        if (best < 0) return;
+        const auto at = From(parts[best], p);
         const auto& s = kBare[best];
+        const double deep = at.y >= 0 ? s.front : s.back;
+        if (std::abs(at.z) > 1.0) return;  // past an end says nothing about how thick the part is
+        if (std::hypot(at.x / s.side, at.y / deep) > 2.4) return;
         const double side = std::abs(at.x) / s.side, face = std::abs(at.y) / (at.y >= 0 ? s.front : s.back);
         if (side >= face) seen[best][0].push_back(std::abs(at.x));
         else seen[best][at.y >= 0 ? 1 : 2].push_back(std::abs(at.y));
@@ -99,13 +108,14 @@ public:
                 // Nearly the furthest: a single strap or spike should not push the hand right out.
                 const auto at = list.begin() + static_cast<std::ptrdiff_t>((list.size() - 1) * 0.92);
                 std::nth_element(list.begin(), at, list.end());
-                *to[way] = std::clamp(*at, *to[way], *to[way] + kMostGear);
+                *to[way] = std::clamp(*at, *to[way], *to[way] + (way == 0 ? kMostGearSide : kMostGear));
             }
         }
         return out;
     }
 private:
     std::array<Capsule, kParts> parts;
+    std::vector<Limb> limbs;
     std::array<std::array<std::vector<double>, 3>, kParts> seen{};
     std::size_t count = 0;
 };
@@ -137,6 +147,7 @@ struct Room {
     bool wall = false;
     Vec into, origin;                        // the way into the wall, and a place it is measured from
     double at = 0;                           // how far the wall is from there
+    double top = 1e9;                        // how high it goes: anything above is free to reach over
     unsigned skip = 0;                       // parts to leave out, a bit each
 };
 
@@ -170,9 +181,11 @@ inline Cleared Clear(const std::vector<Bit>& bits, Vec wrist, const std::array<C
         Vec way;
         const double deep = Deepest(bits, wrist + move, body, room, &way);
         double through = 0;
+        const auto into = [&](Vec p, double r) {  // how far into the wall, if it is low enough to be in it
+            return p.z - r < room.top ? Dot(p - room.origin, room.into) + r - room.at : -1e9;
+        };
         if (room.wall)
-            for (const auto& bit : bits)
-                through = std::max(through, Dot(wrist + move + bit.from - room.origin, room.into) + bit.r - room.at);
+            for (const auto& bit : bits) through = std::max(through, into(wrist + move + bit.from, bit.r));
         if (deep < 0.25 && through < 0.25) break;
         if (deep >= 0.25) {
             Vec push = way * deep;
@@ -185,8 +198,10 @@ inline Cleared Clear(const std::vector<Bit>& bits, Vec wrist, const std::array<C
         }
         if (room.wall) {
             double still = 0;
-            for (const auto& bit : bits)
-                still = std::max(still, Dot(wrist + move + bit.from - room.origin, room.into) + bit.r - room.at);
+            for (const auto& bit : bits) {
+                const Vec p = wrist + move + bit.from;
+                if (p.z - bit.r < room.top) still = std::max(still, Dot(p - room.origin, room.into) + bit.r - room.at);
+            }
             move = move - room.into * still;
         }
         if (const double length = Length(move); length > kMostMove) move = move * (kMostMove / length);

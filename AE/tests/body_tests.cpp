@@ -56,17 +56,26 @@ int main() {
     // A hand past the wall is brought back to it.
     CHECK(std::abs(Clear({{{0, 0, 0}, 3}}, {30, 20, 100}, body, walled).move.x + 16) < 0.01);
 
+    // Low cover: what is above it may go over, what is below may not.
+    Room low = walled;
+    low.top = 90;
+    CHECK(std::abs(Clear({{{0, 0, 0}, 3}}, {30, 20, 100}, body, low).move.x) < 1e-9);
+    CHECK(Clear({{{0, 0, 0}, 3}}, {30, 20, 60}, body, low).move.x < -10);
+
     // Gear adds to a part; loose things far out do not; nothing shrinks below bare.
-    Fitter fitter(body);
+    // A forearm and hand held across the front of the chest.
+    Fitter fitter(body, {{{-14, 14, 96}, {10, 14, 96}}});
+    const Vec chestBone{0, 0, 96}, headBone{0, 0, 115};
     for (int i = 0; i < 200; ++i) {
         const double a = i * 0.0314159265 * 2;
-        fitter.Add({13.5 * std::sin(a), 12 * std::max(0.0, std::cos(a)) + 7 * std::min(0.0, std::cos(a)), 96});  // armour
-        fitter.Add({3 * std::sin(a), 3 * std::cos(a), 115});                                                   // inside
-        fitter.Add({60 * std::sin(a), 60 * std::cos(a), 96});                                                  // far off
+        fitter.Add({13.5 * std::sin(a), 12 * std::max(0.0, std::cos(a)) + 7 * std::min(0.0, std::cos(a)), 96}, chestBone);
+        fitter.Add({3 * std::sin(a), 3 * std::cos(a), 115}, headBone);                 // inside
+        fitter.Add({60 * std::sin(a), 60 * std::cos(a), 96}, chestBone);               // far off
+        fitter.Add({-14 + i * 0.12, 17 + std::sin(a), 96}, {-14 + i * 0.12, 14, 96});  // the forearm: not the chest
     }
     const auto fitted = fitter.Fit();
     CHECK(fitted[kChest].front > 10.5 && fitted[kChest].front <= 12.01);
-    CHECK(fitted[kChest].side >= kBare[kChest].side);  // points by the arms are the arms
+    CHECK(fitted[kChest].side > 12.5 && fitted[kChest].side <= kBare[kChest].side + kMostGearSide);
     CHECK(std::abs(fitted[kChest].back - kBare[kChest].back) < 0.1);
     CHECK(fitted[kHead].front == kBare[kHead].front);
     CHECK(fitted[kThighLeft].side == kBare[kThighLeft].side);

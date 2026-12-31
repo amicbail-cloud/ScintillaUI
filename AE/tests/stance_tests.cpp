@@ -4,6 +4,14 @@
 #define CHECK(x) do { if (!(x)) { std::printf("failed line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 int main() {
+    {
+        using namespace Scintilla::Stance;
+        // Sandbags stop part way up; a wall does not; nothing low down is not a top.
+        CHECK(std::abs(TopOf([](double h) { return h < 55 ? std::optional<double>{25} : std::nullopt; }, 25) - 57) < 0.1);
+        CHECK(TopOf([](double) { return std::optional<double>{25}; }, 25) == kNoTop);
+        CHECK(TopOf([](double) { return std::optional<double>{}; }, 25) == kNoTop);
+        CHECK(TopOf([](double h) { return std::optional<double>{h < 55 ? 25.0 : 70.0}; }, 25) < 60);
+    }
     using namespace Scintilla::Stance;
     const auto wall = [](double d) { return std::optional<Wall>{Wall{d, 0}}; };
     const auto run = [](Lean& lean, double seconds, bool able, double speed, double stick, const Seen& seen) {

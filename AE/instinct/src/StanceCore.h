@@ -68,6 +68,20 @@ struct Lean {
     }
 };
 
+// How high the thing leant on goes, felt for at rising heights. `feel` gives how far off it is at a height above the
+// feet. Sandbags and car sides stop part way up; a wall goes on past a person's reach, which counts as far up.
+inline constexpr double kTopFrom = 30.0, kTopTo = 138.0, kTopStep = 6.0, kBehindTop = 14.0, kNoTop = 1e9;
+template <class Feeler>
+double TopOf(Feeler&& feel, double distance) {
+    double last = -1;
+    for (double h = kTopFrom; h <= kTopTo; h += kTopStep) {
+        const std::optional<double> hit = feel(h);
+        if (hit && *hit <= distance + kBehindTop) last = h;
+        else if (last >= 0) return last + kTopStep / 2;
+    }
+    return kNoTop;
+}
+
 // How far to tip a body about its feet, and slide it, so that a part `out` from its middle and `height` up meets a wall
 // `distance` from the middle.
 struct Reaching { double tilt = 0, slide = 0; };
