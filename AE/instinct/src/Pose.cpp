@@ -32,6 +32,8 @@ std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 std::atomic<float> feet{0};
 std::atomic<float> placeX{0}, placeY{0};  // where the game has them
+std::atomic<float> headX{0}, headY{0}, headZ{0};  // their head against their feet, for the cover camera
+std::atomic<std::uint64_t> headAt{0};              // when it was last seen, in milliseconds
 constexpr double kHeadSettle = 1.5;  // after cover, before the head is ours again
 std::atomic<bool> upright{false}, itemNamed{false};  // for the note below
 // Each hand reaching for a wall, left then right: how far it has got, a point on the wall, the way into it, and how
@@ -205,6 +207,17 @@ void NoteStoop(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& hea
             "down {:.2f}", height, itemNamed.load(), headMode, lookYaw.load(), lookPitch.load());
     }
     low = now;
+}
+
+// Where the animation and our turns have the head, against where they stand.
+void NoteHead(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& head) {
+    const int bone = Find(tree, head);
+    if (bone < 0) return;
+    const auto& at = tree.bone[bone].world.translate;
+    headX = at.x - placeX.load();
+    headY = at.y - placeY.load();
+    headZ = at.z - feet.load();
+    headAt = GetTickCount64();
 }
 
 // The wall they are in cover against, set each update and read by whichever thread updates the skeleton.
@@ -629,6 +642,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     const double r = roll.load(), p = pitch.load(), y = lookYaw.load(), v = lookPitch.load();
     static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"}, neck{"Neck"}, head{"HEAD"};
     NoteStoop(tree, head);
+    NoteHead(tree, head);
     if (std::abs(r) > 0.002 || std::abs(p) > 0.002) {
         // Half from each of the two lower spine bones, so the back curves rather than hinges.
         const Mat half = Multiply(AboutAxis(Forward(heading), r / 2), AboutAxis(Right(heading), -p / 2));
@@ -797,6 +811,11 @@ bool RotationsTransposed() { return storage.load() == 1; }
 ArmReport TakeArmReport() {
     std::scoped_lock lock{takeGuard};
     return std::exchange(armReport, {});
+}
+
+std::optional<std::array<double, 3>> HeadFromFeet() {
+    if (GetTickCount64() - headAt.load() > 500) return std::nullopt;
+    return std::array<double, 3>{headX.load(), headY.load(), headZ.load()};
 }
 
 void SetTakePose(const TakePose& pose) {

@@ -339,4 +339,26 @@ private:
     int tries_ = 0;
 };
 
+// A held trigger for a gun that fires one shot at a pull. The game plays automatic fire for as long as it is held in
+// blind fire, so it is held until a shot has gone, let go for a moment, and pulled again. A quick pull is held on for
+// them until its shot goes, as raising the gun takes longer than a tap.
+struct SingleShots {
+    static constexpr double kGap = 0.35, kTap = 1.6, kStuck = 2.5;  // seconds
+    // Each time the game reads the controller: whether they hold the trigger, and the time. Returns whether the game
+    // is to see it held.
+    bool Held(bool real, double now) {
+        if (real && !was) { wanted = now + kTap; since = now; }
+        was = real;
+        if (now < let) { since = let; return false; }
+        const bool held = real || now < wanted;
+        if (!held) since = now;
+        else if (now - since > kStuck) { let = since = now + kGap; wanted = 0; return false; }  // no shot: start again
+        return held;
+    }
+    void Shot(double now) { let = since = now + kGap; wanted = 0; }
+    void Reset() { *this = {}; }
+
+    bool was = false;
+    double wanted = 0, let = 0, since = 0;
+};
 }

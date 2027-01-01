@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "CameraCore.h"
 #include "InspectCore.h"
 #include "LockOn.h"
 #include "Damage.h"
@@ -25,6 +26,7 @@
 namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::LockOn;
+namespace Cam = Scintilla::Camera;
 
 constexpr double kUnitsPerMeter = 70.0;
 constexpr double kLostSightSeconds = 0.5;
@@ -766,8 +768,20 @@ double AreaAngle(const RE::NiCamera& camera) {
 void BlindFire(RE::PlayerCharacter& player, const RE::NiCamera& camera, bool trigger, double dt) {
     static double showing = 0, check = -1;
     static bool was = false;
-    static int told = 0;
+    static int told = 0, shots = 0;
     const Gun gun = ReadGun(player);
+    // A round fewer than last frame is a shot gone, which lets the trigger go for a single shot gun.
+    static std::uint32_t rounds = 0;
+    static const void* last = nullptr;
+    static double watched = 0;  // when it was last watched; a round spent since an earlier time in cover says nothing
+    const double seen = static_cast<double>(GetTickCount64()) / 1000.0;
+    if (gun.weapon && gun.weapon == last && gun.rounds < rounds && seen - watched < 0.3) {
+        ShotGone();
+        if (shots < 60) { ++shots; spdlog::info("Blind fire: a shot, {} left", gun.rounds); }
+    }
+    watched = seen;
+    last = gun.weapon;
+    rounds = gun.rounds;
     if (!gun.weapon || !gun.aim) return;
     if (!saved.model) {
         saved.model = gun.aim;
@@ -1181,6 +1195,95 @@ REL::Relocation<CameraFn> cameraOriginal;
 RE::NiPoint3 gamePlace, ourPlace;  // where the game had the camera, and where it was last moved to
 bool placed = false;
 
+// In cover the camera is set from their head, not from wherever the game has drawn it in by the wall, so they stay in
+// the picture however they stand or lean. `usual` is where it would be, `across` and `ahead` the picture's right and way.
+RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, const Cam::At& across,
+    const Cam::At& ahead, double side, double back, bool covering, double step, double now) {
+    static double blend = 0, over = 1, cornerSide = 0;
+    static Cam::Room room;
+    static std::array<double, 3> head{};
+    static bool known = false;
+    static int notes = 0;
+    static double noted = 0;
+    blend += ((covering ? 1.0 : 0.0) - blend) * Ease(covering ? 8.0 : 6.0, step);
+    if (!covering && blend < 0.01) {
+        blend = 0;
+        cornerSide = 0;
+        known = false;
+        room.Reset();
+        return usual;
+    }
+    // The head against the feet, followed closely but not every twitch of it.
+    std::array<double, 3> seen{0, 0, player.IsSneaking() ? Cam::kHeadCrouched : Cam::kHeadStanding};
+    if (const auto at = HeadFromFeet())
+        seen = {std::clamp((*at)[0], -80.0, 80.0), std::clamp((*at)[1], -80.0, 80.0), std::clamp((*at)[2], 30.0, 130.0)};
+    if (!known) head = seen;
+    for (int i = 0; i < 3; ++i) head[i] += (seen[i] - head[i]) * Ease(12.0, step);
+    // Which shoulder: a lean's; else that of the corner they face, kept while they are by it; else their usual one.
+    const auto lean = CurrentLean();
+    if (const auto corner = CoverCorner()) {
+        const double on = corner->first * across[0] + corner->second * across[1];
+        if (std::abs(on) > 0.3) cornerSide = on > 0 ? 1.0 : -1.0;
+    } else {
+        cornerSide = 0;
+    }
+    const double wanted = lean.blend > 0.2 ? lean.side : cornerSide != 0 ? cornerSide : side >= 0 ? 1.0 : -1.0;
+    if (!known) over = wanted;
+    over += (wanted - over) * Ease(6.0, step);
+    known = true;
+
+    const auto& feet = player.data.location;
+    const Cam::At from{feet.x + head[0], feet.y + head[1], feet.z + head[2]};
+    const Cam::At there = Cam::FromHead(from, ahead, across, back, over, lean.offset * lean.blend);
+    const double length = std::hypot(there[0] - from[0], there[1] - from[1], there[2] - from[2]);
+    const auto point = [](const Cam::At& p) {
+        return RE::NiPoint3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+    };
+    const auto hit = WallDistance(player, point(from), point(there));
+    const double out = room.Step(hit, length, now, step);
+    const auto place = point(Cam::Within(from, there, out));
+    if (covering && lean.blend > 0.9 && notes < 20 && now - noted > 3.0) {
+        ++notes;
+        noted = now;
+        spdlog::info("Cover camera: head {:.0f},{:.0f},{:.0f} from their feet, shoulder {:.1f}, {:.0f} back of {:.0f}",
+            head[0], head[1], head[2], over, out, length);
+    }
+    return usual + (place - usual) * static_cast<float>(blend);
+}
+
+// Looking an item over: the camera goes over the shoulder to where it is held, looking the way it already was. The room
+// behind them is looked for once, as it begins: looked for each frame, it shook the camera in and out.
+RE::NiPoint3 LookPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, const Cam::At& across,
+    const Cam::At& ahead) {
+    static std::optional<double> room;
+    const auto item = InspectCamera();
+    if (!item || item->blend <= 0) {
+        room.reset();
+        return usual;
+    }
+    const auto& feet = player.data.location;
+    const Cam::At chest{feet.x, feet.y, feet.z + (player.IsSneaking() ? 60.0 : 95.0)};
+    const auto at = [&](double zoom) {
+        const double away = Scintilla::Inspect::kCameraBack * zoom;
+        return Cam::At{item->hx - ahead[0] * away + across[0] * item->right,
+            item->hy - ahead[1] * away + across[1] * item->right,
+            item->hz - ahead[2] * away + Scintilla::Inspect::kCameraUp};
+    };
+    const auto point = [](const Cam::At& p) {
+        return RE::NiPoint3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+    };
+    if (!room) {
+        const auto farthest = at(Scintilla::Inspect::kFarthest);
+        const auto hit = WallDistance(player, point(chest), point(farthest));
+        room = hit ? std::max(*hit - Cam::kMargin, 45.0) : 1e9;
+        spdlog::info("Inspect camera: {} behind them", hit ? std::format("{:.0f} of room", *room) : "nothing");
+    }
+    const auto place = point(Cam::Within(chest, at(item->zoom), *room));
+    return usual + (place - usual) * static_cast<float>(item->blend);
+}
+
+// All the camera work is here, so that no two things move it. The game places its third-person camera; then, in turn:
+// their shoulder, a step back at ease, a lean, cover, and looking an item over, each taking over from the one before.
 void ShiftCamera() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* third = RE::PlayerCamera::GetSingleton();
@@ -1197,106 +1300,57 @@ void ShiftCamera() {
         ((gamePlace.x - player->data.location.x) * x + (gamePlace.y - player->data.location.y) * y) / length;
     double shift = shoulder.Shift(side);
     // Relaxed, the camera sits a little further back. It eases there and back, and stops short of anything behind.
-    static double relaxed = 0;
+    static double relaxed = 0, clock = 0;
     static std::chrono::steady_clock::time_point last{};
     const auto now = std::chrono::steady_clock::now();
     const double step = std::clamp(std::chrono::duration<double>(now - last).count(), 0.0, 0.1);
     last = now;
+    clock += step;
     const bool covering = InCover();
-    const bool atEase = relaxedPull > 0 && !covering && !wasAiming && !held.id && !FacingForAction() && !Anchored() &&
-        CurrentLean().blend <= 0;
+    const auto item = InspectCamera();
+    const bool looking = item && item->blend > 0;
+    const bool atEase = relaxedPull > 0 && !covering && !looking && !wasAiming && !held.id && !FacingForAction() &&
+        !Anchored() && CurrentLean().blend <= 0;
     relaxed += ((atEase ? 1.0 : 0.0) - relaxed) * Ease(atEase ? 3.0 : 9.0, step);
     if (relaxed < 0.005) relaxed = 0;
+    const auto& forward = view->worldToCam[3];
+    const double along = std::hypot(forward[0], forward[1], forward[2]);
+    const Cam::At across{x / length, y / length, 0};
+    const Cam::At ahead = along > 1e-5 ?
+        Cam::At{forward[0] / along, forward[1] / along, forward[2] / along} : Cam::At{-across[1], across[0], 0};
+    const RE::NiPoint3 unit{static_cast<float>(ahead[0]), static_cast<float>(ahead[1]), static_cast<float>(ahead[2])};
     RE::NiPoint3 back{};
     if (relaxed > 0) {
-        const auto& ahead = view->worldToCam[3];
-        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
-        if (along > 1e-5) {
-            double pull = relaxedPull * relaxed;
-            const RE::NiPoint3 to{static_cast<float>(gamePlace.x - ahead[0] / along * (pull + 15)),
-                static_cast<float>(gamePlace.y - ahead[1] / along * (pull + 15)),
-                static_cast<float>(gamePlace.z - ahead[2] / along * (pull + 15))};
-            if (const auto wall = WallDistance(*player, gamePlace, to)) pull = std::clamp(*wall - 15.0, 0.0, pull);
-            back = {static_cast<float>(-ahead[0] / along * pull), static_cast<float>(-ahead[1] / along * pull),
-                static_cast<float>(-ahead[2] / along * pull + pull * 0.15)};
-        }
-    }
-    // In cover by a corner the camera is over that shoulder, so that what is round it can be seen.
-    static double toCorner = 0, cornerSide = 1;
-    bool nearCorner = false;
-    if (const auto corner = CoverCorner()) {
-        const double on = (corner->first * x + corner->second * y) / length;
-        if (std::abs(on) > 0.3) {
-            cornerSide = on > 0 ? 1.0 : -1.0;
-            nearCorner = true;
-        }
-    }
-    toCorner += ((nearCorner ? 1.0 : 0.0) - toCorner) * Ease(6.0, step);
-    if (toCorner < 0.005) toCorner = 0;
-    if (toCorner > 0) {
-        const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
-        shift += (cornerSide * across - (side + shift)) * toCorner;
+        double pull = relaxedPull * relaxed;
+        const RE::NiPoint3 to = gamePlace - unit * static_cast<float>(pull + 15);
+        if (const auto wall = WallDistance(*player, gamePlace, to)) pull = std::clamp(*wall - 15.0, 0.0, pull);
+        back = unit * static_cast<float>(-pull);
+        back.z += static_cast<float>(pull * 0.15);
     }
     // Leaning round a corner takes the camera to that shoulder and on past the edge.
     if (const auto lean = CurrentLean(); lean.blend > 0) {
-        const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
-        const double there = lean.side * (across + std::abs(lean.offset));
+        const double off = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
+        const double there = lean.side * (off + std::abs(lean.offset));
         shift += (there - (side + shift)) * lean.blend;
     }
-    // By a wall the game brings the camera right in, and moved across from there they are left behind it. So in cover
-    // it is held about as far from them as it stands when they aim or lean in the open.
-    static double openReach = kCoverReach, extra = 0;
-    {
-        const auto& ahead = view->worldToCam[3];
-        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
-        double want = 0;
-        if (along > 1e-5) {
-            const RE::NiPoint3 unit{static_cast<float>(ahead[0] / along), static_cast<float>(ahead[1] / along),
-                static_cast<float>(ahead[2] / along)};
-            const RE::NiPoint3 across{gamePlace.x + static_cast<float>(x / length * shift),
-                gamePlace.y + static_cast<float>(y / length * shift), gamePlace.z};
-            const auto& at = player->data.location;
-            const double reach = (at.x - across.x) * unit.x + (at.y - across.y) * unit.y +
-                (at.z + kChestUp - across.z) * unit.z;
-            if (!covering && (wasAiming || Anchored()) && reach > 60 && reach < 250)
-                openReach += (reach - openReach) * Ease(4.0, step);
-            if (covering) {
-                want = std::clamp(openReach - reach, 0.0, 160.0);
-                const auto to = across - unit * static_cast<float>(want + 15);
-                if (want > 0)
-                    if (const auto wall = WallDistance(*player, across, to)) want = std::clamp(*wall - 15.0, 0.0, want);
-            }
-            extra += (want - extra) * Ease(8.0, step);
-            if (extra < 0.5) extra = 0;
-            if (extra > 0) back = back - unit * static_cast<float>(extra);
-        }
+    RE::NiPoint3 usual = gamePlace;
+    usual.x += static_cast<float>(across[0] * shift) + back.x;
+    usual.y += static_cast<float>(across[1] * shift) + back.y;
+    usual.z += back.z;
+    // How far off them the camera stands when they aim or lean in the open, which is how far it stands in cover.
+    static double openReach = kCoverReach;
+    if (!covering && !looking && (wasAiming || Anchored())) {
+        const auto& at = player->data.location;
+        const double reach = (at.x - usual.x) * ahead[0] + (at.y - usual.y) * ahead[1] +
+            (at.z + kChestUp - usual.z) * ahead[2];
+        if (reach > 60 && reach < 250) openReach += (reach - openReach) * Ease(4.0, step);
     }
-    const auto item = InspectCamera();
-    const bool looking = item && item->blend > 0;
-    const bool moving = looking || shift != 0.0 || back.x != 0 || back.y != 0 || back.z != 0;
+    RE::NiPoint3 place = CoverPlace(*player, usual, across, ahead, side + shift,
+        std::clamp(openReach, Cam::kNearestBack, Cam::kFarthestBack), covering, step, clock);
+    place = LookPlace(*player, place, across, ahead);
+    const bool moving = place != gamePlace;
     if (!moving && !placed) return;
-    ourPlace = gamePlace;
-    ourPlace.x += static_cast<float>(x / length * shift) + back.x;
-    ourPlace.y += static_cast<float>(y / length * shift) + back.y;
-    ourPlace.z += back.z;
-    // Looking an item over: the camera goes over the shoulder to where it is held, looking the way it already was.
-    if (looking) {
-        const auto& ahead = view->worldToCam[3];
-        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
-        if (along > 1e-5) {
-            const RE::NiPoint3 hold{item->hx, item->hy, item->hz};
-            const double away = Scintilla::Inspect::kCameraBack * item->zoom;
-            RE::NiPoint3 there{
-                static_cast<float>(hold.x - ahead[0] / along * away + x / length * item->right),
-                static_cast<float>(hold.y - ahead[1] / along * away + y / length * item->right),
-                static_cast<float>(hold.z - ahead[2] / along * away + Scintilla::Inspect::kCameraUp)};
-            const auto off = there - hold;
-            const double stretch = std::hypot(off.x, off.y, off.z);
-            if (const auto wall = WallDistance(*player, hold, there); wall && stretch > 1 && *wall < stretch)
-                there = hold + off * static_cast<float>(std::max(*wall - 8.0, 20.0) / stretch);
-            ourPlace = ourPlace + (there - ourPlace) * static_cast<float>(item->blend);
-        }
-    }
+    ourPlace = place;
     root->local.translate = ourPlace;
     placed = moving;
     RE::NiUpdateData update;

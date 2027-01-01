@@ -184,6 +184,26 @@ int main() {
     Check(ByCorner(ends, 1, 60 - kCornerStand) && !ByCorner(ends, -1, 60 - kCornerStand), "by the one, not the other");
     Check(!ByCorner(Wall{0, 40, 0, -1, -1, 100}, 1, 0), "a wall that goes on has no corner");
 
+    // A single shot gun in blind fire: held until the shot has gone, let go, and held again.
+    {
+        SingleShots pulls;
+        Check(!pulls.Held(false, 0.0), "nothing held, nothing seen");
+        Check(pulls.Held(true, 1.0) && pulls.Held(true, 2.0), "held for as long as raising the gun takes");
+        pulls.Shot(2.0);
+        Check(!pulls.Held(true, 2.1), "let go once it has fired");
+        Check(pulls.Held(true, 2.4), "and pulled again if still held");
+        pulls.Shot(2.5);
+        Check(!pulls.Held(false, 2.6) && !pulls.Held(false, 3.0), "let go for good");
+        // A tap is held on for them until its shot goes.
+        Check(pulls.Held(true, 5.0) && pulls.Held(false, 5.1) && pulls.Held(false, 6.0), "a tap lasts until the shot");
+        pulls.Shot(6.0);
+        Check(!pulls.Held(false, 6.1) && !pulls.Held(false, 6.5), "one shot for one tap");
+        Check(pulls.Held(true, 8.0) && pulls.Held(false, 8.1) && !pulls.Held(false, 9.7), "a tap with no shot ends");
+        // No shot seen at all: let go and try again.
+        Check(pulls.Held(true, 20.0) && pulls.Held(true, 22.4), "still held");
+        Check(!pulls.Held(true, 22.6) && pulls.Held(true, 23.0), "stuck, so pulled again");
+    }
+
     std::cout << passed << " passed, " << failed << " failed\n";
     return failed ? 1 : 0;
 }

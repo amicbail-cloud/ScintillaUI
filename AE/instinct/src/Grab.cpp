@@ -275,7 +275,7 @@ void Finish(RE::PlayerCharacter* player, const char* why) {
 
 // How far a thing's middle stands off the palm: half its size the way the palm faces, from the bounds of its base
 // object, as it lies.
-double PalmGap(RE::TESObjectREFR& ref, const RE::NiAVObject& node, Vec palm) {
+double PalmGap(RE::TESObjectREFR& ref, const RE::NiAVObject& node, Vec palm, double most = 12.0) {
     const auto* bound = ref.GetObjectReference();
     if (!bound) return 3.0;
     const auto& low = bound->boundData.boundMin;
@@ -285,7 +285,7 @@ double PalmGap(RE::TESObjectREFR& ref, const RE::NiAVObject& node, Vec palm) {
     Pose::Mat rotate{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) rotate[i][j] = node.world.rotate.entry[i][j];
-    return 1.5 + std::clamp(Pose::Extent(rotate, RotationsTransposed(), half, palm), 0.5, 12.0);
+    return 1.5 + std::clamp(Pose::Extent(rotate, RotationsTransposed(), half, palm), 0.5, most);
 }
 
 // Whether a thing lies flat, from the bounds of its base object as it lies.
@@ -783,7 +783,7 @@ void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     pose.y = goal.y;
     pose.z = goal.z;
     pose.travel = now.stow;
-    pose.curl = now.curl;
+    pose.curl = now.curl * (1.0 - 0.75 * now.lift * (1.0 - now.stow));  // held up, the hand is open under it
     pose.under = j.under;
     pose.fingers = fingers;
     pose.palm = palm;
@@ -804,6 +804,8 @@ void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     if (const auto hand = TakingHand(); hand.known) {
         const Vec wrist = j.wrist ? Ahead(hand.wrist, *j.wrist, 6.0) : hand.wrist;
         j.wrist = hand.wrist;
+        // Turned another way it stands further off the palm, or nearer: kept resting on it rather than through it.
+        if (j.moved && now.lift > 0) j.under += (PalmGap(*ref, *node, hand.palm, 30.0) - j.under) * (1 - std::exp(-12 * dt));
         middle = item + (wrist + hand.fingers * 6.0 + hand.palm * j.under - item) * pull;
     }
     if (pull > 0 || j.moved) {

@@ -5,6 +5,7 @@
 #include "EnemyCard.h"
 #include "SpotCore.h"
 #include "Spot.h"
+#include "TakeCover.h"
 #include "Body.h"
 #include "LockOn.h"
 #include "Select.h"
@@ -211,7 +212,8 @@ void ConfigureSpots(const Scintilla::Ini& defaults, const Scintilla::Ini& change
 }
 
 void SpotStep(RE::PlayerCharacter& player, bool menu) {
-    if (!session || menu || !Wanted() || !player.GetParentCell() || Scintilla::Live::LatestNativeHud().hidden) {
+    // None while in cover: they are there already, and the boxes are drawn across them.
+    if (!session || menu || !Wanted() || !player.GetParentCell() || InCover() || Scintilla::Live::LatestNativeHud().hidden) {
         ClearSpots();
         return;
     }

@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "Cover.h"
+#include "TakeCoverCore.h"
 #include "CoverCore.h"
 #include "TakeCover.h"
 #include "PoseCore.h"
@@ -30,13 +31,11 @@ bool stood = false;  // whether pushing up has stood them
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
 std::atomic<bool> holdAim{false}, blinkAim{false};
 // Held in blind fire, the game plays its automatic firing whatever the gun, so one that fires single shots is given
-// one pull at a time.
-std::atomic<bool> pulseFire{false};
-std::atomic<ULONGLONG> pulledAt{0};
+// one pull at a time (TakeCoverCore.h). Only the controller's read touches the pulls; the rest is said by flag.
+std::atomic<bool> pulseFire{false}, shotGone{false};
 std::atomic<unsigned> heldBack{0}, heldTurn{0};
 std::atomic<bool> sticksBack{false};
 std::atomic<ULONGLONG> heldAt{0};  // holding lapses unless asked for again: a paused game must get its buttons back
-constexpr ULONGLONG kShotEvery = 450, kShotHeld = 90;  // milliseconds between pulls, and each pull
 struct GamePad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 using PadFn = DWORD(WINAPI*)(DWORD, GamePad*);
 PadFn padOriginal = nullptr, padExOriginal = nullptr;
@@ -49,15 +48,24 @@ DWORD Answer(PadFn read, DWORD index, GamePad* state) {
         state->lx = state->ly = 0;  // the stick leans, so the game must not walk with it; the crouch button still works
         state->packet += 0x40000000;  // a changed state has a changed number
     }
-    if (result == 0 && state && pulseFire.load() && state->rt > 30) {
-        const ULONGLONG now = GetTickCount64();
-        ULONGLONG since = pulledAt.load();
-        if (!since) pulledAt = since = now;
-        const bool let = (now - since) % kShotEvery >= kShotHeld;
-        if (let) state->rt = 0;
-        state->packet += static_cast<DWORD>((now - since) / kShotEvery * 2 + (let ? 1 : 0) + 1) << 16;
-    } else if (result == 0 && state && index == 0)
-        pulledAt = 0;
+    if (result == 0 && state && index == 0) {
+        static Scintilla::TakeCover::SingleShots pulls;
+        static bool given = false;
+        static DWORD turns = 0;
+        if (pulseFire.load()) {
+            const double now = static_cast<double>(GetTickCount64()) / 1000.0;
+            if (shotGone.exchange(false)) pulls.Shot(now);
+            const bool held = pulls.Held(state->rt > 30, now);
+            if (held != given) ++turns;
+            given = held;
+            state->rt = held ? 255 : 0;
+        } else {
+            pulls.Reset();
+            shotGone = false;
+            given = false;
+        }
+        state->packet += turns * 0x00010000;  // a changed state has a changed number
+    }
     if (result == 0 && state && blinkAim.load()) {
         state->lt = 0;
         state->packet += 0x20000000;
@@ -225,7 +233,8 @@ void HoldBack(unsigned buttons, bool sticks) {
     const bool changed = heldBack.exchange(buttons) != buttons;
     if (sticksBack.exchange(sticks) != sticks || changed) ++heldTurn;
 }
-void PulseFire(bool on) { pulseFire = on; if (!on) pulledAt = 0; }
+void PulseFire(bool on) { pulseFire = on; }
+void ShotGone() { shotGone = true; }
 bool Anchored() { return anchored; }
 bool StickHeldBack() { return padHooked; }
 bool LeanEnabled() { return wanted; }
