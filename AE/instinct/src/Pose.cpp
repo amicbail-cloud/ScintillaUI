@@ -22,6 +22,7 @@ using namespace Scintilla::Pose;
 
 bool leanWanted = true, touchWanted = true, slopeWanted = true, braceWanted = true, installed = false;
 std::atomic<bool> shapesWanted{false};
+std::atomic<double> chestTurn{100.0};  // in cover, the chest against the heading; past any angle when not known
 std::atomic<int> coverNote{0};  // updates left before writing down how cover has them standing
 int headMode = 1;
 
@@ -589,17 +590,30 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     }
 }
 
-// A moment after going into cover: which way the animation has their chest, against the way they are turned.
+// Which way the animation has their chest, against the way they are turned: kept while in cover, for turning there,
+// and written down a moment after going in.
 void NoteCover(const RE::BSFlattenedBoneTree& tree, double heading) {
-    if (coverNote.load() <= 0 || coverNote.fetch_sub(1) != 1) return;
+    bool covered = false;
+    {
+        std::scoped_lock lock{coverGuard};
+        covered = coverAgainst.has_value();
+    }
+    const bool due = coverNote.load() > 0 && coverNote.fetch_sub(1) == 1;
+    if (!covered && !due) {
+        chestTurn = 100.0;
+        return;
+    }
     const int left = Find(tree, ArmBone(-1, kUpper)), right = Find(tree, ArmBone(1, kUpper));
     static const RE::BSFixedString head{"HEAD"};
     const int top = Find(tree, head);
     if (left < 0 || right < 0 || top < 0) return;
     const Vec across = Place(tree, right) - Place(tree, left);
     const double chest = std::atan2(-across.y, across.x);  // the way the shoulders face
-    spdlog::info("Take cover: chest turned {:.2f} from their heading, head {:.0f} above the feet",
-        std::remainder(chest - heading, 2.0 * std::numbers::pi), Place(tree, top).z - feet.load());
+    const double turned = std::remainder(chest - heading, 2.0 * std::numbers::pi);
+    chestTurn = turned;
+    if (due)
+        spdlog::info("Take cover: chest turned {:.2f} from their heading, head {:.0f} above the feet", turned,
+            Place(tree, top).z - feet.load());
 }
 
 void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
@@ -762,6 +776,11 @@ void ConfigurePose(bool leanOn, int headTracking, bool wallTouch, bool slopeLean
 void ConfigureBody(bool show) { shapesWanted = show; }
 
 void NoteCoverPose() { coverNote = 90; }
+std::optional<double> CoverChest() {
+    const double turned = chestTurn.load();
+    if (turned > 10.0) return std::nullopt;
+    return turned;
+}
 
 bool RotationsTransposed() { return storage.load() == 1; }
 
@@ -809,7 +828,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
-    const bool covered = InCover();  // the cover animation's own head and hands are left as the game has them
+    const bool covered = InCover() && !CoverPeeking();  // the cover animation's head and hands are left as they are
     {
         auto against = able ? CoverWall() : std::nullopt;
         std::scoped_lock lock{coverGuard};

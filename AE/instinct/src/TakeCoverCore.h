@@ -1,8 +1,9 @@
 #pragma once
 // Taking cover with the game's own animations. The action button held close to a wall: the player is put on the
-// animation set the enemies use, brought up against the wall and told to take cover. They stay put until they let go of
-// it (the button held again, or the stick held away from the wall), aim or fire; the stick to either side turns them
-// that way. The idea of borrowing the enemies' set is from Tactical Cover for Starfield by Dovahkiin Daddy; the code
+// animation set the enemies use, brought up against the wall, to the corner if there is one, and told to take cover.
+// They stay put until they let go of it (the button held again, or the stick held away from the wall) or fire in the
+// open; the stick to either side turns them that way; leaning or aiming brings them out to look, and letting go puts
+// them back. By a corner the trigger alone fires round it unseen. The idea of borrowing the enemies' set is from Tactical Cover for Starfield by Dovahkiin Daddy; the code
 // here is our own.
 // Plain logic, no game types. Headings are clockwise from north, as the game has them.
 #include <algorithm>
@@ -151,7 +152,7 @@ inline Spot Stand(const Wall& wall, double px, double py) {
 struct Part { double x = 0, y = 0, wide = 0; };
 
 inline constexpr double kSkin = 0.5;       // left between the body and the wall
-inline constexpr double kCorner = 2.0;     // and inside a corner
+inline constexpr double kCorner = 4.0;     // and inside a corner
 inline constexpr double kMostPress = 24.0;  // the body is never drawn further from where the game has it than this
 
 // How far to draw the body as a whole so that its nearest part touches the wall and none of it shows past an end.
@@ -177,6 +178,33 @@ inline Push Stick(const Found& cover, double cameraHeading, double x, double y) 
     const double east = std::sin(cameraHeading) * y + std::cos(cameraHeading) * x;
     const double north = std::cos(cameraHeading) * y - std::sin(cameraHeading) * x;
     return {east * cover.nx + north * cover.ny, east * cover.RightX() + north * cover.RightY()};
+}
+
+inline constexpr double kCornerStand = 26.0;  // from the corner to their middle, where they go by one
+inline constexpr double kCornerWalk = 150.0;  // a corner further along the wall than this is not gone to
+inline constexpr double kCornerBy = 60.0;     // and one nearer than this, the way they face, can be looked round
+
+// The corner to go to: the nearer end of the wall within reach of `at` along it, or, with neither nearer, the one the
+// camera looks towards. 1 for their right facing the wall, -1 for their left.
+inline std::optional<int> CornerSide(const Wall& wall, double at, double cameraHeading, double reach) {
+    const double right = wall.right < 0 ? 1e9 : wall.right - at, left = wall.left < 0 ? 1e9 : wall.left + at;
+    if (std::min(right, left) > reach) return std::nullopt;
+    if (std::abs(right - left) > 10.0) return right < left ? 1 : -1;
+    return std::sin(cameraHeading) * -wall.ny + std::cos(cameraHeading) * wall.nx >= 0 ? 1 : -1;
+}
+
+// Where their middle belongs by the corner on that side: against the wall, and just inside its end.
+inline Spot AtCorner(const Wall& wall, int side) {
+    double along = side > 0 ? wall.right - kCornerStand : -(wall.left - kCornerStand);
+    if (wall.right >= 0 && wall.left >= 0 && wall.right + wall.left < 2 * kCornerStand)
+        along = (wall.right - wall.left) / 2;
+    return {wall.x + wall.nx * kStand - wall.ny * along, wall.y + wall.ny * kStand + wall.nx * along};
+}
+
+// Whether the wall ends close by on the side they face, from `at` along it.
+inline bool ByCorner(const Wall& wall, int side, double at) {
+    const double end = side > 0 ? wall.right : wall.left;
+    return end >= 0 && end - side * at <= kCornerBy;
 }
 
 // A button or a stick held long enough. It counts once, and has to be let go before it can count again. A press that
@@ -207,20 +235,24 @@ private:
 inline constexpr double kHoldButton = 0.35, kHoldAway = 0.3, kHoldAcross = 0.15;
 
 // The order things happen in. The animation set takes a moment to change, and the graph takes no notice of what arrives
-// while it is changing, so each step waits.
-enum class State { Out, Switching, Entering, In, Turning, Leaving };
-enum class Do { Nothing, SwitchAway, Enter, Exit, SwitchBack };
+// while it is changing, so each step waits. Turning to face the other way is asked for straight across first (Crossing);
+// where the game will not have that, they come out and go in again (Turning).
+enum class State { Out, Switching, Entering, In, Crossing, Turning, Peeking, Leaving };
+enum class Do { Nothing, SwitchAway, Enter, Cross, Exit, SwitchBack };
 
 struct Seen {
     bool start = false;     // the action button held, with cover found
     bool leave = false;     // something that takes them out
     bool drop = false;      // out at once, with no animation: a menu, a load, a ride
     bool switched = false;  // the animation set is the enemies'
-    bool taken = false;     // the last Enter was accepted
+    bool taken = false;     // the last Enter or Cross was accepted
     bool turn = false;      // to face the other way
+    bool crossed = false;   // and the figure has come round to it
+    bool peek = false;      // leaning or aiming: out to look for as long as it lasts
 };
 
 inline constexpr double kSettle = 0.25, kGiveUpSwitch = 1.0, kRetry = 0.3, kOutFor = 0.4;
+inline constexpr double kCrossLeast = 0.25, kCrossWait = 0.8;
 inline constexpr int kTries = 5;
 
 class Machine {
@@ -254,14 +286,30 @@ public:
             return Do::Nothing;
         case State::In:
             if (seen.leave) return Move(State::Leaving, Do::Exit);
-            if (seen.turn) return Move(State::Turning, Do::Exit);  // out, and in again the other way
+            if (seen.peek) return Move(State::Peeking, Do::Exit);
+            if (seen.turn) return Move(State::Crossing, Do::Cross);
+            return Do::Nothing;
+        case State::Crossing:
+            if (seen.leave) return Move(State::Leaving, Do::Exit);
+            if (seen.peek) return Move(State::Peeking, Do::Exit);
+            if (!seen.taken) return Move(State::Turning, Do::Exit);  // out, and in again the other way
+            if (seen.crossed && time_ >= kCrossLeast) return Move(State::In, Do::Nothing);
+            if (time_ >= kCrossWait) return Move(State::Turning, Do::Exit);
             return Do::Nothing;
         case State::Turning:
             if (seen.leave) {
                 state_ = State::Leaving;  // already on the way out
                 return Do::Nothing;
             }
+            if (seen.peek) return Move(State::Peeking, Do::Nothing);
             if (time_ >= kOutFor) {
+                tries_ = 1;
+                return Move(State::Entering, Do::Enter);
+            }
+            return Do::Nothing;
+        case State::Peeking:
+            if (seen.leave) return Move(State::Leaving, Do::Nothing);
+            if (!seen.peek && time_ >= kOutFor) {
                 tries_ = 1;
                 return Move(State::Entering, Do::Enter);
             }
@@ -274,6 +322,7 @@ public:
     }
     State Now() const { return state_; }
     int Tries() const { return tries_; }
+    double Time() const { return time_; }  // how long it has been where it is
     void Reset() { *this = {}; }
 
 private:

@@ -215,8 +215,8 @@ void ControlsOutput(RE::IMovementPlayerControls* self, std::uint32_t id, RE::Pla
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (player) Remap(*player, 0.0);
     outputOriginal(self, id, output);
-    // In cover only the cover code turns them.
-    if (player && InCover()) {
+    // In cover only the cover code turns them, unless they are out to look.
+    if (player && InCover() && !CoverPeeking()) {
         output.rotationSpeed.z = 0.0F;
         output.targetAngle.z = player->data.angle.z;
         return;
@@ -231,7 +231,7 @@ void Modify(RE::Actor* actor, float delta, RE::NiPoint3& move, RE::NiPoint3& ang
     modifyOriginal(actor, delta, move, angle);
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (actor != player || !player) return;
-    if (InCover()) { angle.z = 0; return; }
+    if (InCover() && !CoverPeeking()) { angle.z = 0; return; }
     if (!Running(*player)) return;
     const auto camera = CameraHeading();
     if (!camera) return;
@@ -360,7 +360,7 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
     // In cover the camera stays free and nothing turns them to face it.
-    if (InCover()) s.aiming = s.locked = s.attacking = false;
+    if (InCover() && !CoverPeeking()) s.aiming = s.locked = s.attacking = false;
 
     // The view of a moment ago is the one to keep: this frame's may already have swung.
     if (!s.thirdPerson || !s.enabled) keep.left = 0;

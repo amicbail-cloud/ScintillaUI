@@ -316,14 +316,16 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     };
     var box = function(c, colour) {
       if (!c) return "";
-      var d = "", i, j, f;
+      // A path to each face, for the same reason as the lines.
+      var out = "", d, i, j, f;
       for (i = 0; i < faces.length; i++) {
         f = faces[i];
+        d = "";
         for (j = 0; j < 4; j++) d += (j ? "L" : "M") + p(c[f[j] * 2], c[f[j] * 2 + 1]);
-        d += "Z";
+        out += '<path d="' + d + 'Z" fill="' + colour + '" fill-opacity=".04" stroke="' + colour
+          + '" stroke-width="2" stroke-opacity=".9" stroke-linejoin="round"/>';
       }
-      return '<path d="' + d + '" fill="' + colour + '" fill-opacity=".09" stroke="' + colour
-        + '" stroke-width="2" stroke-opacity=".9" stroke-linejoin="round"/>';
+      return out;
     };
     out += box(at.s, "#46e06a") + box(at.c, "#3fa9ff") + lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
     // The shapes the arms are kept out of, drawn finely so the body shows through.

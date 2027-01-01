@@ -1,5 +1,6 @@
 #pragma once
 #include "TakeCoverCore.h"
+#include <utility>
 
 namespace RE {
 class PlayerCharacter;
@@ -19,5 +20,13 @@ void TakeCoverLoaded();     // after a load: makes sure the tag is where it was
 void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned swapButton);
 std::optional<Scintilla::TakeCover::Wall> CoverWall();  // the wall, while they are in cover against it
 bool InCover();             // from the swap of animation sets to the swap back
+bool CoverPeeking();        // out to look from cover, leaning or aiming: theirs to turn and aim
+bool CoverBlindFire();      // by a corner with a gun and not aiming: the trigger fires round it
+
+// How leaning goes while they are in cover by a corner or behind something low: across as the left stick would give
+// it, and the way along the ground that counts as facing.
+struct CoverPeek { double x = 0, heading = 0; };
+std::optional<CoverPeek> PeekLean();
+std::optional<std::pair<double, double>> CoverCorner();  // the way along the wall to the corner they face, if by one
 void ResetTakeCover();      // before a load
 }

@@ -760,6 +760,36 @@ double AreaAngle(const RE::NiCamera& camera) {
     return std::atan(areaSize * std::hypot(1.0 / wide, 1.0 / high));
 }
 
+// Firing round a corner unseen: no lock, and the rounds go anywhere within the target area. The circle shows while
+// they fire, and the rounds in the gun before and after are written down.
+void BlindFire(RE::PlayerCharacter& player, const RE::NiCamera& camera, bool trigger, double dt) {
+    static double showing = 0, check = -1;
+    static bool was = false;
+    static int told = 0;
+    const Gun gun = ReadGun(player);
+    if (!gun.weapon || !gun.aim) return;
+    if (!saved.model) {
+        saved.model = gun.aim;
+        saved.data = gun.aim->aimModelData;
+    }
+    const double degrees = AreaAngle(camera) * 180.0 / std::numbers::pi;
+    SetSpread(*gun.aim, degrees);
+    showing = trigger ? 1.5 : std::max(0.0, showing - dt);
+    if (showing > 0 && !Scintilla::Live::LatestNativeHud().hidden) areaDrawn = AreaRadius(areaSize, Aspect(camera));
+    if (trigger && !was && told < 40 && check < 0) {
+        ++told;
+        check = 1.0;
+        spdlog::info("Blind fire: trigger pulled, {} in the gun, cone {:.1f} degrees, gun state {}", gun.rounds, degrees,
+            static_cast<int>(player.gunState));
+    }
+    was = trigger;
+    if (check > 0 && (check -= dt) <= 0) {
+        check = -1;
+        spdlog::info("Blind fire: a second on, {} in the gun, gun state {}", gun.rounds,
+            static_cast<int>(player.gunState));
+    }
+}
+
 std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye, const Angles& view) {
     std::vector<Candidate> out;
     auto* lists = RE::ProcessLists::GetSingleton();
@@ -901,7 +931,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool guard = melee && meleeWanted && (pad.aim || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
     if (guard || (melee && held.id && pad.attack)) meleeLinger = kMeleeLinger;
     else meleeLinger = melee && meleeWanted ? std::max(0.0, meleeLinger - dt) : 0.0;
-    const bool locking = aimingOn && (melee ? meleeLinger > 0
+    const bool blind = CoverBlindFire();
+    const bool locking = aimingOn && !blind && (melee ? meleeLinger > 0
         : binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0);
     const bool pressed = locking && !wasLocking;
     wasLocking = locking;
@@ -947,6 +978,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     }
 
     if (locking && !Scintilla::Live::LatestNativeHud().hidden) areaDrawn = AreaRadius(areaSize, Aspect(*camera));
+    if (blind)
+        BlindFire(player, *camera, (pad.attack && !(pad.buttons & 0x0200)) || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0, dt);
 
     // While aiming or locking, the swap button moves the camera to the other shoulder.
     lockingThirdPerson = aiming || locking;
@@ -1185,6 +1218,22 @@ void ShiftCamera() {
                 static_cast<float>(-ahead[2] / along * pull + pull * 0.15)};
         }
     }
+    // In cover by a corner the camera is over that shoulder, so that what is round it can be seen.
+    static double toCorner = 0, cornerSide = 1;
+    bool nearCorner = false;
+    if (const auto corner = CoverCorner()) {
+        const double on = (corner->first * x + corner->second * y) / length;
+        if (std::abs(on) > 0.3) {
+            cornerSide = on > 0 ? 1.0 : -1.0;
+            nearCorner = true;
+        }
+    }
+    toCorner += ((nearCorner ? 1.0 : 0.0) - toCorner) * Ease(6.0, step);
+    if (toCorner < 0.005) toCorner = 0;
+    if (toCorner > 0) {
+        const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
+        shift += (cornerSide * across - (side + shift)) * toCorner;
+    }
     // Leaning round a corner takes the camera to that shoulder and on past the edge.
     if (const auto lean = CurrentLean(); lean.blend > 0) {
         const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
@@ -1256,6 +1305,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 
 bool MarkerShowing() { return markerShown || areaShowing; }
 std::uint32_t LockedTarget() { return held.id; }
+bool HoldingGun(RE::PlayerCharacter& player) { return ReadGun(player).weapon != nullptr; }
 
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {

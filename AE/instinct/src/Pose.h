@@ -33,6 +33,7 @@ bool RotationsTransposed();
 // Whether the shapes of the body and gun are wanted for drawing.
 void ConfigureBody(bool show);
 void NoteCoverPose();  // write down, shortly, how the cover animation has them
+std::optional<double> CoverChest();  // in cover, which way the chest is turned from the heading, right positive
 // Where that hand has got to, for what it carries.
 struct HandSpot {
     bool known = false;

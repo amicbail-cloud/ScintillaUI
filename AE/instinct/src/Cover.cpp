@@ -1,6 +1,7 @@
 #include "PluginState.h"
 #include "Cover.h"
 #include "CoverCore.h"
+#include "TakeCover.h"
 #include "PoseCore.h"
 #include "Live.h"
 
@@ -10,6 +11,10 @@ using namespace Scintilla::Cover;
 
 bool wanted = true, anchored = false, fired = false;
 double facing = 0;  // the camera's heading, which left and right go by
+// In cover by a corner or behind something low they are the wall's instead, so they lean round or over it.
+double wallWay = 0;
+bool alongWall = false;
+double Way() { return alongWall ? wallWay : facing; }
 
 // The drawn character as the game had it, and as it was left, so a move is never stacked on a move.
 RE::NiAVObject* moved = nullptr;
@@ -167,13 +172,23 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
     if (std::hypot(x, y) > 1e-5) facing = std::atan2(-y, x);
 
+    const auto pad = Scintilla::Live::ReadPadAim();
+    // In cover by a corner or behind something low, aiming leans as the button does: else they aim into what hides them.
+    // The trigger itself is asked after, not `aim`, which leaning sets too.
+    const auto peek = PeekLean();
+    held = held || (peek && (pad.trigger || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0));
     // Only with a weapon out, as leaning without aiming looks wrong.
     held = held && player.GetWeaponMagicDrawn();
     HoldAim(held);
-    const auto pad = Scintilla::Live::ReadPadAim();
     if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
     anchored = held;
-    anchor.Step(held, pad.lx, pad.ly, player.IsSneaking(), dt);
+    double x = pad.lx, y = pad.ly;
+    if (held) {
+        alongWall = peek.has_value();
+        if (peek) { x = peek->x; y = 0; wallWay = peek->heading; }
+    } else if (anchor.Amount() == 0)
+        alongWall = false;
+    anchor.Step(held, x, y, player.IsSneaking(), dt);
     Stand(player, anchor.Up());
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
@@ -210,12 +225,12 @@ void ShiftBody() {
     const double height = player->IsSneaking() ? 70.0 : 105.0;
     // The tilt carries the gun part of the way; the move makes up the rest.
     const double across = anchor.Side() * std::fmax(0.0, std::abs(anchor.Offset()) - std::abs(std::sin(tilt)) * height);
-    const Vec by = Right(facing) * across;
+    const Vec by = Right(Way()) * across;
     ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
     Mat stored{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];
-    const Mat turned = Turned(stored, AboutAxis(Forward(facing), tilt), convention == 1);
+    const Mat turned = Turned(stored, AboutAxis(Forward(Way()), tilt), convention == 1);
     model->local.translate = ourAt;
     model->local.rotate = gameTurn;
     for (int i = 0; i < 3; ++i)
@@ -226,12 +241,18 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}; }
+CoverLean CurrentLean() {
+    if (!alongWall) return {anchor.Side(), anchor.View(), anchor.Offset()};
+    // Along the wall, as far as the screen shows it going left or right; looking along the wall, the camera stays.
+    const double across = std::cos(wallWay - facing);
+    return {across >= 0 ? anchor.Side() : -anchor.Side(), std::abs(across) > 0.3 ? anchor.View() : 0.0,
+        anchor.Offset() * across};
+}
 
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
-    anchored = fired = checked = stood = false;
+    anchored = fired = checked = stood = alongWall = false;
     moved = nullptr;
     shots = 0;
 }

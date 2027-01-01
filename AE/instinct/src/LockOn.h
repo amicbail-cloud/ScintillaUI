@@ -13,6 +13,7 @@ namespace Scintilla::Plugin {
 void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& changes);
 void InstallLockOn();
 void ResetLockOn();
+bool HoldingGun(RE::PlayerCharacter& player);
 bool MarkerShowing();
 std::uint32_t LockedTarget();  // the form id of who is locked on to, or 0
   // the player hit someone; safe on any thread

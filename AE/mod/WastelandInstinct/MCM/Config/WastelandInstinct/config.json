@@ -507,7 +507,7 @@
           "id": "bSectionTakeCover:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Hold the action button (A, or E) by a wall or something low to take cover with the game's own cover animations. Push the stick left or right, or press the shoulder swap button, to face the other way. Hold the action button or pull the stick away from the wall to come out; aiming or firing also brings you out.",
+          "help": "Hold the action button (A, or E) by a wall or something low to take cover with the game's own cover animations. Near a corner you go to it and face it. Push the stick left or right, or press the shoulder swap button, to face the other way. Hold the lean button or aim to peek round the corner or over low cover; letting go puts you back. Fire by a corner without aiming to shoot round it blind. Hold the action button or pull the stick away from the wall to come out; firing away from a corner also brings you out.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

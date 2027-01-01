@@ -6,6 +6,7 @@
 #include "LockOn.h"
 #include "Pose.h"
 #include "Select.h"
+#include "SpotCore.h"
 
 // The player carries a keyword, AnimArchetypePlayer, which gives them their own set of animations. Taken off, they are
 // given the set everyone else uses, cover and all. The game's own script function does the change, so it is the game
@@ -23,8 +24,9 @@ int facingChoice = 0;
 
 constexpr unsigned kActionButton = 0x1000;  // A
 constexpr double kWalkIn = 140.0;           // units a second they are brought to the wall at
-constexpr double kWalkFor = 1.0;            // and for how long at most: the wall may stop them short of the mark
+constexpr double kWalkFor = 1.4;            // and for how long at most: the wall may stop them short of the mark
 constexpr double kDrawFor = 2.5;            // how long a gun is waited for
+constexpr double kRiseAfter = 0.3;          // into looking over something low
 
 TC::Machine steps;
 TC::Found found;
@@ -32,8 +34,10 @@ TC::Wall wall;
 TC::Spot target;
 TC::Held button{TC::kHoldButton}, pull{TC::kHoldAway}, over{TC::kHoldAcross};
 int side = 1;
-bool stoodCrouched = false, stickFree = false, aimWas = false, fireWas = false, swapWas = false, taken = false;
+bool stoodCrouched = false, stickFree = false, fireWas = false, swapWas = false, taken = false;
 bool walkingIn = false;
+bool low = false;  // the crouched animations: behind something low, or crouched when they took cover
+bool blind = false;
 double walked = 0;             // how long they have been brought towards the wall
 double drawing = 0;            // how long left to wait for the gun; above 0, cover follows when it is out
 double checkTag = -1;          // until looking again that the tag is back
@@ -123,6 +127,16 @@ bool Send(RE::PlayerCharacter& player, const char* event) {
     return accepted;
 }
 
+bool ByCorner() {
+    return steps.Now() != TC::State::Out && TC::ByCorner(wall, side, wall.Along(target.x, target.y));
+}
+
+// Which way the figure's chest has come round to, against the way they are turned: positive for their right.
+bool ComeRound() {
+    const auto chest = CoverChest();
+    return !chest || *chest * side > 0.3;
+}
+
 // What the game says of them, for the log: the graph's own values where it has them.
 void Note(RE::PlayerCharacter& player, const char* when) {
     std::string values;
@@ -156,10 +170,12 @@ std::optional<double> Looking() {
     return std::atan2(-y, x);
 }
 
-void Turn(RE::PlayerCharacter& player, double dt) {
-    const double to = TC::Facing(found, facingChoice, player.data.angle.z);
+void TurnTo(RE::PlayerCharacter& player, double to, double dt) {
     const double by = std::remainder(to - player.data.angle.z, 2.0 * std::numbers::pi);
     player.data.angle.z = static_cast<float>(player.data.angle.z + std::clamp(by, -12.0 * dt, 12.0 * dt));
+}
+void Turn(RE::PlayerCharacter& player, double dt) {
+    TurnTo(player, TC::Facing(found, facingChoice, player.data.angle.z), dt);
 }
 
 bool Able(RE::PlayerCharacter& player) {
@@ -209,12 +225,16 @@ void Carry(RE::PlayerCharacter& player, TC::Do what) {
         if (steps.Tries() == 1) {
             Note(player, "after the swap");
             player.data.angle.z = static_cast<float>(TC::Facing(found, facingChoice, player.data.angle.z));
-            Crouch(player, !found.tall);  // standing behind tall cover, crouched behind low
+            Crouch(player, low);  // crouched behind low cover, or if they came in crouched
         }
-        taken = Send(player, TC::EnterEvent(found.tall, side));
+        taken = Send(player, TC::EnterEvent(!low, side));
+        break;
+    case TC::Do::Cross:
+        taken = Send(player, TC::EnterEvent(!low, side));  // straight across, without coming out
         break;
     case TC::Do::Exit:
         Send(player, "ExitCover");
+        taken = false;
         break;
     case TC::Do::SwitchBack:
         Crouch(player, stoodCrouched);  // as they were before they took cover
@@ -226,6 +246,22 @@ void Carry(RE::PlayerCharacter& player, TC::Do what) {
         Note(player, "out of cover");
         break;
     case TC::Do::Nothing: break;
+    }
+}
+
+// How far along the wall it ends each way, as the green boxes find it: closer than the first look, and further.
+void FindCorners(RE::PlayerCharacter& player, double floor) {
+    const auto point = [](Spot::Vec v) {
+        return RE::NiPoint3{static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+    };
+    const Spot::Cast cast = [&](Spot::Vec from, Spot::Vec to) {
+        return SurfaceBeside(player, point(from), point(to));
+    };
+    for (const int way : {1, -1}) {
+        const Spot::Face face{{wall.x, wall.y, floor + Spot::kChest}, {-wall.ny * way, wall.nx * way, 0},
+            {wall.nx, wall.ny, 0}};
+        if (const auto edge = Spot::EdgeOf(cast, face, floor))
+            (way > 0 ? wall.right : wall.left) = std::max(0.0, wall.Along(edge->foot.x, edge->foot.y) * way);
     }
 }
 
@@ -243,19 +279,24 @@ bool Start(RE::PlayerCharacter& player) {
     }
     found = *cover;
     wall = TC::WallOf(found, at.x, at.y);
-    target = TC::Stand(wall, at.x, at.y);
-    side = TC::Side(found, Looking().value_or(player.data.angle.z));
-    entry = at;
+    const double look = Looking().value_or(player.data.angle.z);
     stoodCrouched = player.IsSneaking();
-    stickFree = taken = false;
+    low = !found.tall || stoodCrouched;
+    if (found.tall) FindCorners(player, at.z);
+    const auto corner = TC::CornerSide(wall, 0, look, TC::kCornerWalk);
+    side = corner ? *corner : TC::Side(found, look);
+    // By a corner of something tall they go to it; otherwise straight in to the wall.
+    target = corner && found.tall ? TC::AtCorner(wall, *corner) : TC::Stand(wall, at.x, at.y);
+    entry = at;
+    stickFree = taken = blind = false;
     walkingIn = true;
     walked = 0;
-    aimWas = fireWas = true;  // a button already down does not count
+    fireWas = true;  // a trigger already down does not count
     pull.Reset();
     over.Reset();
-    spdlog::info("Take cover: {} cover {:.0f} away, wall out {:.2f} {:.2f}, ends right {:.0f} left {:.0f}, side {}",
-        found.tall ? "tall" : "low", found.away, found.nx, found.ny, found.endRight, found.endLeft,
-        side > 0 ? "right" : "left");
+    spdlog::info("Take cover: {} cover {:.0f} away, wall out {:.2f} {:.2f}, ends right {:.0f} left {:.0f}, side {}{}{}",
+        found.tall ? "tall" : "low", found.away, found.nx, found.ny, wall.right, wall.left,
+        side > 0 ? "right" : "left", corner ? ", by the corner" : "", stoodCrouched ? ", crouched" : "");
     return true;
 }
 
@@ -328,7 +369,9 @@ RE::BSScript::IVirtualMachine* ScriptMachine() { return machine; }
 
 std::optional<TC::Wall> CoverWall() {
     const auto state = steps.Now();
-    if (state != TC::State::Entering && state != TC::State::In && state != TC::State::Turning) return std::nullopt;
+    if (state != TC::State::Entering && state != TC::State::In && state != TC::State::Crossing &&
+        state != TC::State::Turning)
+        return std::nullopt;
     return wall;
 }
 
@@ -372,37 +415,46 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
         const bool asked = held && wanted && !Anchored() && !aim && !fire;
         seen.start = Begin(player, dt, asked, able && wanted);
     } else {
+        // Leaning or aiming brings them out to look; by a corner, the trigger alone fires round it.
+        seen.peek = Anchored() || aim;
+        const bool byCorner = ByCorner() && HoldingGun(player);
         // The stick and the keys as the screen shows them.
         double x = pad.lx, y = pad.ly;
         if (Down('A')) x -= 1;
         if (Down('D')) x += 1;
         if (Down('W')) y += 1;
         if (Down('S')) y -= 1;
-        if (std::hypot(x, y) < 0.3) stickFree = true;
+        // The stick has to be let go after anything else it did before it can take them out or turn them.
+        if (seen.peek) stickFree = false;
+        else if (std::hypot(x, y) < 0.3) stickFree = true;
         const auto push = TC::Stick(found, Looking().value_or(player.data.angle.z), x, y);
         const bool away = pull.Step(dt, stickFree && push.away > 0.6 && push.away >= std::abs(push.right));
         const bool moved = std::hypot(player.data.location.x - entry.x, player.data.location.y - entry.y) > 100.0;
-        const char* why = held ? "action button held" : away ? "stick pulled away" : aim && !aimWas ? "aimed"
-            : fire && !fireWas ? "fired" : Anchored() ? "lean held" : PutAway(player) ? "weapon put away"
-            : moved ? "carried away" : nullptr;
+        const char* why = held ? "action button held" : away ? "stick pulled away"
+            : fire && !fireWas && !seen.peek && !byCorner ? "fired" : PutAway(player) ? "weapon put away"
+            : moved && !walkingIn ? "carried away" : nullptr;
         seen.leave = why != nullptr;
         seen.taken = taken;
-        seen.switched = !hadTag || !Tagged(player);
+        seen.crossed = ComeRound();
+        seen.switched = (!hadTag || !Tagged(player)) && !walkingIn;  // and they are where they are going
         if (why && steps.Now() != TC::State::Leaving) spdlog::info("Take cover: leaving, {}", why);
         if (steps.Now() == TC::State::Switching) Turn(player, dt);
+        // Where they have to come out to turn, they turn along the wall, not to look at it.
+        if (steps.Now() == TC::State::Turning)
+            TurnTo(player, std::atan2(side * found.RightX(), side * found.RightY()), dt);
 
         // The stick to either side faces them that way; the swap button faces them the other.
         const int way = push.right > 0 ? 1 : -1;
         const bool flick = over.Step(dt, stickFree && std::abs(push.right) > 0.6 &&
             std::abs(push.right) > std::abs(push.away) && way != side);
-        if (steps.Now() == TC::State::In && !seen.leave && (flick || (swap && !swapWas))) {
+        if (steps.Now() == TC::State::In && !seen.leave && !seen.peek && (flick || (swap && !swapWas))) {
             side = -side;
             seen.turn = true;
-            taken = false;
+            stickFree = false;
+            pull.Reset();
             spdlog::info("Take cover: turning to the {}", side > 0 ? "right" : "left");
         }
     }
-    aimWas = aim;
     fireWas = fire;
     swapWas = swap;
 
@@ -410,19 +462,49 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     const auto what = steps.Step(dt, seen);
     Carry(player, what);
     Hold(player, dt);
-    if (was == TC::State::Entering && steps.Now() == TC::State::In) {
+    const auto now = steps.Now();
+    // Behind something low, looking out is looking over it: up, once the cover animation has begun to let go.
+    if (now == TC::State::Peeking && !found.tall && steps.Time() > kRiseAfter) Crouch(player, false);
+    if (was == TC::State::Entering && now == TC::State::In) {
         Note(player, "in cover");
         NoteCoverPose();
     }
-    if (steps.Now() == TC::State::Out) taken = false;
+    if (was != now) {
+        if (was == TC::State::Crossing && now == TC::State::In) spdlog::info("Take cover: came straight round");
+        if (was == TC::State::Crossing && now == TC::State::Turning)
+            spdlog::info("Take cover: would not come straight round (chest {:.2f}), out and in again",
+                CoverChest().value_or(0));
+        if (now == TC::State::Peeking)
+            spdlog::info("Take cover: out to look{}", ByCorner() ? " round the corner" : low ? " over" : "");
+        if (was == TC::State::Peeking && now == TC::State::Entering) spdlog::info("Take cover: back into cover");
+    }
+    if (now == TC::State::Out) taken = false;
+    blind = now == TC::State::In && !seen.peek && ByCorner() && HoldingGun(player);
 }
 
 bool InCover() { return steps.Now() != TC::State::Out; }
+bool CoverPeeking() { return steps.Now() == TC::State::Peeking; }
+bool CoverBlindFire() { return blind; }
+
+std::optional<CoverPeek> PeekLean() {
+    if (!InCover()) return std::nullopt;
+    const double toWall = std::atan2(-found.nx, -found.ny);
+    // Behind something low they look over it, not round it: they are stood up for that in the step.
+    if (!found.tall) return CoverPeek{0, toWall};
+    if (ByCorner()) return CoverPeek{static_cast<double>(side), toWall};
+    return std::nullopt;
+}
+
+std::optional<std::pair<double, double>> CoverCorner() {
+    const auto state = steps.Now();
+    if (state == TC::State::Switching || state == TC::State::Leaving || !ByCorner()) return std::nullopt;
+    return std::pair{side * found.RightX(), side * found.RightY()};
+}
 
 void ResetTakeCover() {
     steps.Reset();
     button.Reset();
-    taken = walkingIn = false;
+    taken = walkingIn = blind = false;
     drawing = 0;
     checkTag = -1;
 }

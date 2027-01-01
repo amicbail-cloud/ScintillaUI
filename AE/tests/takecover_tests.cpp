@@ -126,13 +126,53 @@ int main() {
     did = Do::Nothing;
     for (int i = 0; i < 20 && did == Do::Nothing; ++i) did = t.Step(0.02, {.switched = true});
     t.Step(0.02, {.switched = true, .taken = true});
-    Check(t.Step(0.02, {.turn = true}) == Do::Exit && t.Now() == State::Turning, "turning starts by coming out");
+    Check(t.Step(0.02, {.taken = true, .turn = true}) == Do::Cross && t.Now() == State::Crossing,
+        "turning is asked for straight across");
+    for (int i = 0; i < 20; ++i) t.Step(0.02, {.taken = true, .crossed = true});
+    Check(t.Now() == State::In, "and done once the figure has come round");
+    t.Step(0.02, {.taken = true, .turn = true});
+    Check(t.Step(0.02, {}) == Do::Exit && t.Now() == State::Turning, "refused, they come out");
     did = Do::Nothing;
     for (int i = 0; i < 40 && did == Do::Nothing; ++i) did = t.Step(0.02, {});
     Check(did == Do::Enter && t.Now() == State::Entering, "then goes in the other way, without swapping back");
     t.Step(0.02, {.taken = true});
-    t.Step(0.02, {.turn = true});
+    t.Step(0.02, {.taken = true, .turn = true});
+    did = Do::Nothing;
+    for (int i = 0; i < 80 && did == Do::Nothing; ++i) did = t.Step(0.02, {.taken = true});
+    Check(did == Do::Exit && t.Now() == State::Turning, "and so they do if it is accepted but nothing moves");
     Check(t.Step(0.02, {.leave = true}) == Do::Nothing && t.Now() == State::Leaving, "leaving while turning leaves");
+
+    Machine p;
+    p.Step(0.02, {.start = true});
+    did = Do::Nothing;
+    for (int i = 0; i < 20 && did == Do::Nothing; ++i) did = p.Step(0.02, {.switched = true});
+    p.Step(0.02, {.switched = true, .taken = true});
+    Check(p.Step(0.02, {.peek = true}) == Do::Exit && p.Now() == State::Peeking, "leaning or aiming brings them out");
+    for (int i = 0; i < 100; ++i) did = p.Step(0.02, {.peek = true});
+    Check(p.Now() == State::Peeking, "for as long as it is held");
+    did = p.Step(0.02, {});
+    Check(did == Do::Enter && p.Now() == State::Entering, "and letting go puts them straight back");
+    p.Step(0.02, {.taken = true});
+    p.Step(0.02, {.peek = true});
+    Check(p.Step(0.02, {}) == Do::Nothing && p.Now() == State::Peeking, "a tap waits for the way out to play");
+    p.Step(0.02, {.leave = true, .peek = true});
+    did = Do::Nothing;
+    for (int i = 0; i < 40 && did == Do::Nothing; ++i) did = p.Step(0.02, {.peek = true});
+    Check(did == Do::SwitchBack && p.Now() == State::Out, "and they can still leave while out looking");
+
+    // A wall running from 100 to the left to 60 to the right, and them 40 out from it.
+    const Wall ends{0, 40, 0, -1, 60, 100};
+    Check(CornerSide(ends, 0, 0, kCornerWalk) == 1, "the nearer corner is gone to");
+    Check(CornerSide(Wall{0, 40, 0, -1, 90, 90}, 0, 1.5, kCornerWalk) == 1 &&
+        CornerSide(Wall{0, 40, 0, -1, 90, 90}, 0, -1.5, kCornerWalk) == -1, "the camera settles a tie");
+    Check(!CornerSide(Wall{0, 40, 0, -1, 200, -1}, 0, 0, kCornerWalk), "a far corner is left");
+    const Spot by = AtCorner(ends, 1), by2 = AtCorner(ends, -1);
+    Check(std::abs(by.x - (60 - kCornerStand)) < 1e-6 && std::abs(by.y - (40 - kStand)) < 1e-6,
+        "just inside the corner, against the wall");
+    Check(std::abs(by2.x + (100 - kCornerStand)) < 1e-6, "and the same on the left");
+    Check(std::abs(AtCorner(Wall{0, 40, 0, -1, 10, 20}, 1).x + 5) < 1e-6, "in the middle of something narrow");
+    Check(ByCorner(ends, 1, 60 - kCornerStand) && !ByCorner(ends, -1, 60 - kCornerStand), "by the one, not the other");
+    Check(!ByCorner(Wall{0, 40, 0, -1, -1, 100}, 1, 0), "a wall that goes on has no corner");
 
     std::cout << passed << " passed, " << failed << " failed\n";
     return failed ? 1 : 0;

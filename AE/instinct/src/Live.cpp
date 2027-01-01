@@ -89,7 +89,7 @@ PadAim ReadPadAim() {
     }
     // LT aims; RT fires and the right bumper swings or throws.
     return {pad.x, pad.y, pad.buttons, pad.lt > 30 || aimHeld.load(), pad.rt > 30 || (pad.buttons & 0x0200) != 0,
-        pad.lx, pad.ly};
+        pad.lx, pad.ly, pad.lt > 30};
 }
 
 namespace {
