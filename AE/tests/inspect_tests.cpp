@@ -52,15 +52,15 @@ int main() {
         Check(!held, "and nothing is inspected if it went while held");
     }
     {
-        Around around;
-        around.Step(0.1, -0.1, 1.0);
-        Check(around.round == 0 && around.rise == 0, "a resting stick leaves the camera where it is");
-        around.Step(1.0, 1.0, 0.5);
-        Check(around.round > 0 && around.rise > 0, "right and up take it round to the right and above");
-        for (int i = 0; i < 100; ++i) around.Step(1.0, 1.0, 0.1);
-        Check(around.round == kRoundMost && around.rise == kRiseMost, "and only so far");
-        for (int i = 0; i < 100; ++i) around.Step(-1.0, -1.0, 0.1);
-        Check(around.round == -kRoundMost && around.rise == -kSinkMost, "either way");
+        GunTurn gun;
+        gun.Step(0.1, -0.1, 1.0);
+        Check(gun.roll == 0 && gun.tip == 0, "a resting stick leaves the gun as it is held");
+        gun.Step(1.0, 1.0, 0.3);
+        Check(gun.roll > 0 && gun.tip > 0, "right turns it over and up raises the muzzle");
+        for (int i = 0; i < 100; ++i) gun.Step(1.0, 1.0, 0.1);
+        Check(gun.roll == kRollMost && gun.tip == kTipMost, "and only as far as wrists go");
+        for (int i = 0; i < 100; ++i) gun.Step(-1.0, -1.0, 0.1);
+        Check(gun.roll == -kRollMost && gun.tip == -kTipMost, "either way");
     }
     Check(Out(0.2, true, true).arm == 0, "crouching comes before the reach");
     Check(Out(HeldFrom(false, true), false, true).lift == 1, "held up at the end of the way out");

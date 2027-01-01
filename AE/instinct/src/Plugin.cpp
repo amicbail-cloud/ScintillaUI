@@ -158,6 +158,10 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                 CreateView();
             });
             break;
+        case Messaging::kPreSaveGame:
+            // Before it is written, not after: a gun lent to be looked over must not be saved as theirs.
+            Guard([] { EndInspect(); });
+            break;
         case Messaging::kPreLoadGame:
             Later([] { CloseMenu(); session = false; ResetLockOn(); });
             break;

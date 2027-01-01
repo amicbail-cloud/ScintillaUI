@@ -17,6 +17,7 @@ struct GrabOptions {
     bool containers = true;     // a hand goes on a container or body as things are taken from it
     bool inspect = true;        // the action button held looks a loose item over
     bool inspectHint = true;    // and an item in reach says so
+    bool holdGuns = true;       // a gun looked over is held in the hands rather than floated
 };
 void ConfigureGrab(const GrabOptions& chosen);
 void InstallGrab();
@@ -39,4 +40,6 @@ struct InspectView {
 };
 std::optional<InspectView> InspectCamera();
 void EndInspect();  // at once, as when a menu opens: put back, and the controller is the game's again
+// While a gun is held to be looked over: 1 to have the camera round at their side, 0 to bring it back.
+std::optional<double> GunViewWanted();
 }

@@ -96,7 +96,7 @@ inline Pose Away(double t) {
 
 // Where the camera stands from the item: back along the view, across to the right and up, in game units. Over the
 // right shoulder, so the character is to the left of what is looked at.
-inline constexpr double kCameraBack = 80.0, kCameraRight = 12.0, kCameraUp = 12.0;
+inline constexpr double kCameraBack = 82.0, kCameraRight = 22.0, kCameraUp = 12.0;
 inline constexpr double kHoldAhead = 28.0, kHoldRight = 15.0, kHoldUp = 98.0, kHoldLow = 66.0;  // from the feet
 
 // Held up, a thing floats over the hand: its middle clear of the palm by its whole reach, however it is turned.
@@ -116,14 +116,19 @@ struct Turned {
     }
 };
 
-// The left stick takes the camera round what is held, and up or down, in radians from where it began.
-inline constexpr double kRoundSpeed = 1.8, kRiseSpeed = 1.1, kRoundMost = 2.4, kRiseMost = 0.9, kSinkMost = 0.5;
-struct Around {
-    double round = 0, rise = 0;  // to the camera's right; and upwards, looking down on it
+// A gun is not floated: they take it in their hands and hold it, and the camera goes round to their side to see it.
+// `kShowRound` is how far round, to the camera's right, and `kShowPitch` how far it looks down.
+inline constexpr double kShowRound = 1.25, kShowPitch = 0.1, kShowRight = 4.0;
+inline constexpr double kGunAhead = 16.0, kGunRight = 8.0;  // about where it is held, until the hands are seen
+
+// Turning it in the hands: over about its own length, and the muzzle up or down. No further than wrists go.
+inline constexpr double kRollMost = 1.15, kTipMost = 0.45, kRollSpeed = 1.8, kTipSpeed = 1.1;
+struct GunTurn {
+    double roll = 0, tip = 0;
     void Step(double x, double y, double dt) {
         const auto past = [](double v) { return v > 0.2 ? (v - 0.2) / 0.8 : v < -0.2 ? (v + 0.2) / 0.8 : 0.0; };
-        round = std::clamp(round + past(x) * kRoundSpeed * dt, -kRoundMost, kRoundMost);
-        rise = std::clamp(rise + past(y) * kRiseSpeed * dt, -kSinkMost, kRiseMost);
+        roll = std::clamp(roll + past(x) * kRollSpeed * dt, -kRollMost, kRollMost);
+        tip = std::clamp(tip + past(y) * kTipSpeed * dt, -kTipMost, kTipMost);
     }
 };
 

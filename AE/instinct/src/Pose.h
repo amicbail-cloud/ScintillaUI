@@ -37,6 +37,16 @@ void NoteCoverPose();  // write down, shortly, how the cover animation has them
 std::pair<float, float> CoverPress();  // how far the figure is drawn to the wall, east and north
 std::optional<double> CoverChest();  // in cover, which way the chest is turned from the heading, right positive
 // Where that hand has got to, for what it carries.
+// A gun they hold to be looked over, turned in their hands from where the animation has it.
+struct GunPose {
+    double blend = 0;           // 0 as the animation has it, 1 turned and raised as asked
+    double roll = 0, tip = 0;   // over about the barrel, and the muzzle up
+    bool pistol = false;        // held up further, having one hand under it
+};
+void SetGunPose(const GunPose& pose);
+// About where the middle of the held gun is, in the world.
+std::optional<Scintilla::Pose::Vec> HeldGunSpot();
+
 struct HandSpot {
     bool known = false;
     Scintilla::Pose::Vec wrist, fingers, palm;

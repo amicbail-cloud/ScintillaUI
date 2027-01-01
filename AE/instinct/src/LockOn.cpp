@@ -1505,7 +1505,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
         headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0,
         headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0);
     ConfigureBody(choice("bSectionSpots", 1) != 0 && choice("bSpotBody", 0) != 0);
-    ConfigureTakeCover(choice("bSectionTakeCover", 1) != 0, choice("iCoverFacing", 0));
+    ConfigureTakeCover(false, 0);  // taken out for now: leaning does the job better. Any saved setting is passed over
     SelectOptions selecting;
     selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
     selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;
@@ -1528,6 +1528,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     grabbing.containers = choice("bHandOnContainers", 1) != 0;
     grabbing.inspect = choice("bInspect", 1) != 0;
     grabbing.inspectHint = choice("bInspectHint", 1) != 0;
+    grabbing.holdGuns = choice("bInspectGuns", 1) != 0;
     ConfigureGrab(grabbing);
     SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);

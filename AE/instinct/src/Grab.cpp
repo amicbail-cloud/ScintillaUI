@@ -12,6 +12,7 @@
 #include "Damage.h"
 #include "Spot.h"
 #include "EnemyCard.h"
+#include <tuple>
 
 // How it works. The game is about to put a loose item in the pack when its base form's Activate is called. That call is
 // held back while the character reaches for the item, the item's model rides the hand to the hip, and then the call is
@@ -67,6 +68,11 @@ struct Job {
     bool equip = false;             // put on once it is in the pack
     unsigned wasButtons = 0xFFFF;   // so a button already down does nothing
     Scintilla::Inspect::Turned view;
+    bool gun = false, pistol = false;     // a gun is held rather than floated
+    Scintilla::Inspect::GunTurn turning;  // how they have it turned
+    double ready = 0;                     // how far it is turned and raised from where the animation has it
+    std::optional<Vec> hold;              // where the camera takes it to be
+    bool settled = false;
     // The physics taken off the model while it rides the hand, to go back on.
     std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, RE::NiPointer<RE::NiCollisionObject>>> physics;
 };
@@ -104,6 +110,127 @@ void NoHands() {
 bool Blocked(RE::PlayerCharacter& player) {
     return wanted.mode == Pickup::Grab && wanted.needFreeHand && ThirdPerson() && !RE::PowerArmor::ActorInPowerArmor(player) &&
         InHand(player) == Held::TwoHanded;
+}
+
+// A gun looked over is held as any gun of theirs is: they are lent a copy of it, mods and all, and draw it, so the
+// game's own animation has their arms. The copy is taken away again, and what they had out comes back. The one lying in
+// the world is only hidden, so nothing is taken from anyone until they keep it.
+struct Lent {
+    RE::TESBoundObject* object = nullptr;
+    RE::BSTSmartPointer<RE::ExtraDataList> extra;
+    const RE::TBO_InstanceData* instance = nullptr;
+    RE::TESBoundObject* before = nullptr;  // what they had equipped
+    const RE::TBO_InstanceData* beforeInstance = nullptr;
+    bool drawn = false;                     // and whether it was out
+    RE::NiPointer<RE::NiAVObject> hidden;
+};
+std::optional<Lent> lent;
+
+struct Stack {
+    std::uint32_t index = 0;
+    RE::BSTSmartPointer<RE::TBO_InstanceData> data;
+};
+
+// The stack in their pack holding a given one of a thing: by its own extra data, or failing that by its instance data.
+std::optional<Stack> StackOf(RE::PlayerCharacter& player, const RE::TESBoundObject* object,
+    const RE::ExtraDataList* extra, const RE::TBO_InstanceData* instance, const RE::ExtraDataList* not_this = nullptr) {
+    auto* list = player.inventoryList;
+    if (!list) return std::nullopt;
+    std::optional<Stack> found;
+    RE::BSAutoReadLock lock{list->rwLock};
+    for (const auto& item : list->data) {
+        if (item.object != object) continue;
+        std::uint32_t i = 0;
+        for (auto* one = item.stackData.get(); one; one = one->nextStack.get(), ++i) {
+            if (not_this && one->extra.get() == not_this) continue;
+            const auto* with = one->extra ? one->extra->GetByType<RE::ExtraInstanceData>() : nullptr;
+            const auto data = with ? with->data : nullptr;
+            if (extra && one->extra.get() == extra) return Stack{ i, data };
+            if (!found && data.get() == instance) found = Stack{ i, data };
+        }
+    }
+    return found;
+}
+
+// What they have equipped, and its instance data.
+std::pair<RE::TESBoundObject*, const RE::TBO_InstanceData*> Wielded(RE::PlayerCharacter& player) {
+    auto* process = player.currentProcess;
+    auto* middleHigh = process ? process->middleHigh : nullptr;
+    if (!middleHigh) return {};
+    RE::BSAutoLock lock{middleHigh->equippedItemsLock};
+    for (auto& equipped : middleHigh->equippedItems) {
+        auto* object = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (object && equipped.equipIndex.index == 0) return {object, equipped.item.instanceData.get()};
+    }
+    return {};
+}
+
+bool PutOn(RE::PlayerCharacter& player, RE::TESBoundObject* object, const Stack& stack) {
+    auto* manager = RE::ActorEquipManager::GetSingleton();
+    if (!manager) return false;
+    const RE::BGSObjectInstance instance{ object, stack.data.get() };
+    return manager->EquipObject(&player, instance, stack.index, 1, nullptr, false, false, true, true, false);
+}
+
+bool Gun(RE::TESObjectREFR& ref) {
+    auto* base = ref.GetObjectReference();
+    auto* weapon = base ? base->As<RE::TESObjectWEAP>() : nullptr;
+    if (!weapon || weapon->weaponData.type.get() != RE::WEAPON_TYPE::kGun) return false;
+    // Something a quest is keeping track of is not copied.
+    const auto* extra = ref.extraList.get();
+    return !extra || !extra->HasType(RE::EXTRA_DATA_TYPE::kAliasInstanceArray);
+}
+
+bool Lend(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    auto* object = ref.GetObjectReference();
+    if (!object) return false;
+    Lent l;
+    l.object = object;
+    l.drawn = player.GetWeaponMagicDrawn();
+    std::tie(l.before, l.beforeInstance) = Wielded(player);
+    if (const auto* own = ref.extraList.get()) {
+        l.extra = RE::BSTSmartPointer<RE::ExtraDataList>{ new RE::ExtraDataList() };
+        l.extra->CopyList(own);
+        // What says where it lies and whose it is stays with the one in the world.
+        for (const auto type : {RE::EXTRA_DATA_TYPE::kOwnership, RE::EXTRA_DATA_TYPE::kCount,
+                 RE::EXTRA_DATA_TYPE::kReferenceHandle, RE::EXTRA_DATA_TYPE::kStartingPosition,
+                 RE::EXTRA_DATA_TYPE::kEncounterZone, RE::EXTRA_DATA_TYPE::kPersistentCell,
+                 RE::EXTRA_DATA_TYPE::kEnableStateParent, RE::EXTRA_DATA_TYPE::kPromotedRef,
+                 RE::EXTRA_DATA_TYPE::kLocation})
+            if (l.extra->HasType(type)) l.extra->RemoveExtra(type);
+        if (const auto* with = l.extra->GetByType<RE::ExtraInstanceData>()) l.instance = with->data.get();
+    }
+    player.AddObjectToContainer(object, l.extra, 1, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+    const auto stack = StackOf(player, object, l.extra.get(), l.instance);
+    if (!stack) {
+        spdlog::warn("Inspect: the copy of the gun did not reach the pack");
+        return false;
+    }
+    lent = l;
+    if (!PutOn(player, object, *stack)) spdlog::warn("Inspect: the gun could not be equipped");
+    player.DrawWeaponMagicHands(true);
+    return true;
+}
+
+// Takes the copy back and puts things as they were. Safe to call with nothing lent.
+void GiveBackGun() {
+    SetGunPose({});
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!lent || !player) return;
+    const Lent l = *lent;
+    lent.reset();
+    if (l.hidden) l.hidden->SetAppCulled(false);
+    if (l.before)
+        if (const auto had = StackOf(*player, l.before, nullptr, l.beforeInstance, l.extra.get()))
+            PutOn(*player, l.before, *had);
+    if (const auto stack = StackOf(*player, l.object, l.extra.get(), l.instance)) {
+        RE::TESObjectREFR::RemoveItemData data{ l.object, 1 };
+        data.stackData.push_back(stack->index);
+        player->RemoveItem(data);
+    } else
+        spdlog::warn("Inspect: the copy of the gun was not found to take back");
+    player->DrawWeaponMagicHands(l.drawn);
+    spdlog::info("Inspect: gun handed back");
 }
 
 // The model is moved, never the reference, so a save or a failed pickup leaves the thing where it lay.
@@ -237,6 +364,7 @@ void End(RE::PlayerCharacter* player) {
     if (job->crouched && player) Crouch(*player, false);
     ReportArm(job->id);
     SetTakePose({});
+    if (job->gun) GiveBackGun();
     if (job->inspect) {
         releasing = true;
         looked.reset();
@@ -542,8 +670,8 @@ bool Loose(RE::TESObjectREFR& ref) {
     if (!base || ref.IsDisabled() || ref.IsDeleted()) return false;
     using Form = RE::ENUM_FORM_ID;
     switch (base->GetFormType()) {
-        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
-        case Form::kBOOK: case Form::kMISC:
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP:
+        case Form::kBOOK: case Form::kMISC:  // not clothes or armour: there is no holding those up
             return true;
         default:
             return false;
@@ -552,7 +680,7 @@ bool Loose(RE::TESObjectREFR& ref) {
 
 bool Equippable(const RE::TESBoundObject& object) {
     const auto type = object.GetFormType();
-    return type == RE::ENUM_FORM_ID::kWEAP || type == RE::ENUM_FORM_ID::kARMO || type == RE::ENUM_FORM_ID::kALCH;
+    return type == RE::ENUM_FORM_ID::kWEAP || type == RE::ENUM_FORM_ID::kALCH;
 }
 
 // How many are lying there as one thing, as a pile of rounds does.
@@ -579,7 +707,11 @@ void BeginInspect(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     const auto& at = player.data.location;
     const RE::NiPoint3 middle = node->worldBound.center;
     const double dx = middle.x - at.x, dy = middle.y - at.y;
-    const Hand hand = Choose(InHand(player), wanted.needFreeHand, 10.0);  // the right when both are free
+    const auto weapon = player.weaponState;
+    const bool gun = wanted.holdGuns && Gun(ref) &&
+        (weapon == RE::WEAPON_STATE::kSheathed || weapon == RE::WEAPON_STATE::kDrawn);
+    // A gun is swapped for whatever they hold, so it needs no hand free.
+    const Hand hand = gun ? Hand::Right : Choose(InHand(player), wanted.needFreeHand, 10.0);  // the right when both are
     if (hand == Hand::None) { NoHands(); return; }
 
     const bool down = job && job->crouched;
@@ -602,7 +734,7 @@ void BeginInspect(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     j.count = CountOf(ref);
     j.side = hand == Hand::Left ? -1 : 1;
     j.reaching = Reachable(flat, height, angle, wanted.reach);
-    j.crouch = j.reaching && height < kFloor && !player.IsSneaking() && !down;
+    j.crouch = !gun && j.reaching && height < kFloor && !player.IsSneaking() && !down;
     j.home = node->local.translate;
     j.turned = node->local.rotate;
     j.offset = {middle.x - node->world.translate.x, middle.y - node->world.translate.y,
@@ -613,6 +745,16 @@ void BeginInspect(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
         Pose::Forward(heading), Pose::Right(heading) * static_cast<double>(j.side), lying);
     j.under = PalmGap(ref, *node, {0, 0, 1});
     if (lying) j.view.tilt = 0.7;  // tipped to face the camera
+    if (gun) {
+        auto* model = ref.Get3D();
+        if (Lend(player, ref)) {
+            j.gun = true;
+            lent->hidden = RE::NiPointer<RE::NiAVObject>{ model };
+            if (model) model->SetAppCulled(true);
+            const auto traits = Scintilla::Live::HeldTraits();
+            j.pistol = traits.pistol && !traits.rifle;
+        }
+    }
     job = j;
     if (j.crouch) {
         Crouch(player, true);
@@ -733,6 +875,65 @@ void EquipStep(RE::PlayerCharacter& player, float delta) {
     spdlog::info("Inspect: {} (stack {})", on ? "put on" : "could not be put on", stack);
 }
 
+// A gun held to be looked over: out it comes, they turn it about as the stick says, and it goes back or is kept.
+void HeldGunStep(RE::PlayerCharacter& player, Job& j, const Scintilla::Live::PadAim& pad, unsigned pressed, double dt) {
+    namespace In = Scintilla::Inspect;
+    const auto ref = j.ref.get();
+    j.t += dt;
+    const bool out = player.weaponState == RE::WEAPON_STATE::kDrawn && lent && Wielded(player).first == lent->object;
+    if (j.doing == 0) {
+        // The weapon they had may still count as out while the swap starts.
+        if (j.t > 0.6 && out) j.ready = std::min(1.0, j.ready + dt / 0.5);
+        else if (j.t > 0.9 && j.t - dt <= 0.9) player.DrawWeaponMagicHands(true);
+        if (j.ready <= 0 && j.t > 4.0) { Drop(&player, "the gun did not come out"); return; }
+        if (pressed & kPadB)
+            j.doing = 1;
+        else if (j.ready >= 1 && (pressed & (kPadA | kPadX))) {
+            j.equip = (pressed & kPadX) != 0;
+            j.doing = 2;
+        }
+        j.view.Step(0, 0, pad.attack, pad.trigger, dt);  // nearer and farther only
+        j.turning.Step(pad.x, pad.y, dt);
+    } else {
+        j.ready = std::max(0.0, j.ready - dt / 0.45);
+        if (j.ready <= 0) {
+            const bool keep = j.doing == 2;
+            GiveBackGun();
+            j.gun = false;
+            if (keep) Keep(player, j);
+            End(&player);
+            return;
+        }
+    }
+    const double s = In::Ease(j.ready);
+    SetGunPose({s, j.turning.roll, j.turning.tip, j.pistol});
+
+    // The camera settles on it once, so that their breathing does not carry the view about.
+    const auto& at = player.data.location;
+    const double heading = player.data.angle.z;
+    const Vec about = Vec{at.x, at.y, at.z + (player.IsSneaking() ? 66.0 : 96.0)} +
+        Pose::Forward(heading) * In::kGunAhead + Pose::Right(heading) * In::kGunRight;
+    if (!j.hold) j.hold = about;
+    if (const auto spot = HeldGunSpot(); spot && !j.settled) {
+        j.hold = *j.hold + (*spot - *j.hold) * (1 - std::exp(-6 * dt));
+        j.settled = j.ready >= 1 && std::hypot(spot->x - j.hold->x, spot->y - j.hold->y, spot->z - j.hold->z) < 1.0;
+    }
+    InspectView view;
+    view.x = view.hx = static_cast<float>(j.hold->x);
+    view.y = view.hy = static_cast<float>(j.hold->y);
+    view.z = view.hz = static_cast<float>(j.hold->z);
+    view.heading = heading;
+    view.right = In::kShowRight;
+    view.blend = j.doing == 0 ? In::Ease(j.t / 0.6) : std::min(In::Ease(j.t / 0.6), s);
+    view.zoom = j.view.zoom;
+    looked = view;
+
+    if (ref && j.doing == 0 && j.ready >= 1)
+        Hint(std::format("{{\"held\":{},\"equip\":true}}", Quoted(ref->GetDisplayFullName())));
+    else
+        Hint("null");
+}
+
 // The item in the hand, once per update.
 void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     namespace In = Scintilla::Inspect;
@@ -747,6 +948,15 @@ void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     }
     if (player.IsInCombat()) { Drop(&player, "a fight started"); return; }
     if (std::hypot(at.x - j.stood.x, at.y - j.stood.y) > 60.0) { Drop(&player, "moved off"); return; }
+    if (j.gun) {
+        const auto stick = Scintilla::Live::ReadPadRaw();
+        const unsigned down = stick.buttons & ~j.wasButtons;
+        j.wasButtons = stick.buttons;
+        Scintilla::Live::SetPadAway(true);
+        HoldBack(kHeldBack, true);
+        HeldGunStep(player, j, stick, down, std::clamp<double>(delta, 0.0, 0.05));
+        return;
+    }
     auto* node = Model(*ref);
     if (!node) { Drop(&player, "its model is gone"); return; }
 
@@ -951,6 +1161,10 @@ void GrabContainerMenu() { screen = true; }
 bool Grabbing() { return job && !job->attract; }
 bool Inspecting() { return job && job->inspect; }
 bool ItemOnOffer() { return onOffer; }
+std::optional<double> GunViewWanted() {
+    if (!job || !job->inspect || !job->gun) return std::nullopt;
+    return job->doing == 0 ? 1.0 : 0.0;
+}
 bool InspectShowing() { return hintSent != "null"; }
 std::optional<InspectView> InspectCamera() { return looked; }
 
@@ -1066,8 +1280,11 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
 }
 
 void ResetGrab() {
-    // A load: what was in hand belongs to the game being left.
+    // A load: what was in hand belongs to the game being left, a lent gun among it.
     if (job) GiveBack(*job);
+    if (lent && lent->hidden) lent->hidden->SetAppCulled(false);
+    lent.reset();
+    SetGunPose({});
     job.reset();
     SetTakePose({});
     watch = {};

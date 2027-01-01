@@ -263,6 +263,8 @@ void PressToWall(RE::BSFlattenedBoneTree& tree) {
 std::mutex takeGuard;
 TakePose taking;
 HandSpot takingHand;
+GunPose gunPose;                   // under takeGuard
+std::optional<Vec> gunSpot;        // under takeGuard
 
 // The bones of one arm, left then right.
 enum { kUpper, kFore, kTwist, kOuterTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
@@ -456,6 +458,73 @@ void TakeArm(RE::BSFlattenedBoneTree& tree, double heading) {
     armReport.jump = std::max(armReport.jump, report.jump);
 }
 
+// Turns the gun in their hands, and the arms with it. The right hand is taken round first, and the gun with it; the left
+// is then put back on the gun where it was, so neither hand comes off it. With nothing asked this changes nothing.
+void TurnGun(RE::BSFlattenedBoneTree& tree, double heading) {
+    static ArmMemory memories[2];
+    GunPose g;
+    {
+        std::scoped_lock lock{takeGuard};
+        g = gunPose;
+        gunSpot.reset();
+    }
+    if (g.blend < 0.01) { memories[0] = memories[1] = {}; return; }
+    static const RE::BSFixedString weapon{"WEAPON"}, neck{"Neck"}, head{"HEAD"};
+    const auto right = WholeArm(tree, 1), left = WholeArm(tree, -1);
+    const int gun = Find(tree, weapon);
+    if (!right || gun < 0) return;
+    const double s = std::clamp(g.blend, 0.0, 1.0);
+    const Vec up{0, 0, 1}, forward = Forward(heading);
+    const auto lies = [&] {
+        const Mat m = Read(tree.bone[gun].world.rotate);
+        return storage.load() == 1 ? Transpose(m) : m;
+    };
+    const Mat before = lies();
+    const Vec from = Read(tree.bone[gun].world.translate);
+    const Vec barrel = Unit(Apply(before, {0, 1, 0}), forward);
+    const Vec pivot = from + barrel * (g.pistol ? 5.0 : 12.0);
+    const Vec lift = (up * (g.pistol ? 20.0 : 9.0) + forward * (g.pistol ? 5.0 : 2.0)) * s;
+    const Vec across = Unit(Cross(up, barrel), Right(heading));
+    const double raise = Apply(AboutAxis(across, 0.3), barrel).z < barrel.z ? -1.0 : 1.0;  // which way turns the muzzle up
+    const Mat turn = Multiply(AboutAxis(across, raise * g.tip * s), AboutAxis(barrel, g.roll * s));
+
+    // The left hand is on it if it is near the length of it as the animation stands.
+    std::optional<std::pair<Vec, HandWays>> other;
+    if (left) {
+        const Vec wrist = Place(tree, (*left)[kHand]);
+        const double along = std::clamp(Dot(wrist - from, barrel), -10.0, 50.0);
+        if (Length(wrist - (from + barrel * along)) < 16.0) other = {wrist, HandOf(tree, *left)};
+    }
+
+    const auto solve = [&](const std::array<int, kCount>& at, int side, Vec wrist, const HandWays& grip, ArmMemory& memory) {
+        ArmAsk ask;
+        ask.grip = grip;
+        ask.wrist = [wrist](const HandWays&) { return wrist; };
+        ask.pole = Place(tree, at[kFore]) - Place(tree, at[kUpper]);  // the elbow stays about where it is
+        ask.limited = false;  // the turning is limited instead, so the hands stay on the gun
+        SolveArm(tree, at, side, ask, forward, memory, nullptr);
+    };
+    const Vec hand = Place(tree, (*right)[kHand]);
+    const HandWays held = HandOf(tree, *right);
+    const bool carried = Under(tree, gun, (*right)[kHand]);
+    solve(*right, 1, pivot + Apply(turn, hand - pivot) + lift, {Apply(turn, held.fingers), Apply(turn, held.palm)}, memories[1]);
+    // A gun that does not hang from the hand in this skeleton is taken round alongside it.
+    if (!carried) Turn(tree, weapon, turn, pivot, lift);
+
+    const Mat moved = Multiply(lies(), Transpose(before));  // how the gun has in fact turned
+    const Vec now = Read(tree.bone[gun].world.translate);
+    if (other && left)
+        solve(*left, -1, now + Apply(moved, other->first - from),
+            {Apply(moved, other->second.fingers), Apply(moved, other->second.palm)}, memories[0]);
+    // The head goes down to it.
+    const Mat look = AboutAxis(Right(heading), -0.14 * s);
+    Turn(tree, neck, look);
+    Turn(tree, head, look);
+
+    std::scoped_lock lock{takeGuard};
+    gunSpot = now + Unit(Apply(lies(), {0, 1, 0}), barrel) * (g.pistol ? 5.0 : 12.0);
+}
+
 // The parts of the body as they are in this skeleton now, sized as given. Nothing if a bone is missing.
 std::optional<BodyShapes> Shapes(const RE::BSFlattenedBoneTree& tree, double heading, const Scintilla::Body::Sizes& sizes) {
     using namespace Scintilla::Body;
@@ -633,7 +702,8 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     changed.clear();
     changedTree = &tree;
     const double heading = bodyYaw.load();
-    const double r = roll.load(), p = pitch.load(), y = lookYaw.load(), v = lookPitch.load();
+    const double r = roll.load(), p = pitch.load(), y = lookYaw.load();
+    double v = lookPitch.load();
     static const RE::BSFixedString spine1{"SPINE1"}, spine2{"SPINE2"}, neck{"Neck"}, head{"HEAD"};
     NoteStoop(tree, head);
     NoteHead(tree, head);
@@ -646,6 +716,12 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     const Worn worn = WornNow();
     if (const auto bare = Shapes(tree, heading, Scintilla::Body::kBare)) NoteBare(*bare, Limbs(tree));
     NoteCover(tree, heading);
+    // With a gun held to be looked over, they look at it and not where the camera has gone.
+    double gunUp = 0;
+    {
+        std::scoped_lock lock{takeGuard};
+        gunUp = std::clamp(gunPose.blend, 0.0, 1.0);
+    }
     double turn = y, excess = 0, facingNow = y;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
@@ -653,6 +729,9 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
             facingNow = facing->turn + turn;
             if (limitNod.load()) excess = NodExcess(facing->nod, v);
         }
+    turn *= 1.0 - gunUp;
+    excess *= 1.0 - gunUp;
+    v *= 1.0 - gunUp;
     if (std::abs(turn) > 0.002 || std::abs(v) > 0.002 || std::abs(excess) > 0.002) {
         const auto part = [&](double share) {
             const Mat look = Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -v * share));
@@ -665,6 +744,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     ReachOut(tree, heading, -1);
     ReachOut(tree, heading, 1);
     TakeArm(tree, heading);
+    TurnGun(tree, heading);
     PressToWall(tree);
     if (shapesWanted.load())
         if (const auto after = Shapes(tree, heading, worn.sizes)) NoteShapes(*after, GunNow(tree, worn.gun));
@@ -813,6 +893,17 @@ void SetTakePose(const TakePose& pose) {
     if (pose.arm <= 0) takingHand.known = false;
 }
 
+void SetGunPose(const GunPose& pose) {
+    std::scoped_lock lock{takeGuard};
+    gunPose = pose;
+    if (pose.blend <= 0) gunSpot.reset();
+}
+
+std::optional<Scintilla::Pose::Vec> HeldGunSpot() {
+    std::scoped_lock lock{takeGuard};
+    return gunSpot;
+}
+
 HandSpot TakingHand() {
     std::scoped_lock lock{takeGuard};
     return takingHand;
@@ -930,6 +1021,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
 
 void ResetPose() {
     ResetBody();
+    SetGunPose({});
     playerModel = nullptr;
     pressX = pressY = 0;
     std::scoped_lock lock{guard};

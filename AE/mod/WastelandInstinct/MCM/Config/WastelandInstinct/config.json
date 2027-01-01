@@ -497,38 +497,6 @@
       ]
     },
     {
-      "pageDisplayName": "Take Cover",
-      "content": [
-        {
-          "type": "section",
-          "text": "Take Cover"
-        },
-        {
-          "id": "bSectionTakeCover:Main",
-          "text": "Turn this section on",
-          "type": "switcher",
-          "help": "Hold the action button (A, or E) by a wall or something low to take cover with the game's own cover animations. Near a corner you go to it and face it. Push the stick left or right, or press the shoulder swap button, to face the other way. Press the crouch button to get down or stand up without leaving cover. Hold the lean button or aim to peek round the corner or over low cover; letting go puts you back. Fire without aiming, by a corner or behind something low, to shoot blind: keep holding to keep firing. Hold the action button or pull the stick away from the wall to come out; firing behind tall cover away from a corner also brings you out.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "iCoverFacing:Main",
-          "text": "Which way you face",
-          "type": "dropdown",
-          "help": "How your character is turned to the wall in cover. Change it if the cover pose looks the wrong way round.",
-          "valueOptions": {
-            "sourceType": "ModSettingInt",
-            "options": [
-              "Towards the wall",
-              "Back to the wall",
-              "As you stand"
-            ]
-          }
-        }
-      ]
-    },
-    {
       "pageDisplayName": "Information",
       "content": [
         {
@@ -583,26 +551,13 @@
         },
         {
           "type": "section",
-          "text": "Cover markers"
-        },
-        {
-          "id": "bCoverMarks:Main",
-          "text": "Show cover markers",
-          "type": "switcher",
-          "help": "An arrow appears on a corner, or above something low, as you come near cover you can take. In cover it shows the way you will peek or fire. Behind something low by a corner, push the stick up for over the top or towards the corner to go round it.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "type": "section",
           "text": "Test drawing"
         },
         {
           "id": "bSectionSpots:Main",
           "text": "Show test drawing",
           "type": "switcher",
-          "help": "Draws everything the game has found to lean or take cover behind, so you can check it is right. Off hides every line and box below. It does not move your character.",
+          "help": "Draws the edges the game has found to lean round, so you can check they are right. Off hides every line and box below. It does not move your character.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -625,28 +580,6 @@
           "text": "Standing box (green)",
           "type": "switcher",
           "help": "A box the size of a standing person against the wall by the green line you are looking at. It slides along with your crosshair.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "type": "section",
-          "text": "Low cover"
-        },
-        {
-          "id": "bSpotLow:Main",
-          "text": "Low cover lines (blue)",
-          "type": "switcher",
-          "help": "A blue line along anything lower than about 1.5 m with at least 1.5 m of clear length.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bSpotCrouch:Main",
-          "text": "Crouched box (blue)",
-          "type": "switcher",
-          "help": "A box the size of a crouched person against the blue line you are looking at.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -889,7 +822,16 @@
           "id": "bInspect:Main",
           "text": "Inspect items (hold A)",
           "type": "switcher",
-          "help": "Third person, out of a fight. Tap A on a loose item to take it as usual; hold A to pick it up and look it over: B puts it back, A keeps it, X equips it, the right stick turns it, the left stick takes the camera round it and up or down, and the triggers move the camera nearer or farther. While this is on, holding A does not carry a loose item out of a fight.",
+          "help": "Third person, out of a fight. Tap A on a loose item to take it as usual; hold A to look it over: B puts it back, A keeps it, X equips it. The right stick turns it and the triggers bring it nearer or farther. Clothes and armour are only picked up.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bInspectGuns:Main",
+          "text": "Hold guns when inspecting",
+          "type": "switcher",
+          "help": "Your character takes a gun up and holds it, and the camera goes round to their side: the right stick turns it over and tips the muzzle. They hold a copy, handed back at once; the gun in the world is yours only if you keep it. Off floats guns like other things.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

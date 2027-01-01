@@ -266,11 +266,10 @@ void ConfigureSpots(const Scintilla::Ini& defaults, const Scintilla::Ini& change
         return fallback;
     };
     const bool on = choice("bSectionSpots", 1) != 0;
-    showMarks = choice("bCoverMarks", 1) != 0;
+    showMarks = false;  // cover is taken out for now, its arrows and low lines with it
     showEdges = on && choice("bSpotEdges", 0) != 0;
     showStand = on && choice("bSpotStand", 0) != 0;
-    showLow = on && choice("bSpotLow", 0) != 0;
-    showCrouch = on && choice("bSpotCrouch", 0) != 0;
+    showLow = showCrouch = false;
     showBody = on && choice("bSpotBody", 0) != 0;
     if (!Wanted()) ResetSpots();
 }

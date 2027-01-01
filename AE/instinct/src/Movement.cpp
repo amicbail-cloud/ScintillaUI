@@ -69,7 +69,7 @@ std::optional<double> CameraHeading() {
 }
 
 // Looking an item over, the view is ours to take round it whether or not the weapon is out. As it was, to go back to.
-struct { bool on = false; RE::NiPoint2 saved{}, start{}; Scintilla::Inspect::Around turned; } around;
+struct { bool on = false; RE::NiPoint2 saved{}, start{}; double there = 0; } around;  // the camera gone to their side
 
 bool Orbiting(const RE::ThirdPersonState* state) {
     return (mode == Mode::Free || Pinned() || around.on) && state && state == ThirdPersonView() && !state->ironSights;
@@ -385,22 +385,23 @@ void InstallMovement() {
     spdlog::info("Movement: ready");
 }
 
-// The left stick while an item is held up: the camera goes round it and up or down, and the character stays as they are.
-void LookRound(RE::PlayerCharacter& player, RE::ThirdPersonState* state, double dt) {
-    const bool on = state && Inspecting();
+// A gun held up to be looked at is in front of them, where the camera behind cannot see it: it goes round to their
+// right side while they have it, and back after. They stay facing as they were.
+void GunView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, double dt) {
+    const auto wanted = GunViewWanted();
+    const bool on = state && wanted;
     if (on && !around.on) {
         const auto heading = CameraHeading();
         if (!heading) return;
-        around = {true, mode == Mode::Free ? orbit : state->freeRotation, {}, {}};
+        around = {true, mode == Mode::Free ? orbit : state->freeRotation, {}, 0};
         around.start = {static_cast<float>(*heading), around.saved.y};
         anchorYaw = player.data.angle.z;
         reseed = 2;
     }
     if (on) {
-        const auto pad = Scintilla::Live::ReadPadRaw();  // the controller is held back from everything else
-        around.turned.Step(pad.lx, pad.ly, dt);
-        orbit = {static_cast<float>(around.start.x - around.turned.round),
-            std::clamp(static_cast<float>(around.start.y + around.turned.rise), -1.3F, 1.3F)};
+        around.there += (*wanted - around.there) * (1 - std::exp(-(*wanted > 0 ? 5.0 : 11.0) * dt));
+        orbit = {static_cast<float>(around.start.x - Scintilla::Inspect::kShowRound * around.there),
+            static_cast<float>(around.start.y + (Scintilla::Inspect::kShowPitch - around.start.y) * around.there)};
         keep.left = 0;
         if (reseed == 0) state->freeRotation = orbit;
     } else if (around.on) {
@@ -511,7 +512,7 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     }
     frozen = Forced(player);
     walking = controls && s.thirdPerson && s.able && !s.weaponOut && !frozen;
-    LookRound(player, state, dt);
+    GunView(player, state, dt);
     if (mode != Mode::Free) {
         follow.quiet = 0;
         leftAt = orbit;
