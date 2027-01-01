@@ -1,6 +1,8 @@
 #include "PluginState.h"
 #include "Movement.h"
 #include "Cover.h"
+#include "Grab.h"
+#include "InspectCore.h"
 #include "Pose.h"
 #include "TakeCover.h"
 #include "MoveCore.h"
@@ -66,8 +68,11 @@ std::optional<double> CameraHeading() {
     return std::atan2(-y, x);
 }
 
+// Looking an item over, the view is ours to take round it whether or not the weapon is out. As it was, to go back to.
+struct { bool on = false; RE::NiPoint2 saved{}, start{}; Scintilla::Inspect::Around turned; } around;
+
 bool Orbiting(const RE::ThirdPersonState* state) {
-    return (mode == Mode::Free || Pinned()) && state && state == ThirdPersonView() && !state->ironSights;
+    return (mode == Mode::Free || Pinned() || around.on) && state && state == ThirdPersonView() && !state->ironSights;
 }
 
 void HoldView(const RE::ThirdPersonState& state, bool drawn) {
@@ -380,6 +385,39 @@ void InstallMovement() {
     spdlog::info("Movement: ready");
 }
 
+// The left stick while an item is held up: the camera goes round it and up or down, and the character stays as they are.
+void LookRound(RE::PlayerCharacter& player, RE::ThirdPersonState* state, double dt) {
+    const bool on = state && Inspecting();
+    if (on && !around.on) {
+        const auto heading = CameraHeading();
+        if (!heading) return;
+        around = {true, mode == Mode::Free ? orbit : state->freeRotation, {}, {}};
+        around.start = {static_cast<float>(*heading), around.saved.y};
+        anchorYaw = player.data.angle.z;
+        reseed = 2;
+    }
+    if (on) {
+        const auto pad = Scintilla::Live::ReadPadRaw();  // the controller is held back from everything else
+        around.turned.Step(pad.lx, pad.ly, dt);
+        orbit = {static_cast<float>(around.start.x - around.turned.round),
+            std::clamp(static_cast<float>(around.start.y + around.turned.rise), -1.3F, 1.3F)};
+        keep.left = 0;
+        if (reseed == 0) state->freeRotation = orbit;
+    } else if (around.on) {
+        around.on = false;
+        orbit = around.saved;
+        if (!state) return;
+        if (mode == Mode::Free || player.weaponState == RE::WEAPON_STATE::kSheathed) {
+            state->freeRotation = orbit;
+        } else {
+            state->freeRotation = {};
+            state->targetYaw = state->currentYaw = player.data.angle.z;
+        }
+        anchorYaw = player.data.angle.z;
+        if (mode == Mode::Free) reseed = 2;
+    }
+}
+
 void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool menu) {
     Restore();
     if (menu) { walking = false; pace.Reset(); }
@@ -473,6 +511,7 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     }
     frozen = Forced(player);
     walking = controls && s.thirdPerson && s.able && !s.weaponOut && !frozen;
+    LookRound(player, state, dt);
     if (mode != Mode::Free) {
         follow.quiet = 0;
         leftAt = orbit;

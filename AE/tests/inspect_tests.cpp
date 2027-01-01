@@ -51,6 +51,17 @@ int main() {
         for (int i = 0; i < 60; ++i) held = held || gate.Step(true, false, 0.02).held;
         Check(!held, "and nothing is inspected if it went while held");
     }
+    {
+        Around around;
+        around.Step(0.1, -0.1, 1.0);
+        Check(around.round == 0 && around.rise == 0, "a resting stick leaves the camera where it is");
+        around.Step(1.0, 1.0, 0.5);
+        Check(around.round > 0 && around.rise > 0, "right and up take it round to the right and above");
+        for (int i = 0; i < 100; ++i) around.Step(1.0, 1.0, 0.1);
+        Check(around.round == kRoundMost && around.rise == kRiseMost, "and only so far");
+        for (int i = 0; i < 100; ++i) around.Step(-1.0, -1.0, 0.1);
+        Check(around.round == -kRoundMost && around.rise == -kSinkMost, "either way");
+    }
     Check(Out(0.2, true, true).arm == 0, "crouching comes before the reach");
     Check(Out(HeldFrom(false, true), false, true).lift == 1, "held up at the end of the way out");
     Check(Out(0.3, false, true).lift == 0, "not lifted before it is gripped");

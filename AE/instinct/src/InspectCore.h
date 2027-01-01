@@ -96,14 +96,14 @@ inline Pose Away(double t) {
 
 // Where the camera stands from the item: back along the view, across to the right and up, in game units. Over the
 // right shoulder, so the character is to the left of what is looked at.
-inline constexpr double kCameraBack = 68.0, kCameraRight = 12.0, kCameraUp = 12.0;
+inline constexpr double kCameraBack = 80.0, kCameraRight = 12.0, kCameraUp = 12.0;
 inline constexpr double kHoldAhead = 28.0, kHoldRight = 15.0, kHoldUp = 98.0, kHoldLow = 66.0;  // from the feet
 
 // Held up, a thing floats over the hand: its middle clear of the palm by its whole reach, however it is turned.
 inline constexpr double kClear = 9.0, kWidest = 40.0;
 inline double Float(double reach, double under) { return std::max(0.0, std::min(reach, kWidest) + kClear - under); }
 
-inline constexpr double kNearest = 0.6, kFarthest = 1.5, kZoomSpeed = 0.9, kSpinSpeed = 2.6, kTiltSpeed = 2.0,
+inline constexpr double kNearest = 0.6, kFarthest = 2.2, kZoomSpeed = 0.9, kSpinSpeed = 2.6, kTiltSpeed = 2.0,
                         kTiltMost = 1.5;
 struct Turned {
     double spin = 0, tilt = 0, zoom = 1.0;
@@ -113,6 +113,17 @@ struct Turned {
         spin += past(x) * kSpinSpeed * dt;
         tilt = std::clamp(tilt + past(y) * kTiltSpeed * dt, -kTiltMost, kTiltMost);
         zoom = std::clamp(zoom + ((farther ? 1.0 : 0.0) - (nearer ? 1.0 : 0.0)) * kZoomSpeed * dt, kNearest, kFarthest);
+    }
+};
+
+// The left stick takes the camera round what is held, and up or down, in radians from where it began.
+inline constexpr double kRoundSpeed = 1.8, kRiseSpeed = 1.1, kRoundMost = 2.4, kRiseMost = 0.9, kSinkMost = 0.5;
+struct Around {
+    double round = 0, rise = 0;  // to the camera's right; and upwards, looking down on it
+    void Step(double x, double y, double dt) {
+        const auto past = [](double v) { return v > 0.2 ? (v - 0.2) / 0.8 : v < -0.2 ? (v + 0.2) / 0.8 : 0.0; };
+        round = std::clamp(round + past(x) * kRoundSpeed * dt, -kRoundMost, kRoundMost);
+        rise = std::clamp(rise + past(y) * kRiseSpeed * dt, -kSinkMost, kRiseMost);
     }
 };
 

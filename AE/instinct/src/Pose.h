@@ -28,7 +28,6 @@ struct TakePose {
     double under = 3;          // how far the thing's middle stands off the palm
     Scintilla::Pose::Vec fingers{0, 1, 0}, palm{0, 0, -1};  // how the hand lies as it takes hold
 };
-std::optional<std::array<double, 3>> HeadFromFeet();  // in the world's axes; nothing if not seen lately
 void SetTakePose(const TakePose& pose);
 // Which way round the engine stores rotations, once the player's own bones have told.
 bool RotationsTransposed();

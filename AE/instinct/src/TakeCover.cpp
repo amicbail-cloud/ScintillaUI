@@ -572,12 +572,6 @@ std::optional<CoverArrow> ArrowShown(const RE::PlayerCharacter& player) {
     return CoverArrow{at.x - found.nx * 15.0, at.y - found.ny * 15.0, at.z + 108.0, 0, 0, true};
 }
 
-std::optional<std::pair<double, double>> CoverCorner() {
-    const auto state = steps.Now();
-    if (state == TC::State::Switching || state == TC::State::Leaving || !ByCorner()) return std::nullopt;
-    return std::pair{side * found.RightX(), side * found.RightY()};
-}
-
 void ResetTakeCover() {
     steps.Reset();
     button.Reset();

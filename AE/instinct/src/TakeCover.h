@@ -30,6 +30,5 @@ std::optional<CoverPeek> PeekLean();
 // The arrow shown in cover: where it belongs, the way along the wall it points, or up for over the top.
 struct CoverArrow { double x, y, z, dx, dy; bool over; };
 std::optional<CoverArrow> ArrowShown(const RE::PlayerCharacter& player);
-std::optional<std::pair<double, double>> CoverCorner();  // the way along the wall to the corner they face, if by one
 void ResetTakeCover();      // before a load
 }
