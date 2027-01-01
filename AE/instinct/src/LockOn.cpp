@@ -8,6 +8,7 @@
 #include "Grab.h"
 #include "GrabCore.h"
 #include "Cover.h"
+#include "TakeCover.h"
 #include "Scope.h"
 #include "LockOnCore.h"
 #include "TallyCore.h"
@@ -468,7 +469,7 @@ void BlockControls(unsigned wanted, bool still) {
     }
     const auto id = (*layer)->layerID;
     constexpr auto from = RE::UserEvents::SENDER_ID::kScript;
-    // In lean mode the left stick leans, so it must not walk.
+    // In lean mode the left stick leans, and in cover a push of it leaves, so it must not walk.
     if (still != heldStill) manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kMovement, !still, from);
     heldStill = still;
     const auto changed = [&](PadButton b) { return ((wanted ^ blocked) & Mask(b)) != 0; };
@@ -1215,6 +1216,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     if (player) Guard([&] {
         const bool menu = BlockingMenu();
         CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
+        TakeCoverStep(*player, delta, menu);
         PoseStep(*player, delta, menu);
         GrabStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
@@ -1239,7 +1241,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
-        BlockControls(wanted | (blocked & padButtons), Anchored() && !StickHeldBack());
+        BlockControls(wanted | (blocked & padButtons), (Anchored() && !StickHeldBack()) || InCover());
     });
 }
 }
@@ -1326,13 +1328,11 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     percentPlace = std::clamp(choice("iAimPercentPlace", 1), 0, 7);
     panelView = std::clamp(choice("iAimPanelView", 2), 0, 3);
     panelZone = std::clamp(choice("iAimPanelZone", 2), 0, 7);
-    const bool wallOn = choice("bSectionWallCover", 1) != 0;
     ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
         headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0,
-        headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0,
-        wallOn && choice("bCoverSide", 1) != 0, wallOn && choice("bCoverBack", 1) != 0);
-    ConfigureBody(choice("bAvoidBody", 1) != 0,
-        choice("bSectionSpots", 1) != 0 && choice("bSpotBody", 0) != 0);
+        headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0);
+    ConfigureBody(choice("bSectionSpots", 1) != 0 && choice("bSpotBody", 0) != 0);
+    ConfigureTakeCover(choice("bSectionTakeCover", 1) != 0, choice("iCoverFacing", 0));
     SelectOptions selecting;
     selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
     selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;
@@ -1383,6 +1383,7 @@ void ResetLockOn() {
     ResetMovement();
     ResetPose();
     ResetCover();
+    ResetTakeCover();
     ResetGrab();
     ResetSelect();
     ResetSpots();

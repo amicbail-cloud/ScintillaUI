@@ -486,54 +486,33 @@
       ]
     },
     {
-      "pageDisplayName": "Cover",
+      "pageDisplayName": "Take Cover",
       "content": [
         {
           "type": "section",
-          "text": "Cover"
+          "text": "Take Cover"
         },
         {
-          "id": "bSectionWallCover:Main",
+          "id": "bSectionTakeCover:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Your character leans on walls when stood still by them. Off leaves only the hand on the wall.",
+          "help": "Crouch close to a wall or something low and your character takes cover with the game's own cover animations. Crouch again, move, aim or fire to come out.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
-          "type": "section",
-          "text": "Leaning on walls"
-        },
-        {
-          "id": "bCoverSide:Main",
-          "text": "Walls beside you",
-          "type": "switcher",
-          "help": "Stop side on to a wall or door frame and a shoulder goes against it. A gun is held up; with empty hands the forearm rests on the wall. Moving or aiming comes straight off it.",
+          "id": "iCoverFacing:Main",
+          "text": "Which way you face",
+          "type": "dropdown",
+          "help": "How your character is turned to the wall in cover. Change it if the cover pose looks the wrong way round.",
           "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bCoverBack:Main",
-          "text": "Walls behind you",
-          "type": "switcher",
-          "help": "Stop with your back to a wall and you lean back on it. A gun is held up, and the camera moves off to one side.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "type": "section",
-          "text": "Clipping"
-        },
-        {
-          "id": "bAvoidBody:Main",
-          "text": "Keep arms and gun clear",
-          "type": "switcher",
-          "help": "While leaning, moves the hand so the gun and arm stay out of your head, chest and the wall. It measures what you are wearing and holding.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Towards the wall",
+              "Back to the wall",
+              "As you stand"
+            ]
           }
         }
       ]

@@ -25,43 +25,6 @@ int main() {
     const auto in = Inside(body[kChest], {0, 5, 96}, 1);
     CHECK(in.has_value() && in->way.y > 0.99 && std::abs(in->depth - 4.0) < 0.01);
 
-    Room room;
-    room.forward = {0, 1, 0};
-    room.outward = {1, 0, 0};
-    // A pistol held up in front of the face: hand just off the chest, barrel going up past the chin and nose.
-    const std::vector<Bit> pistol{{{0, 0, 0}, 3.5}, {{0, 1, 6}, 2}, {{0, 1, 12}, 2}, {{0, 1, 17}, 2}};
-    const Vec hand{3, 6, 100};
-    CHECK(Deepest(pistol, hand, body, room) > 1);
-    const auto out = Clear(pistol, hand, body, room);
-    CHECK(out.left < 0.3);
-    CHECK(out.move.y >= 0);                       // never back through the face
-    CHECK(Length(out.move) < 14);
-    // Nothing in the way, nothing moved.
-    CHECK(Length(Clear(pistol, {30, 25, 100}, body, room).move) < 1e-9);
-
-    // Dead behind the middle of the head, it still comes out, and not backwards.
-    const auto behind = Clear({{{0, 0, 0}, 2}}, {0, -1, 115}, body, room);
-    CHECK(behind.left < 0.3);
-    CHECK(behind.move.y > 0 || std::abs(behind.move.x) > 3);
-
-    // A wall to the right, the gun hand's side: it clears the body without going into the wall.
-    Room walled = room;
-    walled.wall = true;
-    walled.into = {1, 0, 0};
-    walled.origin = {0, 0, 0};
-    walled.at = 17;
-    const auto tight = Clear(pistol, {6, 4, 100}, body, walled);
-    CHECK(tight.left < 0.3);
-    for (const auto& bit : pistol) CHECK(6 + tight.move.x + bit.from.x + bit.r <= 17.3);
-    // A hand past the wall is brought back to it.
-    CHECK(std::abs(Clear({{{0, 0, 0}, 3}}, {30, 20, 100}, body, walled).move.x + 16) < 0.01);
-
-    // Low cover: what is above it may go over, what is below may not.
-    Room low = walled;
-    low.top = 90;
-    CHECK(std::abs(Clear({{{0, 0, 0}, 3}}, {30, 20, 100}, body, low).move.x) < 1e-9);
-    CHECK(Clear({{{0, 0, 0}, 3}}, {30, 20, 60}, body, low).move.x < -10);
-
     // Gear adds to a part; loose things far out do not; nothing shrinks below bare.
     // A forearm and hand held across the front of the chest.
     Fitter fitter(body, {{{-14, 14, 96}, {10, 14, 96}}});
@@ -80,8 +43,8 @@ int main() {
     CHECK(fitted[kHead].front == kBare[kHead].front);
     CHECK(fitted[kThighLeft].side == kBare[kThighLeft].side);
     const auto armoured = Figure(fitted);
-    CHECK(Deepest({{{0, 0, 0}, 1}}, {0, 10, 96}, armoured, room) > 0);
-    CHECK(Deepest({{{0, 0, 0}, 1}}, {0, 10, 96}, body, room) == 0);
+    CHECK(Inside(armoured[kChest], {0, 10, 96}, 1).has_value());
+    CHECK(!Inside(body[kChest], {0, 10, 96}, 1).has_value());
 
     std::vector<Vec> line;
     for (int i = 0; i <= 400; ++i) line.push_back({0, i * 0.1, 0});

@@ -2,6 +2,7 @@
 #include "Movement.h"
 #include "Cover.h"
 #include "Pose.h"
+#include "TakeCover.h"
 #include "MoveCore.h"
 #include "Live.h"
 
@@ -184,7 +185,7 @@ void Remap(RE::PlayerCharacter& player, double dt) {
     if (!controls || (mode != Mode::Free && !walking)) { pace.Reset(); return; }
     stick = bounce.Filter({controls->data.moveInputVec.x, controls->data.moveInputVec.y}, dt);
     const bool free = Running(player);
-    if (!free && !walking) return;
+    if ((!free && !walking) || InCover()) return;
     const bool inAir = InAir(player);
     Stick paced = stick;
     if (inAir) pace.Reset();  // nothing to set off from or brake against
@@ -214,6 +215,12 @@ void ControlsOutput(RE::IMovementPlayerControls* self, std::uint32_t id, RE::Pla
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (player) Remap(*player, 0.0);
     outputOriginal(self, id, output);
+    // In cover only the cover code turns them.
+    if (player && InCover()) {
+        output.rotationSpeed.z = 0.0F;
+        output.targetAngle.z = player->data.angle.z;
+        return;
+    }
     if (!player || !Running(*player) || Length(stick) > kDeadZone) return;
     if (std::abs(output.movementSpeed) > 1.0F && !pace.Braking()) return;
     output.rotationSpeed.z = 0.0F;
@@ -223,7 +230,9 @@ void ControlsOutput(RE::IMovementPlayerControls* self, std::uint32_t id, RE::Pla
 void Modify(RE::Actor* actor, float delta, RE::NiPoint3& move, RE::NiPoint3& angle) {
     modifyOriginal(actor, delta, move, angle);
     auto* player = RE::PlayerCharacter::GetSingleton();
-    if (actor != player || !player || !Running(*player)) return;
+    if (actor != player || !player) return;
+    if (InCover()) { angle.z = 0; return; }
+    if (!Running(*player)) return;
     const auto camera = CameraHeading();
     if (!camera) return;
     // Standing still, the character does not follow the camera round.
@@ -350,6 +359,8 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     s.aiming = pad.aim || Anchored() || Down(VK_RBUTTON) || gun == RE::GUN_STATE::kSighted || gun == RE::GUN_STATE::kFireSighted;
     s.locked = locked;
     s.attacking = attack.Step(pad.attack || Down(VK_LBUTTON) || gun == RE::GUN_STATE::kFire || player.meleeAttackState != 0, dt);
+    // In cover the camera stays free and nothing turns them to face it.
+    if (InCover()) s.aiming = s.locked = s.attacking = false;
 
     // The view of a moment ago is the one to keep: this frame's may already have swung.
     if (!s.thirdPerson || !s.enabled) keep.left = 0;
@@ -415,19 +426,6 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
         const double turn = follow.Step(player.data.angle.z - *heading, followWanted && running && !s.attacking, looking, dt);
         orbit.x += static_cast<float>(turn);
     }
-    // Back to a wall with a gun out: the camera comes off the wall's side of them and, until the player looks about,
-    // round from dead in front, so there is something to see but the wall.
-    static bool onWall = false, easing = false;
-    static double wallSide = 1;
-    if (const auto back = BackToWall(); back && s.weaponOut) {
-        const double off = WrapAngle(orbit.x - *back), much = std::abs(off);
-        if (!onWall) { onWall = easing = true; wallSide = off < 0 ? -1 : 1; }
-        if (much >= 1.3) wallSide = off < 0 ? -1 : 1;
-        if (std::hypot(pad.x, pad.y) > 0.15) easing = false;
-        const double to = much < 1.3 ? wallSide * 1.3 : easing && much > 2.2 ? wallSide * 2.2 : off;
-        orbit.x += static_cast<float>(WrapAngle(to - off) * std::min(1.0, 3.0 * dt));
-    } else
-        onWall = false;
     leftAt = orbit;
     viewPitch = player.data.angle.x + orbit.y;
     Remap(player, dt);

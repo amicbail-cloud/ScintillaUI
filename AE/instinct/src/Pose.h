@@ -8,10 +8,8 @@ class PlayerCharacter;
 
 namespace Scintilla::Plugin {
 // Leaning into turns and on slopes, head tracking and hands on nearby walls in third person. See PoseCore.h and TouchCore.h.
-// head: 0 off, 1 targeted, 2 curious. `coverSide` and `coverBack` are leaning on a wall when stood still beside it or with
-// it behind. See StanceCore.h.
-void ConfigurePose(bool lean, int headTracking, bool wallTouch, bool slopeLean, bool wallBrace, bool coverSide,
-    bool coverBack);
+// head: 0 off, 1 targeted, 2 curious.
+void ConfigurePose(bool lean, int headTracking, bool wallTouch, bool slopeLean, bool wallBrace);
 void InstallPose();
 void PoseStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetPose();
@@ -32,8 +30,9 @@ struct TakePose {
 void SetTakePose(const TakePose& pose);
 // Which way round the engine stores rotations, once the player's own bones have told.
 bool RotationsTransposed();
-// Whether arms are kept out of the body and walls, and whether the shapes used are wanted for drawing.
-void ConfigureBody(bool avoid, bool show);
+// Whether the shapes of the body and gun are wanted for drawing.
+void ConfigureBody(bool show);
+void NoteCoverPose();  // write down, shortly, how the cover animation has them
 // Where that hand has got to, for what it carries.
 struct HandSpot {
     bool known = false;
@@ -44,8 +43,4 @@ HandSpot TakingHand();
 // the arm's length.
 struct ArmReport { double reach = 0, wrist = 0, twist = 0, jump = 0; };
 ArmReport TakeArmReport();
-// The way the character faces while their back is on a wall, for the camera to keep off that side.
-std::optional<double> BackToWall();
-// What the character is leaning on: 0 nothing, 1 a wall to the left, 2 to the right, 3 behind.
-int WallLeaning();
 }

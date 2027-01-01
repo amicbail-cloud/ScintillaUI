@@ -3,6 +3,7 @@
 #include "LockOn.h"
 #include "Damage.h"
 #include "Spot.h"
+#include "TakeCover.h"
 #include "Select.h"
 #include "Grab.h"
 
@@ -143,6 +144,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                     }
                 InstallLockOn();
                 InstallDamage();
+                TakeCoverDataReady();
                 Configure();
                 CreateView();
             });
@@ -155,6 +157,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             const bool success = message->type == Messaging::kNewGame || message->data != nullptr;
             Later([success] {
                 session = success;
+                if (success) TakeCoverLoaded();
                 Configure();
                 CreateView();
             });
@@ -163,6 +166,13 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
         default: break;
         }
     });
+}
+}
+
+namespace {
+bool F4SEAPI ScriptMachine(RE::BSScript::IVirtualMachine* vm) {
+    Scintilla::Plugin::KeepScriptMachine(vm);
+    return true;
 }
 }
 
@@ -201,6 +211,7 @@ extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadIn
             return false;
         }
         F4SE::Init(f4se, false);
+        if (const auto* papyrus = F4SE::GetPapyrusInterface()) papyrus->Register(ScriptMachine);
         const auto* messaging = F4SE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(Scintilla::Plugin::HandleMessage)) return false;
         spdlog::info("Wasteland Instinct 0.1.0 for AE 1.11.240");

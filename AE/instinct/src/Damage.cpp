@@ -4,7 +4,7 @@
 #include "Select.h"
 #include "Live.h"
 #include "Cover.h"
-#include "Pose.h"
+#include "TakeCover.h"
 #include "Spot.h"
 #include "../../src/DamageHits.h"
 
@@ -50,7 +50,7 @@ void NoteTaken(const RE::TESHitEvent& event) {
         spdlog::info("Hit taken: limb {}, {:.1f} damage, struck {:.0f} right, {:.0f} ahead, {:.0f} up of where they stand; "
             "lean mode {:.0f} over, leaning on {}", limb, damage, east * std::cos(heading) - north * std::sin(heading),
             east * std::sin(heading) + north * std::cos(heading), z - me->data.location.z, CurrentLean().offset,
-            WallLeaning());
+            InCover() ? "cover" : "nothing");
     });
 }
 
