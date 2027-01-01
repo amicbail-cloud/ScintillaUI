@@ -2,6 +2,7 @@
 // Picking a thing up by hand: which hand does it, how far off it can be, how the motion runs and how far the back
 // bends. Plain maths, no game types. The idea follows the Skyrim mod Animated Interactions; the code is our own.
 #include "TouchCore.h"
+#include <algorithm>
 #include <array>
 #include <numbers>
 
@@ -118,6 +119,13 @@ inline Grip Carried(const Grip& took, double travel, Vec forward, Vec outward) {
 // Containers and bodies are not picked up: the hand goes on them as things are taken out.
 inline constexpr double kRestFlat = 80.0,  // further off than this and no hand could be laid on it
     kRestCrouch = 40.0;                     // a place lower than this is crouched to
+inline constexpr double kRestSlack = 10.0;  // once offered, it is not lost by drawing back this little
+
+// Near enough for the loot list: where a hand could be laid on it, from the feet. A reach set longer does not carry
+// the list further than the hand goes.
+inline bool LootReach(double flat, double height, double scale, bool offered) {
+    return flat <= kRestFlat * std::min(scale, 1.0) + (offered ? kRestSlack : 0.0) && height <= 190.0 && height >= -90.0;
+}
 
 struct Touch {
     Vec at, normal;

@@ -1526,13 +1526,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     grabbing.speed = std::clamp(choice("iGrabSpeed", 100), 50, 200) / 100.0;
     grabbing.bend = std::clamp(choice("iGrabBend", 100), 50, 200) / 100.0;
     grabbing.containers = choice("bHandOnContainers", 1) != 0;
-    grabbing.inspect = choice("bInspect", 1) != 0;
-    grabbing.inspectHint = choice("bInspectHint", 1) != 0;
-    grabbing.holdGuns = choice("bInspectGuns", 1) != 0;
-    grabbing.camera = {static_cast<double>(std::clamp(choice("iInspectBack", 96), 60, 180)),
-        static_cast<double>(std::clamp(choice("iInspectRight", 22), -10, 60)),
-        static_cast<double>(std::clamp(choice("iInspectUp", 12), -20, 60)),
-        std::clamp(choice("iInspectTilt", 12), -10, 45) * std::numbers::pi / 180.0};
+    grabbing.inspect = false;  // taken out for now, as cover is: any saved setting is passed over
     ConfigureGrab(grabbing);
     SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);

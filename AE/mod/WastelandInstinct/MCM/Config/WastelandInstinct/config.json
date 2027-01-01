@@ -819,81 +819,6 @@
           }
         },
         {
-          "id": "bInspect:Main",
-          "text": "Inspect items (hold A)",
-          "type": "switcher",
-          "help": "Third person, out of a fight. Tap A on a loose item to take it as usual; hold A to look it over: B puts it back, A keeps it, X equips it. The right stick turns it and the triggers bring it nearer or farther. Clothes and armour are only picked up.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bInspectGuns:Main",
-          "text": "Hold guns when inspecting",
-          "type": "switcher",
-          "help": "Your character takes a gun up and holds it where other items float, seen by the same camera: the right stick turns it over and tips the muzzle. They hold a copy, handed back at once; the gun in the world is yours only if you keep it. Off floats guns like other things.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "iInspectBack:Main",
-          "text": "Camera distance",
-          "type": "slider",
-          "help": "How far back the camera stands while inspecting. It stays where you set it.",
-          "valueOptions": {
-            "min": 60,
-            "max": 180,
-            "step": 2,
-            "sourceType": "ModSettingInt"
-          }
-        },
-        {
-          "id": "iInspectRight:Main",
-          "text": "Camera to the right",
-          "type": "slider",
-          "help": "How far the camera sits to the right of what you are looking at. Higher puts the item and your character further left.",
-          "valueOptions": {
-            "min": -10,
-            "max": 60,
-            "step": 2,
-            "sourceType": "ModSettingInt"
-          }
-        },
-        {
-          "id": "iInspectUp:Main",
-          "text": "Camera height",
-          "type": "slider",
-          "help": "How far above what you are looking at the camera sits.",
-          "valueOptions": {
-            "min": -20,
-            "max": 60,
-            "step": 2,
-            "sourceType": "ModSettingInt"
-          }
-        },
-        {
-          "id": "iInspectTilt:Main",
-          "text": "Camera tilt down",
-          "type": "slider",
-          "help": "How far the camera looks down, in degrees.",
-          "valueOptions": {
-            "min": -10,
-            "max": 45,
-            "step": 1,
-            "sourceType": "ModSettingInt"
-          }
-        },
-        {
-          "id": "bInspectHint:Main",
-          "text": "Show how to inspect",
-          "type": "switcher",
-          "help": "A floating Hold Activate to Inspect under a loose item once you are close enough to pick it up. Turn it off when you know.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
           "id": "bHandOnContainers:Main",
           "text": "Hand on containers",
           "type": "switcher",
@@ -921,9 +846,9 @@
         },
         {
           "id": "bGrabNear:Main",
-          "text": "Only offer items within reach",
+          "text": "Only offer things within reach",
           "type": "switcher",
-          "help": "Loose items show their prompt only when you are close enough to take hold of them.",
+          "help": "Loose items show their prompt, and containers and bodies their loot list, only when you are close enough to take hold of them.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

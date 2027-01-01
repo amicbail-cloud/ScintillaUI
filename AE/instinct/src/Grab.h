@@ -4,6 +4,7 @@
 
 namespace RE {
 class PlayerCharacter;
+class TESObjectREFR;
 }
 
 namespace Scintilla::Plugin {
@@ -26,6 +27,8 @@ void InstallGrab();
 void GrabStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per player update
 void ResetGrab();
 void GrabContainerMenu();  // the container screen has opened
+// Whether a container or body is near enough for a hand to be laid on it. `offered`: its list is already up.
+bool HandCanReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, double scale, bool offered);
 bool Grabbing();  // by hand: an attracted thing does not count
 
 // Looking a loose item over. See InspectCore.h.

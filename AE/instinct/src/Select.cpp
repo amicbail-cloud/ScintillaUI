@@ -468,7 +468,7 @@ bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     return Nearest(player, SpotsOf(ref)) <= kReach;
 }
 
-// A loose thing too far off for the hand to get to.
+// A thing too far off for the hand to get to: a loose one, or a container or body and its loot list.
 bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     if (!(handReach > 0)) return false;
     // Only where a hand is going to do the taking: in first person and in power armor things are picked up as ever.
@@ -479,6 +479,9 @@ bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     const auto* base = ref.GetObjectReference();
     if (!base) return false;
     using Form = RE::ENUM_FORM_ID;
+    auto* actor = ref.As<RE::Actor>();
+    if (base->GetFormType() == Form::kCONT || (actor && actor->IsDead(false)))
+        return !HandCanReach(player, ref, handReach / Grab::kPickFlat, prompted.get().get() == &ref);
     switch (base->GetFormType()) {
         case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
         case Form::kBOOK: case Form::kMISC:
@@ -499,6 +502,12 @@ void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
                                                                 : RE::ObjectRefHandle{};
 }
 
+bool Busy() {
+    const auto* ui = RE::UI::GetSingleton();
+    return !ui || ui->GetMenuOpen(RE::BSFixedString("WorkshopMenu")) || ui->GetMenuOpen(RE::BSFixedString("VATSMenu")) ||
+        ui->GetMenuOpen(RE::BSFixedString("DialogueMenu"));
+}
+
 // How often the game has asked what is under the crosshair, and how often there was anything there at all.
 unsigned asked = 0, askedSolid = 0;
 
@@ -512,10 +521,11 @@ RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
         prompted = ref ? RE::ObjectRefHandle{ref->GetHandle()} : RE::ObjectRefHandle{};
         return ref;
     };
-    if (!watching) return answer(found);
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player) return answer(found);
-    if (found && TooFar(*player, *found)) found = nullptr;
+    // Whether or not the weapon is up: otherwise aiming would bring up a loot list from across the room.
+    if (found && TooFar(*player, *found) && !Busy()) found = nullptr;
+    if (!watching) return answer(found);
     if (!active) { Note(*player, found); return answer(found); }
     const bool reached = found && Usable(*player, *found) && InReach(*player, *found);
     crosshair = reached ? RE::ObjectRefHandle{found->GetHandle()} : RE::ObjectRefHandle{};
@@ -584,12 +594,6 @@ void DumpPick(std::uintptr_t update, std::uintptr_t find) {
     out.write(reinterpret_cast<const char*>(update), static_cast<std::streamsize>(size));
     const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     spdlog::info("Select: crosshair code at {:x}, {:x} bytes written (finder at {:x})", update - base, size, find - base);
-}
-
-bool Busy() {
-    const auto* ui = RE::UI::GetSingleton();
-    return !ui || ui->GetMenuOpen(RE::BSFixedString("WorkshopMenu")) || ui->GetMenuOpen(RE::BSFixedString("VATSMenu")) ||
-        ui->GetMenuOpen(RE::BSFixedString("DialogueMenu"));
 }
 
 }

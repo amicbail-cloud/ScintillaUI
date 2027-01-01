@@ -501,7 +501,7 @@ void TouchContainer(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     const double dx = spot->at.x - at.x, dy = spot->at.y - at.y, heading = player.data.angle.z;
     const double flat = std::hypot(dx, dy), height = spot->at.z - at.z;
     const double angle = std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
-    if (flat > kRestFlat || height > kReachUp || height < -kReachDown || std::abs(angle) > kFront) {
+    if (flat > kRestFlat + kRestSlack || height > kReachUp || height < -kReachDown || std::abs(angle) > kFront) {
         spdlog::info("Grab: {:08X} out of a hand's way ({:.0f} off, {:.0f} up)", ref.GetFormID(), flat, height);
         return;
     }
@@ -1136,6 +1136,13 @@ void ConfigureGrab(const GrabOptions& chosen) {
     spdlog::info("Grab: {} ({} with a two handed weapon, reach {:.0f}%, hand on containers {})",
         modes[static_cast<int>(wanted.mode)], wanted.needFreeHand ? "needs a free hand" : "one handed", wanted.reach * 100,
         wanted.containers ? "on" : "off");
+}
+
+bool HandCanReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, double scale, bool offered) {
+    const auto spot = Spot(player, ref);
+    if (!spot) return true;  // nothing to judge by: left to the game
+    const auto& at = player.data.location;
+    return LootReach(std::hypot(spot->at.x - at.x, spot->at.y - at.y), spot->at.z - at.z, scale, offered);
 }
 
 void InstallGrab() {

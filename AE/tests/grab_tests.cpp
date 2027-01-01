@@ -137,6 +137,13 @@ int main() {
         CHECK(GripFor(shoulder, {0, 35, 95}, ahead, outward, true).palm.z < -0.8);
         CHECK(GripFor(shoulder, {0, 35, 95}, ahead, outward).palm.z > -0.3);
     }
+    {   // a loot list waits until a hand could be laid on the thing
+        CHECK(LootReach(kRestFlat, 30, 1.0, false) && !LootReach(kRestFlat + 1, 30, 1.0, false));
+        CHECK(LootReach(kRestFlat + kRestSlack, 30, 1.0, true) && !LootReach(kRestFlat + kRestSlack + 1, 30, 1.0, true));
+        CHECK(!LootReach(kRestFlat, 30, 0.6, false) && LootReach(kRestFlat * 0.6, 30, 0.6, false));
+        CHECK(!LootReach(kRestFlat + 1, 30, 1.6, false));  // a longer reach carries it no further than the hand goes
+        CHECK(!LootReach(10, 300, 1.0, false) && !LootReach(10, -200, 1.0, false));
+    }
     std::printf(failures ? "%d failed\n" : "grab tests passed\n", failures);
     return failures != 0;
 }
