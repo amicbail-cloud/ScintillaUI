@@ -10,6 +10,7 @@
 #include "GrabCore.h"
 #include "Cover.h"
 #include "TakeCover.h"
+#include "Menu.h"
 #include "Scope.h"
 #include "LockOnCore.h"
 #include "TallyCore.h"
@@ -1217,6 +1218,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     original(player, delta);
     MovementAfter();
     if (player) Guard([&] {
+        MenuStep();
         const bool menu = BlockingMenu();
         CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
         TakeCoverStep(*player, delta, menu);

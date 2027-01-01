@@ -4,4 +4,5 @@ namespace Scintilla::Plugin {
 bool RegisterMenuButton();  // gives MCM's button something to call; on plugin load
 void LoadTuning();          // the hit chance figures saved by the menu
 void CloseMenu();           // keeps what was changed
+void MenuStep();            // once per player update, which stops while the game is paused
 }

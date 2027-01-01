@@ -43,6 +43,7 @@ jobs:
           g++ -std=c++23 -Iinstinct/src tests/grab_tests.cpp -o /tmp/grab_tests && /tmp/grab_tests
           g++ -std=c++23 -Iinstinct/src tests/takecover_tests.cpp -o /tmp/takecover_tests && /tmp/takecover_tests
           g++ -std=c++23 -Iinstinct/src tests/enemy_tests.cpp -o /tmp/enemy_tests && /tmp/enemy_tests
+          g++ -std=c++23 -Iinstinct/src tests/menu_flow_tests.cpp -o /tmp/menu_flow_tests && /tmp/menu_flow_tests
           g++ -std=c++23 -Iinstinct/src tests/spot_tests.cpp -o /tmp/spot_tests && /tmp/spot_tests
           g++ -std=c++23 -Iinstinct/src tests/body_tests.cpp -o /tmp/body_tests && /tmp/body_tests
           g++ -std=c++23 tests/damage_tests.cpp -o /tmp/damage_tests && /tmp/damage_tests

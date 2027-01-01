@@ -46,4 +46,61 @@ inline std::string MergeMain(std::string_view text, const std::map<std::string, 
     return out;
 }
 
+// Getting the menu up, and keeping the controller on it. The game can take the controls away again (PrismaUI does when a
+// page has not been drawn for a while, among other things), which leaves a menu on screen that nothing answers to.
+struct Flow {
+    enum class State { Closed, Waiting, Settling, Open };
+    enum class Do { Nothing, Show, Focus, Close };
+
+    static constexpr double kGiveUp = 15.0;  // waiting for the page or for the pause menu to go
+    static constexpr double kSettle = 0.3;   // on screen before it takes the controls, so that it has been drawn
+    static constexpr double kLost = 0.5;     // without the controls before asking again
+    static constexpr int kTries = 2;         // times they are asked for again
+
+    State state = State::Closed;
+    double since = 0, lostAt = -1;
+    int tries = 0;
+
+    void Open(double now) {
+        state = State::Waiting;
+        since = now;
+        lostAt = -1;
+        tries = 0;
+    }
+    void Close() { state = State::Closed; }
+    bool Up() const { return state == State::Settling || state == State::Open; }
+
+    // ready: the page has loaded. pause: the pause menu is open. focused: the page has the controls.
+    Do Step(double now, bool ready, bool pause, bool focused) {
+        switch (state) {
+        case State::Closed: return Do::Nothing;
+        case State::Waiting:
+            if (ready && !pause) {
+                state = State::Settling;
+                since = now;
+                return Do::Show;
+            }
+            return now - since > kGiveUp ? Do::Close : Do::Nothing;
+        case State::Settling:
+            if (pause) return Do::Close;
+            if (now - since < kSettle) return Do::Nothing;
+            state = State::Open;
+            return Do::Focus;
+        case State::Open:
+            if (pause) return Do::Close;
+            if (focused) {
+                lostAt = -1;
+                return Do::Nothing;
+            }
+            if (lostAt < 0) lostAt = now;
+            if (now - lostAt < kLost) return Do::Nothing;
+            if (tries >= kTries) return Do::Close;
+            ++tries;
+            lostAt = -1;
+            return Do::Focus;
+        }
+        return Do::Nothing;
+    }
+};
+
 }

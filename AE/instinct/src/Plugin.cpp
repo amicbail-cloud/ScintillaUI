@@ -107,6 +107,8 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event,
         RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (!event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(Configure);
+        // The pause menu over Wasteland's own takes the controls, so ours goes. Its changes are kept.
+        if (event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(CloseMenu);
         // No numbers or circles over a menu: the frame that would take them down does not run while the game is paused.
         if (event.opening && std::string_view(event.menuName.c_str()) == "ContainerMenu") GrabContainerMenu();
         if (event.opening)

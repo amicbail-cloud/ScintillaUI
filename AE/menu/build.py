@@ -1,7 +1,7 @@
 # Makes the in-game menu page from page.html, model.js, menu.js and the MCM's own settings, so the two never differ.
 #   python menu/build.py                  writes the page the mod ships
 #   python menu/build.py --preview FILE   writes a copy that runs in an ordinary browser
-import json, pathlib, sys
+import json, pathlib, re, sys
 
 here = pathlib.Path(__file__).resolve().parent
 mcm = here.parent / 'mod/WastelandInstinct/MCM/Config/WastelandInstinct'
@@ -47,11 +47,23 @@ for name in ('model.js', 'menu.js'):
 if len(sys.argv) > 2 and sys.argv[1] == '--preview':
     out = pathlib.Path(sys.argv[2])
 else:
-    # The game has no internet to fetch the typeface from, so it uses the copies beside the page.
-    faces = ''.join('@font-face{font-family:"Barlow Condensed";font-weight:%d;src:url(assets/fonts/barlow-condensed-latin-%d-normal.woff2) format("woff2")}\n' % (w, w)
-                    for w in (400, 500, 600, 700))
+    # For the game. It has no internet to fetch the typeface from, and uses Windows' own. Sizes are written in rem, so the
+    # page can set one figure from the screen and have everything laid out at its real size, with nothing magnified.
     link = next(line for line in html.splitlines(True) if line.startswith('<link href="https://fonts.googleapis.com'))
-    html = html.replace(link, '').replace('<style>\n', '<style>\n' + faces, 1)
+    html = html.replace(link, '')
+    html = html.replace('"Barlow Condensed","Arial Narrow",sans-serif', '"Segoe UI",Arial,sans-serif')
+
+    def rem(match):
+        value = float(match.group(1))
+        return match.group(0) if abs(value) <= 2 else '%grem' % (value / 16)
+
+    def sizes(block):
+        # Left alone: the screen widths the layout changes at, and the graph's text, which is in the graph's own units.
+        return ''.join(line if line.startswith(('@media', 'svg text')) else re.sub(r'(-?\d*\.?\d+)px', rem, line)
+                       for line in block.group(0).splitlines(True))
+
+    html = re.sub(r'<style>.*?</style>', sizes, html, flags=re.S)
+    html = html.replace('</style>', 'html{font-size:16px}\n</style>', 1)
     out = view / 'menu.html'
 out.write_text(html, encoding='utf-8', newline='\n')
 print(len(used), 'settings,', len(html), 'bytes ->', out.name)

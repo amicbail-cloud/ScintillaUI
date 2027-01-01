@@ -353,14 +353,13 @@ document.addEventListener('keydown', e => {
   const name = KEYS[e.key];
   if (name) { e.preventDefault(); act(name); }
 });
-// In the game the page fills the screen, so it is drawn larger on a larger one.
-let inGame = false;
+// In the game the page sits over the middle of the screen, and everything in it is sized from the screen. Nothing is
+// magnified afterwards: the game's page engine drew magnified text on top of itself.
+let inGame = false, size = 1;
 function fit() {
   if (!inGame) return;
-  const k = Math.max(1, Math.min(window.innerWidth / 1280, window.innerHeight / 800));
-  const s = $('app').style;
-  s.width = `${window.innerWidth / k}px`; s.height = `${window.innerHeight / k}px`;
-  s.transformOrigin = '0 0'; s.transform = `scale(${k})`;
+  size = clamp(Math.min(window.innerWidth * .86 / 1280, window.innerHeight * .86 / 800), .7, 3);
+  document.documentElement.style.fontSize = `${(16 * size).toFixed(2)}px`;
 }
 window.addEventListener('resize', () => { fit(); paint(); });
 // The game hands over the settings as they stand, each time the menu opens.
@@ -370,6 +369,7 @@ window.wiMenuLoad = json => {
   restore(typeof json === 'string' ? JSON.parse(json) : json);
   state.side = false; state.sel = 0;
   fit(); paint(true); mark(true);
+  if (typeof window.wiMenu === 'function') window.wiMenu(`info\n${window.innerWidth}x${window.innerHeight}, text scale ${size.toFixed(2)}, pixel ratio ${window.devicePixelRatio}`);
 };
 
 const boot = saved => {

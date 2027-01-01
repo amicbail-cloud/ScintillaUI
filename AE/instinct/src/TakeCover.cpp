@@ -47,6 +47,16 @@ bool Tagged(RE::PlayerCharacter& player) {
     return tag && (player.HasKeywordHelper(tag, nullptr) || OnBase());
 }
 
+// The library lists the game's two CreateObject functions in the wrong order for the compiler used here, so its plain
+// call lands on the one that also takes a list of properties, and the game crashes. The plain one is entry 0x17, which is
+// where the script extender has it too.
+bool NewObject(const RE::BSFixedString& type, RE::BSTSmartPointer<RE::BSScript::Object>& object) {
+    using Plain = bool (*)(RE::BSScript::IVirtualMachine*, const RE::BSFixedString&,
+        RE::BSTSmartPointer<RE::BSScript::Object>&);
+    const auto* table = *reinterpret_cast<const std::uintptr_t* const*>(machine);
+    return reinterpret_cast<Plain>(table[0x17])(machine, type, object);
+}
+
 // A script's handle on a form, made if there is none yet.
 RE::BSTSmartPointer<RE::BSScript::Object> Bound(std::uint32_t type, const void* thing) {
     RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> info;
@@ -55,9 +65,15 @@ RE::BSTSmartPointer<RE::BSScript::Object> Bound(std::uint32_t type, const void* 
     auto& handles = machine->GetObjectHandlePolicy();
     const auto handle = handles.GetHandleForObject(type, thing);
     if (handle == handles.EmptyHandle()) return object;
-    if (!machine->FindBoundObject(handle, info->name.c_str(), false, object, false) &&
-        machine->CreateObject(info->name, object) && object)
-        machine->GetObjectBindPolicy().BindObject(object, handle);
+    if (!machine->FindBoundObject(handle, info->name.c_str(), false, object, false)) {
+        // Said step by step, so that the log shows how far it got if the game stops here.
+        spdlog::info("Take cover: making a script handle ({})", info->name.c_str());
+        if (NewObject(info->name, object) && object) {
+            spdlog::info("Take cover: made, binding it");
+            machine->GetObjectBindPolicy().BindObject(object, handle);
+            spdlog::info("Take cover: bound");
+        }
+    }
     return object;
 }
 

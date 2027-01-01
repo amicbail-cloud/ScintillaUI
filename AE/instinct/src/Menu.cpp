@@ -17,7 +17,9 @@ constexpr const char* kChanges = "Data/MCM/Settings/WastelandInstinct.ini";
 constexpr const char* kFigures = "Data/F4SE/Plugins/WastelandInstinct_tuning.ini";
 
 PrismaView menu = 0;
-bool menuReady = false, wanted = false, shown = false;
+bool menuReady = false;
+Scintilla::Menu::Flow flow;
+int pageLines = 0;  // of the page's own messages, in the log
 Scintilla::Ini changed;  // MCM settings changed in the menu and not yet written
 bool retuned = false;
 
@@ -88,27 +90,39 @@ std::string State() {
     return out + "}}";
 }
 
-void Show() {
-    api->Show(menu);
-    if (!api->Focus(menu, true, false)) {
-        spdlog::warn("Menu: PrismaUI would not give it the controls");
-        api->Hide(menu);
-        wanted = false;
-        return;
-    }
+double Now() { return static_cast<double>(GetTickCount64()) / 1000.0; }
+
+void TakeControls() {
+    const bool accepted = api->Focus(menu, true, false);  // and pause the game
     api->SetViewOwnsEscape(menu, true);
-    shown = true;
-    api->InteropCall(menu, "wiMenuLoad", State().c_str());
-    spdlog::info("Menu: open");
+    spdlog::info("Menu: asked for the controls and a pause, {} (try {}, page has focus {}, pad bridge {})",
+        accepted ? "accepted" : "refused", flow.tries + 1, api->HasFocus(menu),
+        static_cast<int>(api->GetControllerActionBridgeState(menu)));
+}
+
+// What the page says to its own console, which is where its errors go.
+void PageSays(PrismaView, PRISMA_UI_API::ConsoleMessageLevel level, const char* message) {
+    if (message && pageLines < 30) {
+        ++pageLines;
+        spdlog::info("Menu: page ({}): {}", static_cast<int>(level), message);
+    }
 }
 
 // A line saying what this is, then the values as an ini.
 void Message(const char* argument, void*) {
     Guard([argument] {
         const std::string text = argument ? argument : "";
-        if (text == "close") { CloseMenu(); return; }
+        if (text == "close") {
+            spdlog::info("Menu: the page asked to close");
+            CloseMenu();
+            return;
+        }
         const auto end = text.find('\n');
-        if (end == std::string::npos || !shown) return;
+        if (text.starts_with("info\n")) {
+            spdlog::info("Menu: page size {}", text.substr(end + 1));
+            return;
+        }
+        if (end == std::string::npos || !flow.Up()) return;
         const auto what = text.substr(0, end);
         std::istringstream rest(text.substr(end + 1));
         const auto values = Scintilla::ReadMainIni(rest);
@@ -134,26 +148,23 @@ void Ready(PrismaView ready) noexcept {
                 if (view != menu || !api->IsValid(menu)) return;
                 api->BindGameThreadUIEvent(menu, "wiMenu", Message, nullptr);
                 api->SetViewRole(menu, PRISMA_UI_API::ViewRole::kPanel);
+                api->RegisterConsoleCallback(menu, PageSays);
                 // While the page has focus these reach it as named actions and the game never sees the press.
                 for (const char* button : {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS"})
                     if (!api->BindControllerAction(menu, button, button)) spdlog::warn("Menu: could not bind {}", button);
                 menuReady = true;
-                if (wanted) Show();
-                else api->Hide(menu);
+                api->Hide(menu);  // MenuStep puts it up
             });
         }, reinterpret_cast<void*>(static_cast<std::uintptr_t>(ready)));
     });
 }
 
 void Open() {
-    if (!api || !session || shown) return;
-    wanted = true;
+    if (!api || !session || flow.Up()) return;
     api->CloseVanillaMenu("PauseMenu");  // MCM lives inside it
-    if (menu && api->IsValid(menu)) {
-        // A frame later, once the pause menu has gone.
-        if (menuReady) Later([] { if (wanted && !shown && menuReady) Show(); });
-        return;
-    }
+    flow.Open(Now());                    // MenuStep takes it from here, once the pause menu has gone
+    spdlog::info("Menu: wanted");
+    if (menu && api->IsValid(menu)) return;
     menuReady = false;
     menu = api->CreateView("WastelandInstinct/menu.html", Ready);
     if (menu) api->Hide(menu);
@@ -188,14 +199,43 @@ void LoadTuning() {
     for (const auto& [name, value] : ReadIni(kFigures)) SetTuning(tuning, name, value);
 }
 
+void MenuStep() {
+    if (flow.state == Scintilla::Menu::Flow::State::Closed) return;
+    const auto* ui = RE::UI::GetSingleton();
+    if (!api || !ui) return;
+    const bool there = menu && api->IsValid(menu);
+    const bool pause = ui->GetMenuOpen(RE::BSFixedString{"PauseMenu"});
+    const auto tries = flow.tries;
+    const auto what = flow.Step(Now(), there && menuReady, pause, there && api->HasFocus(menu));
+    if (flow.tries != tries) spdlog::warn("Menu: the controls were taken away");
+    switch (what) {
+    case Scintilla::Menu::Flow::Do::Show:
+        api->Show(menu);
+        api->InteropCall(menu, "wiMenuLoad", State().c_str());
+        spdlog::info("Menu: on screen");
+        break;
+    case Scintilla::Menu::Flow::Do::Focus:
+        TakeControls();
+        break;
+    case Scintilla::Menu::Flow::Do::Close:
+        spdlog::warn("Menu: closed itself (pause menu open {}, page ready {}, tries {})", pause, menuReady, flow.tries);
+        CloseMenu();
+        break;
+    case Scintilla::Menu::Flow::Do::Nothing: break;
+    }
+}
+
 void CloseMenu() {
-    wanted = false;
-    if (!shown) return;
-    shown = false;
+    if (flow.state == Scintilla::Menu::Flow::State::Closed) return;
+    const bool up = flow.Up();
+    flow.Close();
     if (api && menu && api->IsValid(menu)) {
         api->Unfocus(menu);
         api->Hide(menu);
     }
-    Commit();
+    if (up) {
+        spdlog::info("Menu: closed");
+        Commit();
+    }
 }
 }
