@@ -1291,9 +1291,9 @@ void ShiftCamera() {
                 static_cast<float>(hold.y - ahead[1] / along * away + y / length * item->right),
                 static_cast<float>(hold.z - ahead[2] / along * away + Scintilla::Inspect::kCameraUp)};
             const auto off = there - hold;
-            const double far = std::hypot(off.x, off.y, off.z);
-            if (const auto wall = WallDistance(*player, hold, there); wall && far > 1 && *wall < far)
-                there = hold + off * static_cast<float>(std::max(*wall - 8.0, 20.0) / far);
+            const double stretch = std::hypot(off.x, off.y, off.z);
+            if (const auto wall = WallDistance(*player, hold, there); wall && stretch > 1 && *wall < stretch)
+                there = hold + off * static_cast<float>(std::max(*wall - 8.0, 20.0) / stretch);
             ourPlace = ourPlace + (there - ourPlace) * static_cast<float>(item->blend);
         }
     }
