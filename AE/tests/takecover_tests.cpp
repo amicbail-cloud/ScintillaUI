@@ -225,10 +225,12 @@ int main() {
         Check(shots >= 5, "a held trigger keeps firing");
     }
 
-    // Behind something low: out the side with the stick held that way, over the top otherwise.
-    Check(OutTheSide(-0.9, 0.0, -1) && OutTheSide(0.9, 0.1, 1), "held towards the corner, out that side");
-    Check(!OutTheSide(0.0, -0.9, 1) && !OutTheSide(0.0, 0.0, 1), "up or resting, over the top");
-    Check(!OutTheSide(0.6, -0.8, 1) && !OutTheSide(0.9, 0.0, -1), "mostly up, or the other way, is not out the side");
+    // Behind something low: a push chooses the way out, and the choice stays.
+    Check(OutTheSide(false, -0.9, 0.0, -1) && OutTheSide(false, 0.9, 0.1, 1), "pushed towards the corner, out that side");
+    Check(!OutTheSide(true, 0.0, -0.9, 1) && !OutTheSide(true, 0.6, -0.8, -1), "pushed up, over the top");
+    Check(OutTheSide(true, 0.0, 0.0, 1) && !OutTheSide(false, 0.0, 0.0, 1), "with the stick resting it stays as it was");
+    Check(OutTheSide(true, -0.9, 0.0, 1) && !OutTheSide(false, -0.9, 0.0, 1), "a push the other way leaves it to the turn");
+    Check(OutTheSide(true, 0.0, 0.9, 1), "pulling away is not a choice");
     Check(OtherShot("attackStart", true) == "attackStartOver" && OtherShot("attackStartAuto", true) == "attackStartAutoOver",
         "a side shot is turned into one over the top");
     Check(OtherShot("attackStartOver", false) == "attackStart" && !OtherShot("attackStartOver", true),

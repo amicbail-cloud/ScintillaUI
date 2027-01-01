@@ -321,7 +321,7 @@ bool Start(RE::PlayerCharacter& player) {
     // By a corner of something tall they go to it; otherwise straight in to the wall.
     target = corner && found.tall ? TC::AtCorner(wall, *corner) : TC::Stand(wall, at.x, at.y);
     entry = at;
-    stickFree = taken = blind = false;
+    stickFree = taken = blind = lowSide = false;
     walkingIn = true;
     walked = 0;
     fireWas = true;  // a trigger already down does not count
@@ -486,13 +486,14 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
 
         // The stick to either side faces them that way; the swap button faces them the other.
         // Which way out of low cover is settled before they lean, and kept while they do.
-        if (!seen.peek || steps.Now() == TC::State::In)
-            lowSide = !found.tall && ByCorner() && TC::OutTheSide(push.right, push.away, side);
+        if (stickFree) lowSide = TC::OutTheSide(lowSide, push.right, push.away, side);
+        if (found.tall || !ByCorner()) lowSide = false;
         const int way = push.right > 0 ? 1 : -1;
         const bool flick = over.Step(dt, stickFree && std::abs(push.right) > 0.6 &&
             std::abs(push.right) > std::abs(push.away) && way != side);
         if (steps.Now() == TC::State::In && !seen.leave && !seen.peek && (flick || (swap && !swapWas))) {
             side = -side;
+            if (flick) lowSide = !found.tall && ByCorner();  // turned by the stick to a corner, that side is chosen
             seen.turn = true;
             stickFree = false;
             pull.Reset();
@@ -546,6 +547,19 @@ std::optional<CoverPeek> PeekLean() {
     if (!found.tall) return CoverPeek{lowSide ? static_cast<double>(side) : 0.0, toWall};
     if (ByCorner()) return CoverPeek{static_cast<double>(side), toWall};
     return std::nullopt;
+}
+
+std::optional<CoverArrow> ArrowShown(const RE::PlayerCharacter& player) {
+    if (steps.Now() != TC::State::In) return std::nullopt;
+    const bool round = found.tall ? ByCorner() : lowSide;
+    if (!round && found.tall) return std::nullopt;
+    const auto& at = player.data.location;
+    // Round the side: out past their shoulder that way. Over: above them, towards what hides them.
+    if (round) {
+        const double x = side * found.RightX(), y = side * found.RightY();
+        return CoverArrow{at.x + x * 45.0, at.y + y * 45.0, at.z + (low ? 62.0 : 95.0), x, y, false};
+    }
+    return CoverArrow{at.x - found.nx * 15.0, at.y - found.ny * 15.0, at.z + 108.0, 0, 0, true};
 }
 
 std::optional<std::pair<double, double>> CoverCorner() {

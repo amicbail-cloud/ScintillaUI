@@ -15,7 +15,8 @@ struct GrabOptions {
     double bend = 1.0;   // of how far the back tips
     double reach = 1.0;         // how far off a thing can be, against the standard
     bool containers = true;     // a hand goes on a container or body as things are taken from it
-    bool inspect = true;        // the X button looks a loose item over
+    bool inspect = true;        // the action button held looks a loose item over
+    bool inspectHint = true;    // and an item in reach says so
 };
 void ConfigureGrab(const GrabOptions& chosen);
 void InstallGrab();

@@ -1,5 +1,6 @@
-// Draws the doorway and hallway edges and the low cover found round the player, with a figure-sized box on the one being
-// looked at. Looking is spread over several frames; drawing is done every frame.
+// Marks the cover found round the player: a line on the corner or along the top of something low, and in cover an arrow
+// for the way they will come out. The test drawing, of everything found and a figure-sized box on the one being looked at,
+// is still here behind its own switches. Looking is spread over several frames; drawing is done every frame.
 #include "PluginState.h"
 #include "Grab.h"
 #include "EnemyCard.h"
@@ -18,15 +19,17 @@ using namespace Scintilla::Spot;
 
 constexpr int kRaysAFrame = 4;
 constexpr double kAimReach = 150.0;  // a line further than this from the place looked at gets no box
+constexpr double kMarkReach = 220.0;  // cover further from them than this is not marked
+constexpr double kMarkRun = 90.0, kMarkHalf = 75.0;  // how much line: back from a corner, and either side on something low
 
-bool showEdges = false, showStand = false, showLow = false, showCrouch = false, showBody = false;
+bool showEdges = false, showStand = false, showLow = false, showCrouch = false, showBody = false, showMarks = false;
 Sweep sweep;
 bool sweeping = false, up = false;
 std::vector<Edge> edges;
 std::vector<Low> lows;
 std::string sent;
 
-bool Wanted() { return showEdges || showStand || showLow || showCrouch || showBody; }
+bool Wanted() { return showMarks || showEdges || showStand || showLow || showCrouch || showBody; }
 
 RE::NiPoint3 ToGame(Vec v) { return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)}; }
 
@@ -124,6 +127,61 @@ void DrawBody(const Camera& camera, std::string& white) {
     }
 }
 
+// The one piece of cover to mark: near them, and the more so for being what they look at.
+void MarkCover(const Camera& camera, Vec feet, Vec aim, std::string& marks) {
+    const Edge* edge = nullptr;
+    const Low* low = nullptr;
+    double best = 1e9, share = 0;
+    const auto weigh = [&](Vec from, Vec to) -> std::optional<double> {
+        const double off = Nearest(from, to, feet).second;
+        if (off > kMarkReach || std::abs(from.z - feet.z) > 60.0) return std::nullopt;
+        return off + 0.3 * std::min(Nearest(from, to, aim).second, kMarkReach);
+    };
+    for (const auto& e : edges)
+        if (const auto worth = weigh(e.foot - e.along * e.run, e.foot); worth && *worth < best)
+            best = *worth, edge = &e, low = nullptr;
+    for (const auto& l : lows)
+        if (const auto worth = weigh(l.from, l.to); worth && *worth < best)
+            best = *worth, low = &l, edge = nullptr, share = Nearest(l.from, l.to, aim).first;
+    if (edge) {
+        // Along the foot of the wall to the corner, and upright on the corner itself.
+        const Vec off = edge->out * 1.5, end = edge->foot + off;
+        camera.Line(end - edge->along * std::min(edge->run, kMarkRun) + Vec{0, 0, 2}, end + Vec{0, 0, 2}, marks);
+        camera.Line(end + Vec{0, 0, 65}, end + Vec{0, 0, 100}, marks);
+    }
+    if (low) {
+        const double length = Length(low->to - low->from);
+        if (length < 1.0) return;
+        const double from = std::max(0.0, share - kMarkHalf / length), to = std::min(1.0, share + kMarkHalf / length);
+        const Vec top = low->out * 1.5 + Vec{0, 0, low->top + 1.0};
+        const Vec run = low->to - low->from;  // not Along(): that keeps a figure's width clear of the ends
+        camera.Line(low->from + run * from + top, low->from + run * to + top, marks);
+    }
+}
+
+// The arrow of the way out: its place on screen, and 0 for left, 1 for right, 2 for up.
+std::string Arrow(const Camera& camera, const CoverArrow& arrow) {
+    const Vec at{arrow.x, arrow.y, arrow.z};
+    const auto here = camera.Clip(at);
+    if (here[2] < 5.0) return "null";
+    const auto [x, y] = Camera::Screen(here);
+    int way = 2;
+    if (!arrow.over) {
+        const auto there = camera.Clip(at + Vec{arrow.dx, arrow.dy, 0} * 20.0);
+        if (there[2] < 5.0) return "null";
+        way = Camera::Screen(there).first >= x ? 1 : 0;
+    }
+    return std::format("[{:.4f},{:.4f},{}]", x, y, way);
+}
+
+void DrawArrow(RE::PlayerCharacter& player) {
+    const auto* view = RE::Main::WorldRootCamera();
+    const auto arrow = ArrowShown(player);
+    if (!view || !arrow) { Put("null"); return; }
+    const auto text = Arrow(Camera{view}, *arrow);
+    Put(text == "null" ? text : std::format("{{\"a\":{}}}", text));
+}
+
 void Draw(RE::PlayerCharacter& player) {
     const auto* view = RE::Main::WorldRootCamera();
     if (!view) { Put("null"); return; }
@@ -160,11 +218,17 @@ void Draw(RE::PlayerCharacter& player) {
         crouch = camera.Corners(Box(Along(l.from, l.to, lowShare), Unit(l.to - l.from), l.out, kCrouchDeep, kCrouchTall));
     }
 
-    std::string white;
+    std::string white, marks;
     if (showBody) DrawBody(camera, white);
+    const auto& at = player.data.location;
+    if (showMarks) MarkCover(camera, {at.x, at.y, at.z}, aim, marks);
 
-    if (green.empty() && blue.empty() && white.empty() && stand == "null" && crouch == "null") { Put("null"); return; }
-    Put(std::format("{{\"g\":[{}],\"b\":[{}],\"w\":[{}],\"s\":{},\"c\":{}}}", green, blue, white, stand, crouch));
+    if (green.empty() && blue.empty() && white.empty() && marks.empty() && stand == "null" && crouch == "null") {
+        Put("null");
+        return;
+    }
+    Put(std::format("{{\"g\":[{}],\"b\":[{}],\"w\":[{}],\"m\":[{}],\"s\":{},\"c\":{}}}", green, blue, white, marks,
+        stand, crouch));
 }
 
 void Look(RE::PlayerCharacter& player) {
@@ -203,18 +267,24 @@ void ConfigureSpots(const Scintilla::Ini& defaults, const Scintilla::Ini& change
         return fallback;
     };
     const bool on = choice("bSectionSpots", 1) != 0;
-    showEdges = on && choice("bSpotEdges", 1) != 0;
-    showStand = on && choice("bSpotStand", 1) != 0;
-    showLow = on && choice("bSpotLow", 1) != 0;
-    showCrouch = on && choice("bSpotCrouch", 1) != 0;
+    showMarks = choice("bCoverMarks", 1) != 0;
+    showEdges = on && choice("bSpotEdges", 0) != 0;
+    showStand = on && choice("bSpotStand", 0) != 0;
+    showLow = on && choice("bSpotLow", 0) != 0;
+    showCrouch = on && choice("bSpotCrouch", 0) != 0;
     showBody = on && choice("bSpotBody", 0) != 0;
     if (!Wanted()) ResetSpots();
 }
 
 void SpotStep(RE::PlayerCharacter& player, bool menu) {
-    // None while in cover: they are there already, and the boxes are drawn across them.
-    if (!session || menu || !Wanted() || !player.GetParentCell() || InCover() || Scintilla::Live::LatestNativeHud().hidden) {
+    if (!session || menu || !Wanted() || !player.GetParentCell() || Scintilla::Live::LatestNativeHud().hidden) {
         ClearSpots();
+        return;
+    }
+    // In cover they are there already: only the arrow.
+    if (InCover()) {
+        if (showMarks) DrawArrow(player);
+        else ClearSpots();
         return;
     }
     Look(player);

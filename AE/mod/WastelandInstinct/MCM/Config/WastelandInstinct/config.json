@@ -583,13 +583,26 @@
         },
         {
           "type": "section",
-          "text": "Lean and cover lines"
+          "text": "Cover markers"
+        },
+        {
+          "id": "bCoverMarks:Main",
+          "text": "Show cover markers",
+          "type": "switcher",
+          "help": "A cream line on a corner or along the top of something low that you can take cover behind, and in cover an arrow for the way you will peek or fire. Behind something low by a corner, push the stick up for over the top or towards the corner to go round it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Test drawing"
         },
         {
           "id": "bSectionSpots:Main",
-          "text": "Show lean and cover lines",
+          "text": "Show test drawing",
           "type": "switcher",
-          "help": "Draws the places the game has found to lean or take cover, so you can check they are right. Off hides every line and box below. It does not move your character.",
+          "help": "Draws everything the game has found to lean or take cover behind, so you can check it is right. Off hides every line and box below. It does not move your character.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -877,6 +890,15 @@
           "text": "Inspect items (hold A)",
           "type": "switcher",
           "help": "Third person, out of a fight. Tap A on a loose item to take it as usual; hold A to pick it up and look it over: B puts it back, A keeps it, X equips it, the right stick turns it and the triggers move the camera. While this is on, holding A does not carry a loose item out of a fight.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bInspectHint:Main",
+          "text": "Show how to inspect",
+          "type": "switcher",
+          "help": "A floating Hold Activate to Inspect under a loose item once you are close enough to pick it up. Turn it off when you know.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

@@ -341,10 +341,14 @@ private:
     int tries_ = 0;
 };
 
-// Behind something low: the stick held out towards the corner they face takes them out that side. Up, or resting,
-// takes them over the top. `right` and `away` are the stick as the wall sees it, and `side` the way they face.
-inline bool OutTheSide(double right, double away, int side) {
-    return right * side > 0.5 && std::abs(right) >= -away;
+// Behind something low and by a corner there are two ways out: round the side or over the top. A push of the stick
+// chooses, up for over and towards the corner for the side, and the arrow on screen shows which until another push.
+// `side` is whether the side is chosen already, `right` and `away` the stick as the wall sees it, `faced` the way they
+// face.
+inline bool OutTheSide(bool side, double right, double away, int faced) {
+    if (-away > 0.6 && -away >= std::abs(right)) return false;
+    if (right * faced > 0.6 && std::abs(right) > std::abs(away)) return true;
+    return side;
 }
 
 // The game's names for its signals are the same whatever the capitals.

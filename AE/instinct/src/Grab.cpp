@@ -624,6 +624,21 @@ void BeginInspect(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
         height, j.reaching ? "reached for" : "brought to the hand");
 }
 
+// Where a point in the world is on the screen, as shares of it.
+std::optional<std::pair<double, double>> OnScreen(const RE::NiPoint3& p) {
+    const auto* view = RE::Main::WorldRootCamera();
+    if (!view) return std::nullopt;
+    const auto row = [&](int i) {
+        const auto& m = view->worldToCam;
+        return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3];
+    };
+    const double w = row(3);
+    if (w < 5.0) return std::nullopt;
+    const double x = (row(0) / w + 1.0) / 2.0, y = (1.0 - row(1) / w) / 2.0;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return std::nullopt;
+    return std::pair{x, y};
+}
+
 // A loose item on offer: a tap of the action button takes it, as ever, and holding it looks the item over.
 void OfferStep(RE::PlayerCharacter& player, float delta, bool menu) {
     onOffer = false;
@@ -641,6 +656,7 @@ void OfferStep(RE::PlayerCharacter& player, float delta, bool menu) {
         gate.Reset();
     }
     if (menu) {
+        Hint("null");
         gate.Reset();
         HoldBack(0, false);
         return;
@@ -652,6 +668,11 @@ void OfferStep(RE::PlayerCharacter& player, float delta, bool menu) {
     const auto seen = gate.Step((pad.buttons & kPadA) != 0, static_cast<bool>(offered),
         std::clamp<double>(delta, 0.0, 0.1));
     onOffer = static_cast<bool>(offered) && seen.keep;
+    // Under an item close enough to be picked up, how to look it over, for those who want telling.
+    const auto* node = offered && wanted.inspectHint ? Model(*offered) : nullptr;
+    const auto on = node ? OnScreen(node->worldBound.center) : std::nullopt;
+    if (on) Hint(std::format("{{\"x\":{:.3f},\"y\":{:.3f}}}", on->first, on->second));
+    else Hint("null");
     if ((pad.buttons & kPadA) == 0) pressedOn = offered ? offered->GetHandle() : RE::ObjectRefHandle{};
     HoldBack(seen.keep ? kPadA : 0, false);
     if (seen.tapped) Tap(kPadA);
