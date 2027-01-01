@@ -229,6 +229,7 @@ bool Start(RE::PlayerCharacter& player) {
 }
 
 void KeepScriptMachine(RE::BSScript::IVirtualMachine* vm) { machine = vm; }
+RE::BSScript::IVirtualMachine* ScriptMachine() { return machine; }
 
 void ConfigureTakeCover(bool enabled, int facing) {
     wanted = enabled;

@@ -45,6 +45,8 @@ jobs:
           g++ -std=c++23 -Iinstinct/src tests/spot_tests.cpp -o /tmp/spot_tests && /tmp/spot_tests
           g++ -std=c++23 -Iinstinct/src tests/body_tests.cpp -o /tmp/body_tests && /tmp/body_tests
           g++ -std=c++23 tests/damage_tests.cpp -o /tmp/damage_tests && /tmp/damage_tests
+          g++ -std=c++23 -Iinstinct/src tests/menu_check.cpp -o /tmp/menu_check && /tmp/menu_check | node tests/menu_check.js
+          python menu/build.py && git diff --exit-code -- mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/menu.html
           for f in damage.js fx-engine.js; do cmp mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/$f mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/$f; done
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q

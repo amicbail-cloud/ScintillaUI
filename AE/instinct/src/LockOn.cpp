@@ -403,7 +403,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     const double degrees = cone(chance);
     odds.radius = std::max(Scintilla::Accuracy::SpreadRadius(degrees, distance), Scintilla::Accuracy::LeastRadius(size));
     // A wall in the way does its own blocking, so cover takes from the number shown and not from the spread.
-    odds.chance = std::lround(percent(chance) * (c.cover ? Scintilla::Accuracy::kCoverShare : 1.0)) / 100.0;
+    odds.chance = std::lround(percent(chance) * (c.cover ? Scintilla::Accuracy::CoverShare() : 1.0)) / 100.0;
     odds.band = Scintilla::Accuracy::RangeName(c.meters);
 
     // Held steady on one part, the game's own perk roll for what that part allows is made likelier.

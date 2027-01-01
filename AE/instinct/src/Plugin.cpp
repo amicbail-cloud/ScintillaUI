@@ -6,6 +6,7 @@
 #include "TakeCover.h"
 #include "Select.h"
 #include "Grab.h"
+#include "Menu.h"
 
 namespace Scintilla {
 Ini ReadMainIni(std::istream& input) {
@@ -66,9 +67,10 @@ constexpr const char* kBlockingMenus[] = {"MainMenu", "LoadingMenu", "FaderMenu"
     "ContainerMenu", "BarterMenu", "TerminalMenu", "ExamineMenu", "LockpickingMenu", "LevelUpMenu",
     "SleepWaitMenu", "LooksMenu", "BookMenu", "SPECIALMenu", "CreditsMenu", "CookingMenu",
     "PowerArmorModMenu"};
-
+}
 
 void Configure() {
+    LoadTuning();
     const auto defaults = ReadIni("Data/MCM/Config/WastelandInstinct/settings.ini");
     const auto changes = ReadIni("Data/MCM/Settings/WastelandInstinct.ini");
     ConfigureLockOn(defaults, changes);
@@ -76,6 +78,7 @@ void Configure() {
     ConfigureSpots(defaults, changes);
 }
 
+namespace {
 void DomReady(PrismaView ready) noexcept {
     Guard([ready] {
         Later([ready] {
@@ -150,7 +153,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             });
             break;
         case Messaging::kPreLoadGame:
-            Later([] { session = false; ResetLockOn(); });
+            Later([] { CloseMenu(); session = false; ResetLockOn(); });
             break;
         case Messaging::kPostLoadGame:
         case Messaging::kNewGame: {
@@ -170,7 +173,7 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
 }
 
 namespace {
-bool F4SEAPI ScriptMachine(RE::BSScript::IVirtualMachine* vm) {
+bool F4SEAPI KeepMachine(RE::BSScript::IVirtualMachine* vm) {
     Scintilla::Plugin::KeepScriptMachine(vm);
     return true;
 }
@@ -211,7 +214,8 @@ extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadIn
             return false;
         }
         F4SE::Init(f4se, false);
-        if (const auto* papyrus = F4SE::GetPapyrusInterface()) papyrus->Register(ScriptMachine);
+        if (const auto* papyrus = F4SE::GetPapyrusInterface()) papyrus->Register(KeepMachine);
+        if (!Scintilla::Plugin::RegisterMenuButton()) spdlog::warn("The MCM button could not be set up");
         const auto* messaging = F4SE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(Scintilla::Plugin::HandleMessage)) return false;
         spdlog::info("Wasteland Instinct 0.1.0 for AE 1.11.240");

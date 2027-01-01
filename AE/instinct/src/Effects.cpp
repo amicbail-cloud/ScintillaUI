@@ -64,7 +64,7 @@ RE::TESConditionItem* FindRoll(const Roll& roll) {
 }
 
 void Set(std::size_t i, bool raised) {
-    if (found[i]) found[i]->data.value = static_cast<float>(kRolls[i].value + (raised ? kFocusBonus : 0));
+    if (found[i]) found[i]->data.value = static_cast<float>(kRolls[i].value + (raised ? FocusBonus() : 0));
 }
 }
 
@@ -143,7 +143,7 @@ std::array<bool, kEffects> ArmEffects(const std::array<int, kEffects>& wanted, c
     static bool was = false;
     if (any && !was && reports < 30) {
         ++reports;
-        spdlog::info("Perks: aim held, rolls raised by {}", kFocusBonus);
+        spdlog::info("Perks: aim held, rolls raised by {}", FocusBonus());
     }
     was = any;
     left = any ? kShotTravel : 0;

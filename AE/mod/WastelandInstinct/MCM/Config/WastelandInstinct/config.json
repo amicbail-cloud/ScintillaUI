@@ -10,6 +10,17 @@
     {
       "type": "text",
       "text": "A third person overhaul. Settings are in the pages under Wasteland Instinct in the list."
+    },
+    {
+      "type": "button",
+      "text": "Open the Wasteland menu",
+      "help": "Every setting and the hit chance figures on one screen, with sliders. This closes the pause menu and opens it over the paused game. B or Escape closes it.",
+      "action": {
+        "type": "CallExternalFunction",
+        "plugin": "WastelandInstinct",
+        "function": "OpenMenu",
+        "params": []
+      }
     }
   ],
   "pages": [
