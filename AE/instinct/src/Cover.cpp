@@ -182,13 +182,13 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     HoldAim(held);
     if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
     anchored = held;
-    double x = pad.lx, y = pad.ly;
+    double across = pad.lx, upward = pad.ly;
     if (held) {
         alongWall = peek.has_value();
-        if (peek) { x = peek->x; y = 0; wallWay = peek->heading; }
+        if (peek) { across = peek->x; upward = 0; wallWay = peek->heading; }
     } else if (anchor.Amount() == 0)
         alongWall = false;
-    anchor.Step(held, x, y, player.IsSneaking(), dt);
+    anchor.Step(held, across, upward, player.IsSneaking(), dt);
     Stand(player, anchor.Up());
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
