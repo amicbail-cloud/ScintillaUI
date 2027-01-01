@@ -20,6 +20,11 @@ struct SelectOptions {
     bool circles = true;       // a small circle over each thing in sight that can be used
     double circleSize = 1.0;
     double aim = 1.0;          // how roughly the camera may point, against the standard
+    // Which kinds are offered without being looked straight at.
+    bool items = true, containers = true, bodies = true, people = true, doors = true, furniture = true;
+    bool plainView = true;     // what the camera can see well comes before what it can barely see
+    bool reachMark = true;     // the mark changes once the hand can get to the thing; shown even without circles
+    bool frame = true;         // an outline round the chosen thing
 };
 void ConfigureSelect(const SelectOptions& chosen);
 void InstallSelect();

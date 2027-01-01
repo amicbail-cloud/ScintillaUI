@@ -141,6 +141,40 @@ int main() {
     // Into a climb, back on the way down, nothing when barely moving, and never far.
     CHECK(SlopeLean(0.3, 300) > 0 && SlopeLean(-0.3, 300) < 0 && SlopeLean(0.3, 0) == 0);
     CHECK(SlopeLean(5, 300) == kMostClimb && SlopeLean(-5, 300) == -kMostDescent);
+    {
+        // A head the animation has already turned, then nodded: nodded about its own side it stays level, and nodded
+        // about the body's side it rolls over.
+        using namespace Scintilla::Pose;
+        const double turned = -0.67;
+        const Vec side = Right(turned);  // the head's own side, level to start with
+        const Vec own = Apply(HeadAim(0, turned, 0, 0.25), side);
+        const Vec body = Apply(HeadAim(0, 0, 0, 0.25), side);
+        CHECK(std::abs(own.z) < 1e-9 && std::abs(body.z) > 0.1);
+        CHECK(std::abs(Apply(HeadAim(0, turned, 0.4, 0.25), side).z) < 1e-9);
+        CHECK(HeadLeftToStance(true, true) && !HeadLeftToStance(true, false) && !HeadLeftToStance(false, true));
+    }
+    {
+        using namespace Scintilla::Select;
+        Candidate clear{1, 0.1, 100, 0}, covered{2, 0.1, 100, 0};
+        covered.hidden = 0.75;
+        const Candidate two[]{covered, clear};
+        CHECK(Score(covered) > Score(clear) && Pick(two, 0) == 1 && Pick(two, 2) == 1 && Pick(two, 0, true) == 1);
+        Candidate nearer{3, 0.0, 40, 0};       // closer and dead ahead, but barely in view
+        const Candidate open{2, 0.05, 100, 0};
+        const Candidate before[]{nearer, open};
+        CHECK(Pick(before, 0) == 3);
+        nearer.hidden = 1.0;
+        const Candidate either[]{nearer, open};
+        CHECK(Pick(either, 0) == 2);
+        // The frame: a box's corners come down to their outline, points inside it dropped, then pushed out.
+        const auto outline = Hull({{0, 0}, {10, 0}, {10, 10}, {0, 10}, {5, 5}, {2, 8}, {10, 10}});
+        CHECK(outline.size() == 4);
+        const auto wider = Padded(outline, 2.0);
+        double low = 0, high = 0;
+        for (const auto& p : wider) { low = std::min(low, p.first); high = std::max(high, p.first); }
+        CHECK(low < -1.0 && high > 11.0);
+        CHECK(Hull({{1, 1}, {2, 2}}).empty() && Hull({{1, 1}, {2, 2}, {3, 3}}).empty() && Padded({}, 3).empty());
+    }
     std::printf("pose tests passed\n");
     return 0;
 }

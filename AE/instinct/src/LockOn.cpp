@@ -1489,9 +1489,16 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     if (!movementOn && shoulder.Swapped()) shoulder.Toggle();
     ReadSettings();
     if (enabled && noAutoAim) SetAutoAim(!aimingOn);
-    ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100),
-        choice("bCameraFollow", 1) != 0,
-        movementOn ? choice("iMovementFeel", 1) : 0);
+    MovementOptions moving;
+    moving.enabled = movementOn && choice("bFreeMovement", 1) != 0;
+    moving.turnSpeed = choice("iFreeMovementTurnSpeed", 100);
+    moving.cameraFollows = choice("bCameraFollow", 1) != 0;
+    moving.feel = movementOn ? choice("iMovementFeel", 1) : 0;
+    moving.feelAway = movementOn && choice("bFeelHolstered", 1) != 0;
+    moving.carryWeight = movementOn && choice("bCarryWeight", 1) != 0
+        ? std::clamp(choice("iCarryWeightAmount", 100), 50, 150) : 0;
+    moving.easeTurns = movementOn && choice("bEaseTurns", 1) != 0;
+    ConfigureMovement(moving);
     relaxedPull = movementOn ? std::clamp(choice("iRelaxedCamera", 40), 0, 100) : 0;
     meleeWanted = choice("bLockOnMelee", 1) != 0;
     leadShots = choice("bLeadShots", 1) != 0;
@@ -1518,6 +1525,15 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     selecting.circles = selectOn && choice("bSelectCircles", 1) != 0;
     selecting.circleSize = std::clamp(choice("iSelectCircleSize", 100), 50, 300) / 100.0;
     selecting.aim = std::clamp(choice("iSelectAim", 100), 50, 200) / 100.0;
+    selecting.items = choice("bSelectItems", 1) != 0;
+    selecting.containers = choice("bSelectContainers", 1) != 0;
+    selecting.bodies = choice("bSelectBodies", 1) != 0;
+    selecting.people = choice("bSelectPeople", 1) != 0;
+    selecting.doors = choice("bSelectDoors", 1) != 0;
+    selecting.furniture = choice("bSelectFurniture", 1) != 0;
+    selecting.plainView = choice("bSelectPlainView", 1) != 0;
+    selecting.reachMark = selectOn && choice("bSelectReachMark", 1) != 0;
+    selecting.frame = selectOn && choice("bSelectFrame", 1) != 0;
     ConfigureSelect(selecting);
     GrabOptions grabbing;
     grabbing.mode = static_cast<Pickup>(std::clamp(choice("iGrabMode", 2), 0, 2));

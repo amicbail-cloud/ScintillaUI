@@ -30,7 +30,11 @@ Mode mode = Mode::Off;
 AttackHold attack;
 Bounce bounce;
 Pace pace;
-Feel feel;
+Feel chosenFeel;
+Feel feel;                    // the chosen one as it is just now: weapon out or away, and what they carry
+bool feelAway = true, easeTurns = true;
+double weightStrength = 1.0;
+double heft = 0, heftWait = 0;
 bool walking = false;         // weapon away, third person: the game moves them, we only set the pace
 
 // The orbit while it is ours: x is the camera's heading in the world, y its pitch relative to the character.
@@ -230,7 +234,7 @@ void Remap(RE::PlayerCharacter& player, double dt) {
         double drive = 0;
         if (Length(stick) > kDeadZone) {
             const double turn = WrapAngle(cameraYaw + std::atan2(stick.x, stick.y) - player.data.angle.z);
-            drive = Drive(Length(paced), turn, inAir);
+            drive = Drive(Length(paced), turn, inAir, easeTurns);
         } else if (pace.Braking())
             drive = Length(paced);  // straight on to a stop
         wantedInput = {0.0F, static_cast<float>(drive)};
@@ -267,9 +271,17 @@ void Modify(RE::Actor* actor, float delta, RE::NiPoint3& move, RE::NiPoint3& ang
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (actor != player || !player) return;
     if (InCover() && !CoverPeeking()) { angle.z = 0; return; }
-    if (!Running(*player)) return;
+    const bool running = Running(*player);
+    if (!running && !(walking && feel.turn < 0.999)) return;
     const auto camera = CameraHeading();
     if (!camera) return;
+    if (!running) {  // weapon away: their turning is the game's, only held back to suit the weight and the feel
+        if (Length(stick) <= kDeadZone) return;
+        const double turn = WrapAngle(*camera + std::atan2(stick.x, stick.y) - player->data.angle.z);
+        const Gait gait{(player->moveMode & kSprintingBit) != 0, InAir(*player)};
+        angle.z = static_cast<float>(HeldTurn(angle.z, TurnStep(turn, delta, gait, turnSpeed * feel.turn)));
+        return;
+    }
     // Standing still, the character does not follow the camera round.
     if (Length(stick) <= kDeadZone) { angle.z = 0; return; }
     const double turn = WrapAngle(*camera + std::atan2(stick.x, stick.y) - player->data.angle.z);
@@ -356,12 +368,18 @@ void KeepView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, const Sc
     state->freeRotation.x += static_cast<float>(error * 0.4);
 }
 
-void ConfigureMovement(bool enabled, int turnSpeedPercent, bool cameraFollows, int feelChoice) {
-    wanted = enabled;
-    followWanted = cameraFollows;
-    turnSpeed = std::clamp(turnSpeedPercent, 25, 300) / 100.0;
-    feel = FeelFor(feelChoice);
-    spdlog::info("Movement: {} (turn speed {}%, feel {})", wanted ? "on" : "off", turnSpeedPercent, feelChoice);
+void ConfigureMovement(const MovementOptions& chosen) {
+    wanted = chosen.enabled;
+    followWanted = chosen.cameraFollows;
+    turnSpeed = std::clamp(chosen.turnSpeed, 25, 300) / 100.0;
+    chosenFeel = feel = FeelFor(chosen.feel);
+    feelAway = chosen.feelAway;
+    easeTurns = chosen.easeTurns;
+    weightStrength = std::clamp(chosen.carryWeight, 0, 150) / 100.0;
+    heftWait = 0;
+    spdlog::info("Movement: {} (turn speed {}%, feel {}{}, carried weight {}%, ease into turns {})",
+        wanted ? "on" : "off", chosen.turnSpeed, chosen.feel, feelAway ? ", weapon away too" : "", chosen.carryWeight,
+        easeTurns);
 }
 
 double MovementLean() { return feel.lean; }
@@ -514,6 +532,17 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     }
     frozen = Forced(player);
     walking = controls && s.thirdPerson && s.able && !s.weaponOut && !frozen;
+    // What they carry, looked at now and then: it does not change from one frame to the next.
+    if ((heftWait -= dt) <= 0) {
+        heftWait = 0.5;
+        const double was = heft;
+        auto* values = RE::ActorValue::GetSingleton();
+        heft = weightStrength > 0 && values && values->carryWeight
+            ? Heft(player.GetWeightInContainer(), player.GetActorValue(*values->carryWeight))
+            : 0.0;
+        if (std::abs(heft - was) > 0.2) spdlog::info("Movement: load now {:.0f}%", heft * 100);
+    }
+    feel = Loaded(s.weaponOut || feelAway ? chosenFeel : Feel{}, heft * weightStrength);
     InspectLook(player, state);
     if (mode != Mode::Free) {
         follow.quiet = 0;
@@ -538,6 +567,7 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
 
 void MovementAfter() { Restore(); }
 bool MovingFreely() { return installed && mode == Mode::Free; }
+bool FeelOnFoot() { return installed && walking && feelAway && chosenFeel.start > 0; }
 bool FacingForAction() { return mode == Mode::Strafe; }
 
 void ResetMovement() {

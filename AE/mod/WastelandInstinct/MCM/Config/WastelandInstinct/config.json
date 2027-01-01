@@ -394,6 +394,45 @@
           }
         },
         {
+          "id": "bFeelHolstered:Main",
+          "text": "Movement feel with weapon away",
+          "type": "switcher",
+          "help": "The chosen movement feel applies with your weapon put away too: how you set off, stop, turn and lean. Off leaves movement with empty hands as the game does it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bCarryWeight:Main",
+          "text": "Carried weight slows you",
+          "type": "switcher",
+          "help": "The more you carry, the longer you take to set off and stop, and the slower you turn. Nothing changes until you carry about a third of your limit.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iCarryWeightAmount:Main",
+          "text": "Weight effect (%)",
+          "type": "slider",
+          "help": "How much a full pack slows you.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 150,
+            "step": 10
+          }
+        },
+        {
+          "id": "bEaseTurns:Main",
+          "text": "Ease off into sharp turns",
+          "type": "switcher",
+          "help": "With free movement and your weapon out, pushing the stick hard off to one side slows you going into the turn.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "type": "section",
           "text": "Camera"
         },
@@ -755,6 +794,73 @@
           }
         },
         {
+          "id": "bSelectPlainView:Main",
+          "text": "Favour what's in plain view",
+          "type": "switcher",
+          "help": "A thing the camera can see well is offered before one that is mostly hidden behind something.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "What gets offered"
+        },
+        {
+          "id": "bSelectItems:Main",
+          "text": "Items",
+          "type": "switcher",
+          "help": "Loose items and plants. Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectContainers:Main",
+          "text": "Containers",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectBodies:Main",
+          "text": "Bodies",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectPeople:Main",
+          "text": "People",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectDoors:Main",
+          "text": "Doors",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectFurniture:Main",
+          "text": "Furniture and workbenches",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "type": "section",
           "text": "Prompts"
         },
@@ -786,6 +892,24 @@
             "min": 50,
             "max": 300,
             "step": 10
+          }
+        },
+        {
+          "id": "bSelectReachMark:Main",
+          "text": "In-reach mark",
+          "type": "switcher",
+          "help": "A cream double ring once your hand can take the thing. Shows on the thing the prompt names even with circle prompts off.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectFrame:Main",
+          "text": "Outline the chosen thing",
+          "type": "switcher",
+          "help": "A thin cream outline fitted round whatever the prompt names. Third person only. Trial feature.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
           }
         },
         {

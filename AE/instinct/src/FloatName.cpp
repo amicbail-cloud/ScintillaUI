@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "FloatName.h"
+#include "SelectCore.h"
 #include "../../src/DamageCore.h"
 
 // Without ScintillaUI the prompt in the middle of the screen is the game's own (the HUD menu's RolloverWidget). Rather
@@ -102,7 +103,7 @@ std::atomic<bool> marksFailed{false};
 
 // On the UI thread only. One sheet on the HUD holds every circle and is wiped and drawn again each time, so nothing
 // of the game's is held on to between frames: a load makes a new HUD and the sheet is simply made again.
-void Draw(const std::vector<HudMark>& marks, double size) {
+void Draw(const std::vector<HudMark>& marks, double size, const std::vector<HudPoint>& frame) {
     static int logged = 0;
     auto* ui = RE::UI::GetSingleton();
     if (!ui) return;
@@ -114,7 +115,7 @@ void Draw(const std::vector<HudMark>& marks, double size) {
     const std::array<GValue, 1> name{GValue("WastelandInstinctMarks")};
     root.Invoke("getChildByName", &sheet, name);
     if (!sheet.IsObject()) {
-        if (marks.empty()) return;
+        if (marks.empty() && frame.empty()) return;
         movie->CreateObject(&sheet, "flash.display.Sprite");
         const std::array<GValue, 1> child{sheet};
         if (!sheet.IsObject() || !sheet.SetMember("name", name[0]) || !root.Invoke("addChild", nullptr, child)) {
@@ -131,7 +132,7 @@ void Draw(const std::vector<HudMark>& marks, double size) {
     }
     pen.Invoke("clear");
     const auto* camera = RE::Main::WorldRootCamera();
-    if (marks.empty() || !camera) return;
+    if ((marks.empty() && frame.empty()) || !camera) return;
 
     const auto rect = movie->GetVisibleFrameRect();
     double left = rect.x1, top = rect.y1, width = rect.x2 - rect.x1, height = rect.y2 - rect.y1;
@@ -143,15 +144,55 @@ void Draw(const std::vector<HudMark>& marks, double size) {
         const std::array<GValue, 3> args{GValue(thick), GValue(colour), GValue(solid)};
         pen.Invoke("lineStyle", nullptr, args);
     };
+    // The outline goes on first, under any circle.
+    std::vector<Scintilla::Select::Point2> corners;
+    for (const auto& point : frame) {
+        const auto at = Scintilla::Damage::Project(camera->worldToCam, point[0], point[1], point[2]);
+        if (!at) { corners.clear(); break; }  // part of it is behind the camera
+        corners.emplace_back(left + at->x * width, top + at->y * height);
+    }
+    const auto outline = Scintilla::Select::Padded(Scintilla::Select::Hull(std::move(corners)), 7.0 * unit / std::max(size, 0.1));
+    if (!outline.empty()) {
+        double lowX = 1e9, highX = -1e9, lowY = 1e9, highY = -1e9;
+        for (const auto& [x, y] : outline) {
+            lowX = std::min(lowX, x); highX = std::max(highX, x);
+            lowY = std::min(lowY, y); highY = std::max(highY, y);
+        }
+        // Filling the screen, a frame says nothing and only gets in the way.
+        if (highX - lowX < width * 0.6 && highY - lowY < height * 0.75) {
+            const double thin = width / 1920.0;
+            const auto trace = [&] {
+                const auto to = [&](const char* how, const Scintilla::Select::Point2& p) {
+                    const std::array<GValue, 2> args{GValue(p.first), GValue(p.second)};
+                    pen.Invoke(how, nullptr, args);
+                };
+                to("moveTo", outline.front());
+                for (std::size_t i = 1; i < outline.size(); ++i) to("lineTo", outline[i]);
+                to("lineTo", outline.front());
+            };
+            line(5.0 * thin, 0x000000u, 0.45);
+            trace();
+            line(2.0 * thin, 0xFFE8A0u, 0.95);
+            trace();
+        }
+    }
     for (const auto& mark : marks) {
         const auto at = Scintilla::Damage::Project(camera->worldToCam, mark.x, mark.y, mark.z);
         if (!at) continue;
         const std::array<GValue, 3> circle{GValue(left + at->x * width), GValue(top + at->y * height), GValue(9.0 * unit)};
+        const std::uint32_t colour = mark.reach ? 0xFFE8A0u : 0xFFFFFFu;  // cream once the hand can get to it
         line(4.0 * unit, 0x000000u, 0.55 * mark.solid);  // a dark edge, to read against a bright wall
         pen.Invoke("drawCircle", nullptr, circle);
-        line(2.0 * unit, 0xFFFFFFu, mark.solid);
+        if (mark.reach) {  // and a second ring outside it
+            const std::array<GValue, 3> ring{circle[0], circle[1], GValue(15.0 * unit)};
+            line(4.0 * unit, 0x000000u, 0.4 * mark.solid);
+            pen.Invoke("drawCircle", nullptr, ring);
+            line(1.5 * unit, colour, mark.solid);
+            pen.Invoke("drawCircle", nullptr, ring);
+        }
+        line(2.0 * unit, colour, mark.solid);
         if (mark.filled) {
-            const std::array<GValue, 2> fill{GValue(0xFFFFFFu), GValue(static_cast<double>(mark.solid))};
+            const std::array<GValue, 2> fill{GValue(colour), GValue(static_cast<double>(mark.solid))};
             pen.Invoke("beginFill", nullptr, fill);
             pen.Invoke("drawCircle", nullptr, circle);
             pen.Invoke("endFill");
@@ -160,14 +201,16 @@ void Draw(const std::vector<HudMark>& marks, double size) {
     }
     if (logged < 2) {
         ++logged;
-        spdlog::info("Circles: {} drawn, view {:.0f} by {:.0f}", marks.size(), width, height);
+        spdlog::info("Circles: {} drawn, {} frame corners, view {:.0f} by {:.0f}", marks.size(), frame.size(), width, height);
     }
 }
 }
 
-void GameMarks(std::vector<HudMark> marks, double size) {
+void GameMarks(std::vector<HudMark> marks, double size, std::vector<HudPoint> frame) {
     if (const auto* tasks = F4SE::GetTaskInterface())
-        tasks->AddUITask([marks = std::move(marks), size] { Guard([&] { Draw(marks, size); }); });
+        tasks->AddUITask([marks = std::move(marks), size, frame = std::move(frame)] {
+            Guard([&] { Draw(marks, size, frame); });
+        });
 }
 
 bool GameMarksFailed() { return marksFailed; }

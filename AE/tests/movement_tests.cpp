@@ -21,6 +21,22 @@ int main() {
     }
     CHECK(Drive(1.0, 3.0, false) == 0.01 && Drive(1.0, 1.0, false) == 1.0 && Drive(1.0, 3.0, true) == 1.0);
     CHECK(Drive(1.4, 0.0, false) == 1.0);
+    // Easing into a sharp turn: nothing for a gentle one, less and less up to a right angle, as before past it.
+    CHECK(Drive(1.0, 0.4, false, true) == 1.0 && Drive(1.0, 1.0, false, true) < 1.0);
+    CHECK(Drive(1.0, 1.4, false, true) < Drive(1.0, 1.0, false, true));
+    CHECK(std::abs(Drive(1.0, kPi / 2, false, true) - kEaseTo) < 1e-9 && Drive(1.0, -1.0, false, true) == Drive(1.0, 1.0, false, true));
+    CHECK(Drive(1.0, 3.0, false, true) == 0.01 && Drive(1.0, 1.4, true, true) == 1.0);
+    // What they carry: nothing when light, and a full pack sets off, stops and turns slower.
+    CHECK(Heft(0, 200) == 0 && Heft(60, 200) == 0 && Heft(200, 200) == 1 && Heft(500, 200) == 1 && Heft(5, 0) == 0);
+    CHECK(Heft(130, 200) > 0.4 && Heft(130, 200) < 0.6);
+    {
+        const Feel light = Loaded(FeelFor(1), 0), full = Loaded(FeelFor(1), 1), own = Loaded(FeelFor(0), 1);
+        CHECK(light.start == FeelFor(1).start && light.turn == FeelFor(1).turn);
+        CHECK(full.start > light.start && full.stop > light.stop && full.turn < light.turn && full.lean == light.lean);
+        CHECK(own.start > 0 && own.stop > 0 && own.turn < 1);
+    }
+    CHECK(HeldTurn(0.2, 0.1) == 0.1 && HeldTurn(-0.2, -0.1) == -0.1);   // held back
+    CHECK(HeldTurn(0.05, 0.1) == 0.05 && HeldTurn(0.2, -0.1) == 0.2 && HeldTurn(0, 0.1) == 0);  // never quicker or reversed
     {
         Bounce b;
         CHECK(b.Filter({0, 1}, dt).y == 1);

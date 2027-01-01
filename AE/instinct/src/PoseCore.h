@@ -73,6 +73,16 @@ inline Mat Turned(const Mat& stored, const Mat& turn, bool transposed) {
     return transposed ? Multiply(stored, Transpose(turn)) : Multiply(turn, stored);
 }
 
+// The head turned by `turn` and nodded by `nod` (down positive), where the animation already has it `animated` round
+// from the body. The nod is about the side of the head as it is then: about the side of the body, a head already turned
+// rolls over on to one shoulder.
+inline Mat HeadAim(double heading, double animated, double turn, double nod) {
+    return Multiply(AboutAxis({0, 0, 1}, -turn), AboutAxis(Right(heading + animated), -nod));
+}
+// Crouched with a weapon up, the stance poses the head for the weapon, and turning it further only cocks it over.
+inline bool HeadLeftToStance(bool weaponUp, bool crouched) { return weaponUp && crouched; }
+inline constexpr double kUnderfoot = 45.0;  // nearer than this along the floor, which way a thing lies means little
+
 struct Lean { double roll = 0, pitch = 0; };  // radians: roll to the right, pitch forwards
 
 inline constexpr double kRunSpeed = 350.0;  // game units a second

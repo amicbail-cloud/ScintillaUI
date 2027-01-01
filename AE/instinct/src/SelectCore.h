@@ -20,6 +20,7 @@ inline constexpr double kAngleWeight = 5.0;   // against 1 for distance
 inline constexpr double kValueWeight = 0.5, kCoinWeight = 0.2, kCrosshairBonus = 0.1;
 inline constexpr double kMostValue = 200.0;   // worth this much or more counts the same
 inline constexpr double kKeep = 0.1;          // what is already offered wins a near tie
+inline constexpr double kHiddenWeight = 1.0;  // wholly out of the camera's view, against 1 for being at full reach
 
 struct Candidate {
     std::uint32_t id = 0;
@@ -29,6 +30,7 @@ struct Candidate {
     double value = 0;     // in caps
     bool coins = false;
     bool crosshair = false;  // the game's own ray is on it, so it counts even from well off
+    double hidden = 0;       // how much of it the camera cannot see, 0 to 1
 };
 
 // The distance between the two directions as arrows of length one, which is what the angle is weighed by.
@@ -37,7 +39,7 @@ inline double Chord(double angle) { return 2.0 * std::sin(angle / 2.0); }
 inline double Score(const Candidate& c, double cone = kCone) {
     return c.distance / kReach + Chord(c.off) / Chord(cone) * kAngleWeight + c.penalty +
         (c.coins ? 0.0 : kCoinWeight) + kValueWeight * (1.0 - std::clamp(c.value, 0.0, kMostValue) / kMostValue) -
-        (c.crosshair ? kCrosshairBonus : 0.0);
+        (c.crosshair ? kCrosshairBonus : 0.0) + kHiddenWeight * std::clamp(c.hidden, 0.0, 1.0);
 }
 
 inline bool Within(const Candidate& c, double cone) { return c.crosshair || (c.distance <= kReach && c.off <= cone); }
@@ -50,7 +52,7 @@ inline std::uint32_t Pick(std::span<const Candidate> candidates, std::uint32_t c
     double bestScore = 0;
     for (const auto& c : candidates) {
         if (nearest ? c.distance > kReach : !Within(c, cone)) continue;
-        const double score = nearest ? c.distance / kReach + c.penalty
+        const double score = nearest ? c.distance / kReach + c.penalty + kHiddenWeight * 0.5 * c.hidden
                                      : Score(c, cone) - (c.id == current ? kKeep : 0.0);
         if (!best || score < bestScore) { best = c.id; bestScore = score; }
     }
@@ -108,6 +110,43 @@ inline double MarkOpacity(double distance) {
             return a.solid + (b.solid - a.solid) * (distance - a.at) / (b.at - a.at);
         }
     return 0.0;
+}
+
+// The frame round the chosen thing: the corners of its box as they fall on the screen, taken up into their outline
+// and pushed out a little so it does not sit on the thing.
+using Point2 = std::pair<double, double>;
+inline std::vector<Point2> Hull(std::vector<Point2> points) {
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    if (points.size() < 3) return {};
+    const auto turn = [](const Point2& o, const Point2& a, const Point2& b) {
+        return (a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first);
+    };
+    std::vector<Point2> out(points.size() * 2);
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        while (n >= 2 && turn(out[n - 2], out[n - 1], points[i]) <= 0) --n;
+        out[n++] = points[i];
+    }
+    for (std::size_t i = points.size() - 1, low = n + 1; i-- > 0;) {
+        while (n >= low && turn(out[n - 2], out[n - 1], points[i]) <= 0) --n;
+        out[n++] = points[i];
+    }
+    out.resize(n ? n - 1 : 0);
+    if (out.size() < 3) return {};
+    return out;
+}
+inline std::vector<Point2> Padded(std::vector<Point2> outline, double by) {
+    if (outline.empty()) return outline;
+    double x = 0, y = 0;
+    for (const auto& p : outline) { x += p.first; y += p.second; }
+    x /= static_cast<double>(outline.size());
+    y /= static_cast<double>(outline.size());
+    for (auto& p : outline) {
+        const double dx = p.first - x, dy = p.second - y, length = std::hypot(dx, dy);
+        if (length > 1e-6) { p.first += dx / length * by; p.second += dy / length * by; }
+    }
+    return outline;
 }
 
 // Whether a marked thing is in sight. Nothing shows before it has been checked, and one blocked check does not take

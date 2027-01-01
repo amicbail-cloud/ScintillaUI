@@ -12,6 +12,7 @@
 #include "FloatName.h"
 #include "Damage.h"
 #include "Spot.h"
+#include "Pose.h"
 #include "../../src/DamageCore.h"
 #include <REL/Trampoline.h>
 #include <array>
@@ -107,6 +108,8 @@ std::optional<double> Usable(RE::PlayerCharacter& player, RE::TESObjectREFR& ref
 }
 
 bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref);
+std::optional<bool> HandGets(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, double reach, bool offered);
+std::vector<HudPoint> Corners(RE::TESObjectREFR& ref);
 
 bool Body(RE::TESObjectREFR& ref) {
     auto* actor = ref.As<RE::Actor>();
@@ -302,10 +305,24 @@ bool Seat(RE::TESFurniture& furniture, RE::TESObjectREFR& ref) {
     return !armour && !(ref.inventoryList && Holds(ref));
 }
 
+// Whether the menu has its kind switched on.
+bool Wanted(RE::TESObjectREFR& ref, const RE::TESBoundObject& base) {
+    using Form = RE::ENUM_FORM_ID;
+    switch (base.GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC: case Form::kFLOR: return picking.items;
+        case Form::kCONT: return picking.containers;
+        case Form::kNPC_: return Body(ref) ? picking.bodies : picking.people;
+        case Form::kDOOR: return picking.doors;
+        case Form::kFURN: return picking.furniture;
+        default: return true;  // switches, terminals and the like are always offered
+    }
+}
+
 // Whether to offer it unasked. Looking straight at it always works, whatever this says.
 bool Worth(RE::TESObjectREFR& ref) {
     auto* base = ref.GetObjectReference();
-    if (!base) return false;
+    if (!base || !Wanted(ref, *base)) return false;
     using Form = RE::ENUM_FORM_ID;
     switch (base->GetFormType()) {
         case Form::kCONT: return !picking.skipEmpty || Holds(ref);
@@ -407,7 +424,16 @@ void GatherMarks(RE::PlayerCharacter& player) {
 // Once a frame while the circles are wanted: looks along a few lines of sight, the longest unlooked-at first, and
 // sends the page where each circle goes.
 void MarkStep(RE::PlayerCharacter& player, float delta, const RE::NiCamera& view) {
-    if ((markWait -= delta) <= 0) {
+    const auto aimed = shown.get();
+    const std::uint32_t aimedID = aimed ? aimed->GetFormID() : 0;
+    const double reach = handReach > 0 ? handReach : Grab::kPickFlat;
+    if (!picking.circles) {
+        marks.clear();
+        // Whatever the prompt names may be marked, skipped kind or not; a person on their feet is not taken.
+        auto* person = aimed ? aimed->As<RE::Actor>() : nullptr;
+        if (picking.reachMark && aimed && (!person || person->IsDead(false)) && Usable(player, *aimed))
+            marks.push_back({RE::ObjectRefHandle{aimed->GetHandle()}, aimedID});
+    } else if ((markWait -= delta) <= 0) {
         markWait = 0.3;
         GatherMarks(player);
     }
@@ -432,8 +458,6 @@ void MarkStep(RE::PlayerCharacter& player, float delta, const RE::NiCamera& view
         stale[i]->mark->sight.Checked(CanSee(player, *stale[i]->ref, eye, stale[i]->point));
     }
 
-    const auto aimed = shown.get();
-    const std::uint32_t aimedID = aimed ? aimed->GetFormID() : 0;
     const auto& from = player.data.location;
     std::vector<HudMark> drawn;
     std::string list;
@@ -442,16 +466,24 @@ void MarkStep(RE::PlayerCharacter& player, float delta, const RE::NiCamera& view
         const bool filled = item.mark->id == aimedID;  // what the prompt names
         if (!filled && !item.mark->sight.shown) continue;
         const auto p = Where(*item.ref);
-        const double solid = MarkOpacity(std::hypot(p.x - from.x, p.y - from.y, p.z - (from.z + 40.0F)));
+        const double distance = std::hypot(p.x - from.x, p.y - from.y, p.z - (from.z + 40.0F));
+        double solid = MarkOpacity(distance);
+        const bool gets = picking.reachMark && distance <= kReach * 1.5 &&
+            HandGets(player, *item.ref, reach, filled).value_or(false);
+        if (gets) solid = std::max(solid, 0.85);
+        if (!picking.circles && !gets) continue;  // without circles the mark only says "you can take this"
         if (solid <= 0.01) continue;
-        drawn.push_back({item.point.x, item.point.y, item.point.z, static_cast<float>(solid), filled});
+        drawn.push_back({item.point.x, item.point.y, item.point.z, static_cast<float>(solid), filled, gets});
         if (page)
-            list += std::format("{}[{},{:.4f},{:.4f},{:.2f},{}]", list.empty() ? "" : ",", item.mark->id, item.at.x,
-                item.at.y, solid, filled ? 1 : 0);
+            list += std::format("{}[{},{:.4f},{:.4f},{:.2f},{},{}]", list.empty() ? "" : ",", item.mark->id, item.at.x,
+                item.at.y, solid, filled ? 1 : 0, gets ? 1 : 0);
     }
-    if (drawn.empty()) { ClearCircles(); return; }
+    std::vector<HudPoint> frame;
+    if (picking.frame && !page && aimed && aimed->Get3D() && Usable(player, *aimed) && InReach(player, *aimed))
+        frame = Corners(*aimed);
+    if (drawn.empty() && frame.empty()) { ClearCircles(); return; }
     if (!page) {
-        GameMarks(std::move(drawn), picking.circleSize);
+        GameMarks(std::move(drawn), picking.circleSize, std::move(frame));
         marksShowing = true;
         return;
     }
@@ -468,6 +500,28 @@ bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     return Nearest(player, SpotsOf(ref)) <= kReach;
 }
 
+// Whether the hand gets to a thing it would take from: a loose one, or a container or body. Nothing for the rest.
+std::optional<bool> HandGets(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, double reach, bool offered) {
+    const auto* base = ref.GetObjectReference();
+    if (!base) return std::nullopt;
+    using Form = RE::ENUM_FORM_ID;
+    auto* actor = ref.As<RE::Actor>();
+    if (base->GetFormType() == Form::kCONT || (actor && actor->IsDead(false)))
+        return HandCanReach(player, ref, reach / Grab::kPickFlat, offered);
+    switch (base->GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC:
+        {
+            // Floor things ask him closer than shelves do. Told by the model's middle, as the pickup itself is.
+            const auto* model = ref.Get3D();
+            const double height = (model ? model->worldBound.center.z : ref.data.location.z) - player.data.location.z;
+            return Flat(player.data.location, ref.data.location) <= reach * Grab::PickReach(height, 1.0) / Grab::kPickFlat;
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
 // A thing too far off for the hand to get to: a loose one, or a container or body and its loot list.
 bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     if (!(handReach > 0)) return false;
@@ -476,25 +530,63 @@ bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
     if (!camera || !camera->currentState || camera->currentState->id.get() != RE::CameraStates::k3rdPerson ||
         RE::PowerArmor::ActorInPowerArmor(player))
         return false;
+    const auto gets = HandGets(player, ref, handReach, prompted.get().get() == &ref);
+    return gets && !*gets;
+}
+
+// The corners of the chosen thing, for the outline to be drawn round. A body lies as it fell, so it is taken limb by
+// limb; everything else by the box of what it is, turned and sized as it stands. People on their feet get none.
+std::vector<HudPoint> Corners(RE::TESObjectREFR& ref) {
+    std::vector<HudPoint> out;
+    auto* model = ref.Get3D();
     const auto* base = ref.GetObjectReference();
-    if (!base) return false;
-    using Form = RE::ENUM_FORM_ID;
-    auto* actor = ref.As<RE::Actor>();
-    if (base->GetFormType() == Form::kCONT || (actor && actor->IsDead(false)))
-        return !HandCanReach(player, ref, handReach / Grab::kPickFlat, prompted.get().get() == &ref);
-    switch (base->GetFormType()) {
-        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
-        case Form::kBOOK: case Form::kMISC:
-        {
-            // Floor things ask him closer than shelves do. Told by the model's middle, as the pickup itself is.
-            const auto* model = ref.Get3D();
-            const double height = (model ? model->worldBound.center.z : ref.data.location.z) - player.data.location.z;
-            return Flat(player.data.location, ref.data.location) >
-                handReach * Grab::PickReach(height, 1.0) / Grab::kPickFlat;
-        }
-        default:
-            return false;
+    if (!model || !base) return out;
+    const auto cube = [&](const RE::NiPoint3& at, float half) {
+        for (int i = 0; i < 8; ++i)
+            out.push_back({at.x + (i & 1 ? half : -half), at.y + (i & 2 ? half : -half), at.z + (i & 4 ? half : -half)});
+    };
+    if (auto* actor = ref.As<RE::Actor>()) {
+        if (!actor->IsDead(false)) return out;
+        static const RE::BSFixedString parts[]{"COM", "SPINE2", "HEAD", "LLeg_Foot", "RLeg_Foot", "LArm_Hand", "RArm_Hand"};
+        for (const auto& part : parts)
+            if (const auto* node = model->GetObjectByName(part)) cube(node->world.translate, 9.0F);
+        return out;
     }
+    const auto& low = base->boundData.boundMin;
+    const auto& high = base->boundData.boundMax;
+    if (high.x <= low.x && high.y <= low.y && high.z <= low.z) {  // nothing said of its size
+        cube(model->worldBound.center, std::clamp(static_cast<float>(model->worldBound.fRadius) * 0.6F, 4.0F, 40.0F));
+        return out;
+    }
+    Scintilla::Pose::Mat rotate{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) rotate[i][j] = model->world.rotate.entry[i][j];
+    if (RotationsTransposed()) rotate = Scintilla::Pose::Transpose(rotate);
+    const double scale = model->world.scale;
+    const auto& at = model->world.translate;
+    for (int i = 0; i < 8; ++i) {
+        const auto p = Scintilla::Pose::Apply(rotate, {(i & 1 ? high.x : low.x) * scale, (i & 2 ? high.y : low.y) * scale,
+            (i & 4 ? high.z : low.z) * scale});
+        out.push_back({at.x + static_cast<float>(p.x), at.y + static_cast<float>(p.y), at.z + static_cast<float>(p.z)});
+    }
+    return out;
+}
+
+// How much of a thing the camera cannot see, 0 to 1: lines from the eye to a few places on it.
+double Hidden(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, const RE::NiPoint3& eye) {
+    auto spots = SpotsOf(ref);
+    if (const auto* model = ref.Get3D(); model && !Body(ref)) {  // and one to each side of its middle
+        const auto& middle = model->worldBound.center;
+        const float dx = middle.x - eye.x, dy = middle.y - eye.y, flat = std::max(1.0F, std::hypot(dx, dy));
+        const float out = std::min(static_cast<float>(model->worldBound.fRadius) * 0.5F, 25.0F);
+        spots.Add({middle.x + dy / flat * out, middle.y - dx / flat * out, middle.z});
+        spots.Add({middle.x - dy / flat * out, middle.y + dx / flat * out, middle.z});
+    }
+    const std::size_t looks = std::min<std::size_t>(spots.count, 4);
+    std::size_t seen = 0;
+    for (std::size_t i = 0; i < looks; ++i)
+        if (CanSee(player, ref, eye, spots.at[i])) ++seen;
+    return looks ? 1.0 - static_cast<double>(seen) / static_cast<double>(looks) : 0.0;
 }
 
 void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
@@ -670,6 +762,9 @@ void ConfigureSelect(const SelectOptions& chosen) {
     spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x}, circles {})",
         picking.enabled ? "on" : "off", picking.skipEmpty, picking.skipClutter, picking.floatName, picking.next,
         picking.circles ? std::format("{:.0f}%", picking.circleSize * 100) : std::string("off"));
+    spdlog::info("Select: items {}, containers {}, bodies {}, people {}, doors {}, furniture {}; plain view {}, reach "
+        "mark {}, frame {}", picking.items, picking.containers, picking.bodies, picking.people, picking.doors,
+        picking.furniture, picking.plainView, picking.reachMark, picking.frame);
 }
 
 RE::Setting* IniSetting(const char* name) {
@@ -723,7 +818,8 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     if (!watching) shown = {};
     Label(player, view);
     const auto* ui = RE::UI::GetSingleton();
-    if (picking.circles && watching && ui && !ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) &&
+    if ((picking.circles || picking.reachMark || picking.frame) && watching && ui &&
+        !ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) &&
         !Scintilla::Live::LatestNativeHud().hidden && !HudPutAway())
         MarkStep(player, delta, *view);
     else
@@ -792,6 +888,19 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         refs.push_back(ref);
         return RE::BSContainer::ForEachResult::kContinue;
     });
+
+    // The best few are looked at from the camera, so that what can be seen well comes first. The rest stay behind.
+    if (picking.plainView) {
+        std::vector<std::pair<double, std::size_t>> order;
+        for (std::size_t i = 0; i < found.size(); ++i)
+            if (gather.on || Within(found[i], cone)) order.emplace_back(Score(found[i], cone), i);
+        std::sort(order.begin(), order.end());
+        constexpr std::size_t kLooked = 8;
+        for (std::size_t k = 0; k < order.size(); ++k) {
+            const std::size_t i = order[k].second;
+            found[i].hidden = k < kLooked ? Hidden(player, *refs[i], aim->eye) : 1.0;
+        }
+    }
 
     const auto seen = [&](std::uint32_t id) {
         for (std::size_t i = 0; i < found.size(); ++i)

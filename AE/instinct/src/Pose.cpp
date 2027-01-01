@@ -726,9 +726,10 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
         std::scoped_lock lock{takeGuard};
         gunUp = std::clamp(gunPose.blend, 0.0, 1.0);
     }
-    double turn = y, excess = 0, facingNow = y;
+    double turn = y, excess = 0, facingNow = y, animated = 0;
     if (limitHead.load())
         if (const auto facing = HeadFacing(tree, head, heading)) {
+            animated = facing->turn;
             turn = HeadTurn(facing->turn, y);
             facingNow = facing->turn + turn;
             if (limitNod.load()) excess = NodExcess(facing->nod, v);
@@ -737,13 +738,14 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     excess *= 1.0 - gunUp;
     v *= 1.0 - gunUp;
     if (std::abs(turn) > 0.002 || std::abs(v) > 0.002 || std::abs(excess) > 0.002) {
-        const auto part = [&](double share) {
-            const Mat look = Multiply(AboutAxis({0, 0, 1}, -turn * share), AboutAxis(Right(heading), -v * share));
+        // `before` is how much of the turn the bones above have already given this one.
+        const auto part = [&](double share, double before) {
+            const Mat look = HeadAim(heading, animated + turn * before, turn * share, v * share);
             // Anything past the nod's limit is taken off about the way the head now faces, so it cannot twist it.
             return Multiply(AboutAxis(Right(heading + facingNow), -excess * share), look);
         };
-        Turn(tree, neck, part(0.4));
-        Turn(tree, head, part(0.6));
+        Turn(tree, neck, part(0.4, 0.0));
+        Turn(tree, head, part(0.6, 0.4));
     }
     ReachOut(tree, heading, -1);
     ReachOut(tree, heading, 1);
@@ -947,8 +949,10 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         std::scoped_lock lock{coverGuard};
         coverAgainst = against;
     }
+    const bool stance = !Inspecting() &&
+        HeadLeftToStance(player.weaponState == RE::WEAPON_STATE::kDrawn, player.IsSneaking());
     limitHead = (headMode != 0 || Inspecting()) && !covered;
-    limitNod = limitHead.load() && !FacingForAction();  // aiming poses the head itself
+    limitNod = limitHead.load() && !FacingForAction() && !stance;  // aiming poses the head itself
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
     const double moved = std::hypot(place.x - lastPlace.x, place.y - lastPlace.y);
@@ -959,7 +963,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         const double turnRate = std::remainder(yaw - lastYaw, 2.0 * std::numbers::pi) / dt;
         smoothedAcceleration = Approach(smoothedAcceleration, (speed - lastSpeed) / dt, 8.0, dt);
         lastSpeed = speed;
-        if (leanWanted && MovingFreely()) {
+        if (leanWanted && (MovingFreely() || FeelOnFoot())) {
             wantLean = WantedLean(speed, turnRate, smoothedAcceleration);
             wantLean.roll *= MovementLean();
             wantLean.pitch *= MovementLean();
@@ -969,7 +973,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         grade = Approach(grade, footing ? std::clamp((place.z - lastPlace.z) / moved, -1.2, 1.2) : 0.0, 4.0, dt);
         if (slopeWanted && !player.IsSneaking() && !FacingForAction()) wantLean.pitch += SlopeLean(grade, speed);
         // Not while facing the camera to shoot: the game is already aiming the body there.
-        if ((headMode != 0 || Inspecting()) && !FacingForAction() && !covered) {
+        if ((headMode != 0 || Inspecting()) && !FacingForAction() && !covered && !stance) {
             // Someone talking comes first, then what the prompt names, then (if curious) something passed by.
             std::optional<RE::NiPoint3> at;
             if (const auto item = InspectCamera()) at = RE::NiPoint3{item->x, item->y, item->z};  // what is in hand
@@ -980,7 +984,9 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
                 const double dx = at->x - place.x, dy = at->y - place.y;
                 const double eye = player.IsSneaking() ? 70.0 : 110.0;
                 const double down = std::atan2(place.z + eye - at->z, std::max(1.0, std::hypot(dx, dy)));
-                wantLook = WantedLook(headHold, yaw, std::atan2(dx, dy), down);
+                // Underfoot, the way to it swings about with every step: they only look down.
+                const double way = std::hypot(dx, dy) < kUnderfoot ? yaw : std::atan2(dx, dy);
+                wantLook = WantedLook(headHold, yaw, way, down);
             } else {
                 const auto& m = view->worldToCam;
                 const double x = m[0][0], y = m[0][1];
