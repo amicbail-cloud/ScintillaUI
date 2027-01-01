@@ -29,6 +29,7 @@ void ClearCircles();    // takes every circle down at once, as when a menu opens
 bool CirclesShowing();  // the overlay has to stay up while there are any
 // What the game's prompt names, whether or not the pick is being changed.
 RE::NiPointer<RE::TESObjectREFR> PromptTarget();
+bool PromptInReach(RE::PlayerCharacter& player);  // the action button has something near to act on
 // Loose things further off than this are not offered, so that they can be picked up by hand; 0 for no limit.
 void SetSelectReach(double flat);
 // Where the thing named by the prompt is, if there is one.

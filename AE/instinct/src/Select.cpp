@@ -668,6 +668,11 @@ void ConfigureSelect(const SelectOptions& chosen) {
 }
 
 RE::NiPointer<RE::TESObjectREFR> PromptTarget() { return prompted.get(); }
+// The game only asks when its ray lands on something, so the last answer can be old: it has to be near still.
+bool PromptInReach(RE::PlayerCharacter& player) {
+    const auto ref = shown.get();
+    return ref && !ref->IsDisabled() && !ref->IsDeleted() && Usable(player, *ref) && InReach(player, *ref);
+}
 void SetSelectReach(double flat) { handReach = flat; }
 
 void InstallSelect() {

@@ -1221,7 +1221,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         MenuStep();
         const bool menu = BlockingMenu();
         CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
-        TakeCoverStep(*player, delta, menu);
+        TakeCoverStep(*player, delta, menu, Mask(binds.swap));
         PoseStep(*player, delta, menu);
         GrabStep(*player, delta, menu);
         SelectStep(*player, delta, menu);
@@ -1246,6 +1246,8 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         if (ScopedAim()) wanted |= Mask(PadButton::Up);
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
+        // In cover the swap button turns them round, and crouch is left alone.
+        if (InCover()) wanted |= Mask(binds.swap) | Mask(PadButton::RightStick);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
         BlockControls(wanted | (blocked & padButtons), (Anchored() && !StickHeldBack()) || InCover());
     });

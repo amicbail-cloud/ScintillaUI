@@ -1,4 +1,5 @@
 #include "TakeCoverCore.h"
+#include <array>
 #include <iostream>
 #include <string>
 
@@ -53,7 +54,7 @@ int main() {
     Check(std::string(EnterEvent(false, -1)) == "enterCoverLeft", "low left");
 
     Machine m;
-    Check(m.Step(0.02, {}) == Do::Nothing && m.Now() == State::Out, "nothing until crouch is pressed by cover");
+    Check(m.Step(0.02, {}) == Do::Nothing && m.Now() == State::Out, "nothing until the button is held by cover");
     Check(m.Step(0.02, {.start = true}) == Do::SwitchAway, "first the animation set is swapped");
     Check(m.Step(0.02, {.switched = true}) == Do::Nothing, "then a moment to settle");
     Do did = Do::Nothing;
@@ -78,6 +79,60 @@ int main() {
     m.Reset();
     m.Step(0.02, {.start = true});
     Check(m.Step(0.02, {.drop = true}) == Do::SwitchBack && m.Now() == State::Out, "a menu or a load drops it at once");
+
+    const auto end = Find(0, 0, 0, 0, Slab{40, -500, 45, 300});
+    Check(end && std::abs(end->endRight - 45) < 1.0 && end->endLeft < 0, "the end is found closely");
+    const auto close = Find(0, 0, 0, 0, Slab{40, -500, 17, 300});
+    Check(close && std::abs(close->endRight - 17) < 1.0, "and one nearer than the first look");
+
+    const Wall flat = WallOf(*wall, 0, 0);
+    Check(std::abs(flat.Out(0, 0) - 40) < 0.5 && std::abs(flat.Along(10, 0) - 10) < 0.5, "the wall as a line");
+    const Spot up = Stand(flat, 3, 0);
+    Check(std::abs(up.x - 3) < 0.5 && std::abs(up.y - (40 - kStand)) < 0.5, "brought up against it, straight in");
+    const Spot kept = Stand(WallOf(*close, 0, 0), 0, 0);
+    Check(std::abs(kept.x - (17 - kClear)) < 1.0, "and moved back from the corner");
+    const Spot both = Stand(Wall{0, 40, 0, -1, 10, 20}, 0, 0);
+    Check(std::abs(both.x + 5) < 1e-6, "on something narrow they stand in the middle");
+
+    const Part body[]{{0, 20, 10}, {14, 24, 5}};
+    const Spot in = Press(flat, body);
+    Check(std::abs(in.y - (10 - kSkin)) < 0.5 && std::abs(in.x) < 0.5, "the body is drawn in until a part touches");
+    const Spot through = Press(flat, std::array<Part, 1>{{{0, 35, 10}}});
+    Check(through.y < -5 && through.y > -6, "or out again if the animation has it inside the wall");
+    const Spot round = Press(Wall{0, 40, 0, -1, 15, -1}, body);
+    Check(round.x < -5 && std::abs(round.x - (15 - kCorner - 19)) < 1e-6, "and along, off the corner");
+    const Spot away = Press(flat, std::array<Part, 1>{{{0, -60, 5}}});
+    Check(std::abs(away.y - kMostPress) < 1e-6, "never further than its limit");
+
+    const double north = 0, east = std::numbers::pi / 2;  // which way the camera looks
+    Check(Stick(*wall, north, 0, -1).away > 0.99, "facing the wall, down is away from it");
+    Check(Stick(*wall, north, 1, 0).right > 0.99, "and right is their right");
+    Check(Stick(*wall, east, 1, 0).away > 0.99, "with the wall on the left of the screen, right is away");
+    Check(Stick(*wall, east, 0, 1).right > 0.99, "and up goes along it");
+
+    Held held{0.35};
+    int counted = 0;
+    for (int i = 0; i < 40; ++i) counted += held.Step(0.02, true);
+    Check(counted == 1, "a button held counts once");
+    held.Step(0.02, false);
+    for (int i = 0; i < 10; ++i) counted += held.Step(0.02, true);
+    Check(counted == 1, "a short press does not");
+    held.Step(0.02, false);
+    for (int i = 0; i < 40; ++i) counted += held.Step(0.02, true, i > 3);
+    Check(counted == 1, "nor one that began on something the button was for");
+
+    Machine t;
+    t.Step(0.02, {.start = true});
+    did = Do::Nothing;
+    for (int i = 0; i < 20 && did == Do::Nothing; ++i) did = t.Step(0.02, {.switched = true});
+    t.Step(0.02, {.switched = true, .taken = true});
+    Check(t.Step(0.02, {.turn = true}) == Do::Exit && t.Now() == State::Turning, "turning starts by coming out");
+    did = Do::Nothing;
+    for (int i = 0; i < 40 && did == Do::Nothing; ++i) did = t.Step(0.02, {});
+    Check(did == Do::Enter && t.Now() == State::Entering, "then goes in the other way, without swapping back");
+    t.Step(0.02, {.taken = true});
+    t.Step(0.02, {.turn = true});
+    Check(t.Step(0.02, {.leave = true}) == Do::Nothing && t.Now() == State::Leaving, "leaving while turning leaves");
 
     std::cout << passed << " passed, " << failed << " failed\n";
     return failed ? 1 : 0;

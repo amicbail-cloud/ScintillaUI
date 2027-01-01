@@ -507,7 +507,7 @@
           "id": "bSectionTakeCover:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Crouch close to a wall or something low and your character takes cover with the game's own cover animations. Crouch again, move, aim or fire to come out.",
+          "help": "Hold the action button (A, or E) by a wall or something low to take cover with the game's own cover animations. Push the stick left or right, or press the shoulder swap button, to face the other way. Hold the action button or pull the stick away from the wall to come out; aiming or firing also brings you out.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

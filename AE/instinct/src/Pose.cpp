@@ -204,6 +204,49 @@ void NoteStoop(const RE::BSFlattenedBoneTree& tree, const RE::BSFixedString& hea
     low = now;
 }
 
+// The wall they are in cover against, set each update and read by whichever thread updates the skeleton.
+std::mutex coverGuard;
+std::optional<Scintilla::TakeCover::Wall> coverAgainst;
+
+// The cover animations are played wherever the character happens to stand, and the game will not let them stand right
+// against a wall. So the whole figure is drawn the rest of the way: until its nearest part touches, and off a corner.
+void PressToWall(RE::BSFlattenedBoneTree& tree) {
+    namespace TC = Scintilla::TakeCover;
+    static TC::Spot shift;
+    static int pressed = 0;
+    std::optional<TC::Wall> wall;
+    {
+        std::scoped_lock lock{coverGuard};
+        wall = coverAgainst;
+    }
+    TC::Spot want;
+    if (wall) {
+        static const RE::BSFixedString names[]{
+            "HEAD", "Chest", "Pelvis", "LArm_UpperArm", "RArm_UpperArm", "LArm_ForeArm1", "RArm_ForeArm1"};
+        constexpr double wide[]{6.5, 10.0, 9.0, 5.0, 5.0, 4.0, 4.0};
+        std::vector<TC::Part> parts;
+        for (int i = 0; i < 7; ++i)
+            if (const int bone = Find(tree, names[i]); bone >= 0) {
+                const auto& at = tree.bone[bone].world.translate;
+                parts.push_back({at.x, at.y, wide[i]});
+            }
+        want = TC::Press(*wall, parts);
+        if (++pressed == 90)
+            spdlog::info("Take cover: figure drawn {:.0f} toward the wall", -(want.x * wall->nx + want.y * wall->ny));
+    } else
+        pressed = 0;
+    shift.x += (want.x - shift.x) * 0.15;
+    shift.y += (want.y - shift.y) * 0.15;
+    if (std::hypot(shift.x, shift.y) < 0.05) return;
+    for (int i = 0; i < tree.boneCount; ++i) {
+        auto& world = tree.bone[i].world;
+        const RE::NiTransform was = world;
+        world.translate.x += static_cast<float>(shift.x);
+        world.translate.y += static_cast<float>(shift.y);
+        changed.push_back({i, was, world});
+    }
+}
+
 std::mutex takeGuard;
 TakePose taking;
 HandSpot takingHand;
@@ -451,17 +494,16 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     constexpr double kPalm = 3.5, kAhead = 12.0;  // wrist off the wall and ahead of the shoulder
     const auto& goal = reach[side < 0 ? 0 : 1];
     const double amount = goal.amount.load(), infront = goal.ahead.load();
-    if (amount < 0.01) return;
+    static ArmMemory memories[2];
+    if (amount < 0.01) {
+        memories[side < 0 ? 0 : 1] = {};
+        return;
+    }
     const double low = goal.low.load();       // crouched, the head is down by the shoulder, so the hand goes lower
     const double drop = 9.0 + 11.0 * low - 5.0 * infront;  // below the shoulder, less when bracing against a wall ahead
-    enum { kUpper, kFore, kTwist, kOuterTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
-    static const RE::BSFixedString names[2][kCount] = {
-        {"LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger21",
-            "LArm_Finger31", "LArm_Finger51"},
-        {"RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand", "RArm_Finger13", "RArm_Finger21",
-            "RArm_Finger31", "RArm_Finger51"}};
-    const auto& arm = names[side < 0 ? 0 : 1];
-    int at[kCount];
+    std::array<RE::BSFixedString, kCount> arm;
+    for (int i = 0; i < kCount; ++i) arm[i] = ArmBone(side, i);
+    std::array<int, kCount> at{};
     for (int i = 0; i < kCount; ++i) at[i] = Find(tree, arm[i]);
     static bool told = false;
     bool whole = true;
@@ -496,25 +538,19 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     const Vec shoulder = place(kUpper), rest = place(kHand);
     Vec target = shoulder + forward * (kAhead - 4.0 * low) - up * drop;
     target = target + into * (Dot(wall - target, into) - kPalm);
-    const Vec aim = rest + (target - rest) * s;
 
-    Turn(tree, arm[kFore], Matrix(BendElbow(shoulder, place(kFore), rest, Length(aim - shoulder), forward)));
-    Turn(tree, arm[kUpper], Matrix(Point(place(kHand) - shoulder, aim - shoulder)));
-    const Vec along = Unit(place(kHand) - shoulder);
-    const Vec pole = up * -1.0 - forward * 0.4 + outward * (0.15 + 0.25 * infront);
-    Turn(tree, arm[kUpper], AboutAxis(along, AngleAbout(along, place(kFore) - shoulder, pole) * s));
-
-    const auto ways = [&] { return Ways(place(kHand), place(kIndex), place(kMiddle), place(kLittle), place(kThumb)); };
-    // The hand's twist is shared out along the forearm, a third and then two thirds, so the wrist is not wrung thin.
-    if (at[kTwist] >= 0 || at[kOuterTwist] >= 0) {
-        const Vec forearm = Unit(place(kHand) - place(kFore));
-        const double twist = std::clamp(AngleAbout(forearm, ways().palm, into), -2.4, 2.4) * s;
-        const bool nested = at[kTwist] >= 0 && at[kOuterTwist] >= 0 && Under(tree, at[kOuterTwist], at[kTwist]);
-        if (at[kTwist] >= 0) Turn(tree, arm[kTwist], AboutAxis(forearm, twist * (at[kOuterTwist] >= 0 ? 1.0 / 3 : 0.5)));
-        if (at[kOuterTwist] >= 0) Turn(tree, arm[kOuterTwist], AboutAxis(forearm, twist * (nested ? 1.0 / 3 : 2.0 / 3)));
-    }
-    const HandWays want{Unit(Flat(up * 0.9 + forward * 0.45, into), up), into};
-    Turn(tree, arm[kHand], Matrix(Axis(Between(ways(), want)), s));
+    // Beside them the fingers lie forward and a little up; on a wall ahead they point up.
+    const Vec fingers = Unit(Flat(up * (0.35 + 0.55 * infront) + forward * (0.9 - 0.45 * infront), into), up);
+    ArmAsk ask;
+    ask.grip = {fingers, into};
+    ask.wrist = [&](const HandWays&) { return target; };
+    ask.share = s;
+    ask.turn = s;
+    ask.pole = up * -1.0 - forward * 0.4 + outward * (0.15 + 0.25 * infront);
+    ArmReport report;
+    SolveArm(tree, at, side, ask, forward, memories[side < 0 ? 0 : 1], &report);
+    // The fingers go the way the hand ended up, which is the way asked as far as the wrist allows.
+    const HandWays want = HandOf(tree, at);
 
     // The fingers open out flat against the wall; how far apart they are stays as the animation has it.
     static const auto joints = [] {
@@ -526,7 +562,7 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
                         std::format("{}Arm_Finger{}{}", hand == 0 ? 'L' : 'R', finger + 2, joint + 1).c_str()};
         return all;
     }();
-    const Vec across = Unit(Cross(want.fingers, into), outward);
+    const Vec across = Unit(Cross(want.fingers, want.palm), outward);
     for (const auto& finger : joints[side < 0 ? 0 : 1]) {
         Turning last;
         for (int joint = 0; joint < 3; ++joint) {
@@ -547,8 +583,9 @@ void ReachOut(RE::BSFlattenedBoneTree& tree, double heading, int side) {
     if (count < 6 && amount > 0.98) {
         ++count;
         spdlog::info("Wall touch: {} hand, {} wall {:.0f} from the shoulder, arm {:.0f} long, wrist {:.0f} short of "
-            "its spot", side < 0 ? "left" : "right", infront > 0.5 ? "front" : "side", Dot(wall - shoulder, into),
-            Length(place(kFore) - shoulder) + Length(place(kHand) - place(kFore)), Length(target - place(kHand)));
+            "its spot, asked to bend {:.0f} deg", side < 0 ? "left" : "right", infront > 0.5 ? "front" : "side",
+            Dot(wall - shoulder, into), Length(place(kFore) - shoulder) + Length(place(kHand) - place(kFore)),
+            Length(target - place(kHand)), report.wrist * 180 / std::numbers::pi);
     }
 }
 
@@ -601,6 +638,7 @@ void PoseTree(RE::BSFlattenedBoneTree& tree, RE::NiUpdateData& data) {
     ReachOut(tree, heading, -1);
     ReachOut(tree, heading, 1);
     TakeArm(tree, heading);
+    PressToWall(tree);
     if (shapesWanted.load())
         if (const auto after = Shapes(tree, heading, worn.sizes)) NoteShapes(*after, GunNow(tree, worn.gun));
     if (!changed.empty()) Settle(tree, data);
@@ -771,7 +809,12 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
-    const bool covered = InCover();  // the cover animation is left as the game has it
+    const bool covered = InCover();  // the cover animation's own head and hands are left as the game has them
+    {
+        auto against = able ? CoverWall() : std::nullopt;
+        std::scoped_lock lock{coverGuard};
+        coverAgainst = against;
+    }
     limitHead = headMode != 0 && !covered;
     limitNod = limitHead.load() && !FacingForAction();  // aiming poses the head itself
     const double yaw = player.data.angle.z;
@@ -850,6 +893,10 @@ void ResetPose() {
     touch = {};
     press = {};
     coverNote = 0;
+    {
+        std::scoped_lock lock{coverGuard};
+        coverAgainst.reset();
+    }
     headHold = {};
     for (auto& hand : reach) hand.amount = 0;
     grade = recentSpeed = 0;

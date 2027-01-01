@@ -5,6 +5,7 @@
 #include "Live.h"
 #include "LockOn.h"
 #include "Pose.h"
+#include "Select.h"
 
 // The player carries a keyword, AnimArchetypePlayer, which gives them their own set of animations. Taken off, they are
 // given the set everyone else uses, cover and all. The game's own script function does the change, so it is the game
@@ -20,11 +21,21 @@ RE::BSScript::IVirtualMachine* machine = nullptr;
 bool wanted = true, hadTag = false;
 int facingChoice = 0;
 
+constexpr unsigned kActionButton = 0x1000;  // A
+constexpr double kWalkIn = 140.0;           // units a second they are brought to the wall at
+constexpr double kWalkFor = 1.0;            // and for how long at most: the wall may stop them short of the mark
+constexpr double kDrawFor = 2.5;            // how long a gun is waited for
+
 TC::Machine steps;
 TC::Found found;
+TC::Wall wall;
+TC::Spot target;
+TC::Held button{TC::kHoldButton}, pull{TC::kHoldAway}, over{TC::kHoldAcross};
 int side = 1;
-bool crouched = false, stickFree = false, aimWas = false, fireWas = false, taken = false;
-double quiet = 0;              // how long to take no notice of the crouch changing, after changing it here
+bool stoodCrouched = false, stickFree = false, aimWas = false, fireWas = false, swapWas = false, taken = false;
+bool walkingIn = false;
+double walked = 0;             // how long they have been brought towards the wall
+double drawing = 0;            // how long left to wait for the gun; above 0, cover follows when it is out
 double checkTag = -1;          // until looking again that the tag is back
 bool calledBack = false;
 RE::NiPoint3 entry;
@@ -129,8 +140,6 @@ void Note(RE::PlayerCharacter& player, const char* when) {
 }
 
 void Crouch(RE::PlayerCharacter& player, bool down) {
-    quiet = 0.4;
-    crouched = down;
     if (player.IsSneaking() == down) return;
     player.SetSneaking(down);
     static const RE::BSFixedString rise{"sneakStop"}, duck{"sneakStart"};
@@ -208,7 +217,7 @@ void Carry(RE::PlayerCharacter& player, TC::Do what) {
         Send(player, "ExitCover");
         break;
     case TC::Do::SwitchBack:
-        Crouch(player, false);  // standing again, as they were before they took cover
+        Crouch(player, stoodCrouched);  // as they were before they took cover
         if (hadTag) {
             ChangeArchetype(player, Tag());
             calledBack = false;
@@ -229,23 +238,99 @@ bool Start(RE::PlayerCharacter& player) {
     };
     const auto cover = TC::Find(at.x, at.y, at.z, player.data.angle.z, ray);
     if (!cover) {
-        spdlog::info("Take cover: crouched with nothing close enough to take cover against");
+        spdlog::info("Take cover: nothing close enough to take cover against");
         return false;
     }
     found = *cover;
+    wall = TC::WallOf(found, at.x, at.y);
+    target = TC::Stand(wall, at.x, at.y);
     side = TC::Side(found, Looking().value_or(player.data.angle.z));
     entry = at;
+    stoodCrouched = player.IsSneaking();
     stickFree = taken = false;
+    walkingIn = true;
+    walked = 0;
     aimWas = fireWas = true;  // a button already down does not count
+    pull.Reset();
+    over.Reset();
     spdlog::info("Take cover: {} cover {:.0f} away, wall out {:.2f} {:.2f}, ends right {:.0f} left {:.0f}, side {}",
-        found.tall ? "tall" : "low", found.away, found.nx, found.ny, found.openRight, found.openLeft,
+        found.tall ? "tall" : "low", found.away, found.nx, found.ny, found.endRight, found.endLeft,
         side > 0 ? "right" : "left");
     return true;
+}
+
+bool PutAway(const RE::PlayerCharacter& player) {
+    return player.weaponState == RE::WEAPON_STATE::kSheathed ||
+        player.weaponState == RE::WEAPON_STATE::kWantToSheathe ||
+        player.weaponState == RE::WEAPON_STATE::kSheathing;
+}
+
+// The gun first: with it away the game takes no notice of being told to take cover. True once cover can begin.
+bool Begin(RE::PlayerCharacter& player, double dt, bool asked, bool able) {
+    if (drawing <= 0) {
+        if (!asked || !able || !Start(player)) return false;
+        if (player.weaponState == RE::WEAPON_STATE::kDrawn) return true;
+        spdlog::info("Take cover: drawing their weapon first (state {})", static_cast<int>(player.weaponState));
+        player.DrawWeaponMagicHands(true);
+        drawing = kDrawFor;
+        return false;
+    }
+    const double before = drawing;
+    drawing -= dt;
+    if (!able) {
+        drawing = 0;
+        return false;
+    }
+    if (player.weaponState == RE::WEAPON_STATE::kDrawn) {
+        drawing = 0;
+        return Start(player);  // looked for again, as they may have moved
+    }
+    if (before > kDrawFor - 0.6 && drawing <= kDrawFor - 0.6 && PutAway(player)) player.DrawWeaponMagicHands(true);
+    if (drawing <= 0) spdlog::warn("Take cover: the weapon did not come out");
+    return false;
+}
+
+void Place(RE::PlayerCharacter& player, double x, double y) {
+    const RE::NiPoint3 to{static_cast<float>(x), static_cast<float>(y), player.data.location.z};
+    player.SetPosition(to, true);
+}
+
+// Brought up to the wall on the way in, and from then on only kept from drifting along it, off a corner. Once there,
+// the game is not argued with about how near the wall they can stand: the body is drawn the rest of the way (Pose.cpp).
+void Hold(RE::PlayerCharacter& player, double dt) {
+    const auto state = steps.Now();
+    const auto& at = player.data.location;
+    if (state == TC::State::Out || state == TC::State::Leaving) return;
+    if (walkingIn) {
+        const double dx = target.x - at.x, dy = target.y - at.y, off = std::hypot(dx, dy);
+        walked += dt;
+        if (off >= 1.0 && walked < kWalkFor) {
+            if (walked <= dt) spdlog::info("Take cover: moving them to the wall, {:.0f} to go", off);
+            const double step = std::min(1.0, kWalkIn * dt / off);
+            Place(player, at.x + dx * step, at.y + dy * step);
+            return;
+        }
+        // Where they ended up is where they are held, whether or not that is all the way.
+        spdlog::info("Take cover: against the wall, {:.0f} from it (asked {:.0f})", wall.Out(at.x, at.y),
+            wall.Out(target.x, target.y));
+        target = {at.x, at.y};
+        entry = at;
+        walkingIn = false;
+        return;
+    }
+    const double drift = wall.Along(at.x, at.y) - wall.Along(target.x, target.y);
+    if (std::abs(drift) > 6.0) Place(player, at.x + wall.ny * drift, at.y - wall.nx * drift);
 }
 }
 
 void KeepScriptMachine(RE::BSScript::IVirtualMachine* vm) { machine = vm; }
 RE::BSScript::IVirtualMachine* ScriptMachine() { return machine; }
+
+std::optional<TC::Wall> CoverWall() {
+    const auto state = steps.Now();
+    if (state != TC::State::Entering && state != TC::State::In && state != TC::State::Turning) return std::nullopt;
+    return wall;
+}
 
 void ConfigureTakeCover(bool enabled, int facing) {
     wanted = enabled;
@@ -263,43 +348,68 @@ void TakeCoverLoaded() {
     checkTag = 2.0;
 }
 
-void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu) {
+void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned swapButton) {
     const double dt = std::clamp<double>(delta, 0.0, 0.1);
-    if (menu) return;  // cover holds through a pause
+    if (menu) {
+        button.Spend();  // a button used in a menu is not for here
+        return;          // cover holds through a pause
+    }
     CheckTag(player, dt);
-    const bool sneaking = player.IsSneaking();
-    quiet = std::max(0.0, quiet - dt);
-    const bool changed = quiet <= 0 && sneaking != crouched;
-    if (quiet <= 0) crouched = sneaking;
 
     const auto pad = Scintilla::Live::ReadPadAim();
     const bool aim = pad.aim || Down(VK_RBUTTON), fire = pad.attack || Down(VK_LBUTTON);
+    const bool action = (pad.buttons & kActionButton) != 0 || Down('E');
+    const bool swap = (pad.buttons & swapButton) != 0;
+    const bool out = steps.Now() == TC::State::Out;
     const bool able = Able(player);
+
+    // Out of cover, the button belongs to whatever the game's prompt names.
+    const bool held = button.Step(dt, action, !out || !PromptInReach(player));
 
     TC::Seen seen;
     seen.drop = !able || !wanted;
-    if (steps.Now() == TC::State::Out) {
-        seen.start = wanted && able && changed && sneaking && !Anchored() && !aim && !fire && Start(player);
+    if (out) {
+        const bool asked = held && wanted && !Anchored() && !aim && !fire;
+        seen.start = Begin(player, dt, asked, able && wanted);
     } else {
-        const double push = std::hypot(pad.lx, pad.ly);
-        const bool keys = Down('W') || Down('A') || Down('S') || Down('D');
-        if (push < 0.3 && !keys) stickFree = true;
-        const bool moved = std::hypot(player.data.location.x - entry.x, player.data.location.y - entry.y) > 70.0;
-        const char* why = changed ? "crouch pressed" : stickFree && (push > 0.6 || keys) ? "moved"
-            : aim && !aimWas ? "aimed" : fire && !fireWas ? "fired" : Anchored() ? "lean held"
+        // The stick and the keys as the screen shows them.
+        double x = pad.lx, y = pad.ly;
+        if (Down('A')) x -= 1;
+        if (Down('D')) x += 1;
+        if (Down('W')) y += 1;
+        if (Down('S')) y -= 1;
+        if (std::hypot(x, y) < 0.3) stickFree = true;
+        const auto push = TC::Stick(found, Looking().value_or(player.data.angle.z), x, y);
+        const bool away = pull.Step(dt, stickFree && push.away > 0.6 && push.away >= std::abs(push.right));
+        const bool moved = std::hypot(player.data.location.x - entry.x, player.data.location.y - entry.y) > 100.0;
+        const char* why = held ? "action button held" : away ? "stick pulled away" : aim && !aimWas ? "aimed"
+            : fire && !fireWas ? "fired" : Anchored() ? "lean held" : PutAway(player) ? "weapon put away"
             : moved ? "carried away" : nullptr;
         seen.leave = why != nullptr;
         seen.taken = taken;
         seen.switched = !hadTag || !Tagged(player);
         if (why && steps.Now() != TC::State::Leaving) spdlog::info("Take cover: leaving, {}", why);
         if (steps.Now() == TC::State::Switching) Turn(player, dt);
+
+        // The stick to either side faces them that way; the swap button faces them the other.
+        const int way = push.right > 0 ? 1 : -1;
+        const bool flick = over.Step(dt, stickFree && std::abs(push.right) > 0.6 &&
+            std::abs(push.right) > std::abs(push.away) && way != side);
+        if (steps.Now() == TC::State::In && !seen.leave && (flick || (swap && !swapWas))) {
+            side = -side;
+            seen.turn = true;
+            taken = false;
+            spdlog::info("Take cover: turning to the {}", side > 0 ? "right" : "left");
+        }
     }
     aimWas = aim;
     fireWas = fire;
+    swapWas = swap;
 
     const auto was = steps.Now();
     const auto what = steps.Step(dt, seen);
     Carry(player, what);
+    Hold(player, dt);
     if (was == TC::State::Entering && steps.Now() == TC::State::In) {
         Note(player, "in cover");
         NoteCoverPose();
@@ -311,9 +421,9 @@ bool InCover() { return steps.Now() != TC::State::Out; }
 
 void ResetTakeCover() {
     steps.Reset();
-    taken = false;
-    crouched = false;
-    quiet = 1.0;
+    button.Reset();
+    taken = walkingIn = false;
+    drawing = 0;
     checkTag = -1;
 }
 }

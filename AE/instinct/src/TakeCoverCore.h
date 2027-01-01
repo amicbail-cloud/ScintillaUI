@@ -1,7 +1,9 @@
 #pragma once
-// Taking cover with the game's own animations. Crouch pressed close to a wall: the player is put on the animation set
-// the enemies use and told to take cover; crouch again, move, aim or fire and they come out. The idea of borrowing the
-// enemies' set is from Tactical Cover for Starfield by Dovahkiin Daddy; the code here is our own.
+// Taking cover with the game's own animations. The action button held close to a wall: the player is put on the
+// animation set the enemies use, brought up against the wall and told to take cover. They stay put until they let go of
+// it (the button held again, or the stick held away from the wall), aim or fire; the stick to either side turns them
+// that way. The idea of borrowing the enemies' set is from Tactical Cover for Starfield by Dovahkiin Daddy; the code
+// here is our own.
 // Plain logic, no game types. Headings are clockwise from north, as the game has them.
 #include <algorithm>
 #include <cmath>
@@ -14,12 +16,15 @@ inline constexpr double kReach = 80.0;                // a wall further from the
 inline constexpr double kLow = 50.0, kTall = 112.0;   // above the feet: cover has to stop a ray here, and tall here too
 inline constexpr double kSpread = 16.0;               // how far to the side the two rays that find the face go
 inline constexpr double kOpenFrom = 20.0, kOpenTo = 110.0, kOpenStep = 10.0;  // looking along the wall for its end
+inline constexpr double kStand = 22.0;                // from the wall to their middle, as near as they are brought
+inline constexpr double kClear = 24.0;                // their middle is kept this far inside either end
 
 struct Found {
     double nx = 0, ny = 1;  // out of the wall, towards the player
     double away = 0;        // from their middle to its face
     bool tall = false;
     double openRight = -1, openLeft = -1;  // how far to the end of it, facing it; -1 if it goes on
+    double endRight = -1, endLeft = -1;    // the same, found closely
     // Facing the wall, their right.
     double RightX() const { return -ny; }
     double RightY() const { return nx; }
@@ -78,6 +83,13 @@ std::optional<Found> Find(double x, double y, double z, double heading, Ray&& ra
         for (double along = kOpenFrom; along <= kOpenTo; along += kOpenStep)
             if (!blocked(along * side, height)) {
                 (side > 0 ? cover.openRight : cover.openLeft) = along;
+                // The end lies between the last place that had wall and this one.
+                double has = along > kOpenFrom ? along - kOpenStep : 0.0, not_ = along;
+                for (int i = 0; i < 5; ++i) {
+                    const double half = (has + not_) / 2;
+                    (blocked(half * side, height) ? has : not_) = half;
+                }
+                (side > 0 ? cover.endRight : cover.endLeft) = has;
                 break;
             }
     return cover;
@@ -102,17 +114,110 @@ inline double Facing(const Found& cover, int choice, double heading) {
     return heading;
 }
 
+// The wall as a line on the ground: a place on its face, the way out of it, and how far along it each end lies, facing
+// it, from that place. -1 where it goes on.
+struct Wall {
+    double x = 0, y = 0, nx = 0, ny = 1, right = -1, left = -1;
+    double Out(double px, double py) const { return (px - x) * nx + (py - y) * ny; }
+    double Along(double px, double py) const { return (px - x) * -ny + (py - y) * nx; }  // towards their right
+};
+
+inline Wall WallOf(const Found& cover, double px, double py) {
+    return {px - cover.nx * cover.away, py - cover.ny * cover.away, cover.nx, cover.ny, cover.endRight, cover.endLeft};
+}
+
+// How far along the wall something `wide` either side has to move to be `clear` inside its ends. Between two ends too
+// close together it is centred.
+inline double Inside(const Wall& wall, double low, double high, double clear) {
+    const bool overRight = wall.right >= 0 && high > wall.right - clear;
+    const bool overLeft = wall.left >= 0 && low < -(wall.left - clear);
+    if (wall.right >= 0 && wall.left >= 0 && (high - low) > wall.right + wall.left - 2 * clear)
+        return (wall.right - wall.left) / 2 - (low + high) / 2;
+    if (overRight) return wall.right - clear - high;
+    if (overLeft) return -(wall.left - clear) - low;
+    return 0;
+}
+
+struct Spot { double x = 0, y = 0; };
+
+// Where their middle belongs: close to the wall, and clear of its ends.
+inline Spot Stand(const Wall& wall, double px, double py) {
+    const double out = kStand - wall.Out(px, py), at = wall.Along(px, py);
+    const double along = Inside(wall, at, at, kClear);
+    return {px + wall.nx * out - wall.ny * along, py + wall.ny * out + wall.nx * along};
+}
+
+// A rounded part of the body as the animation has it.
+struct Part { double x = 0, y = 0, wide = 0; };
+
+inline constexpr double kSkin = 0.5;       // left between the body and the wall
+inline constexpr double kCorner = 2.0;     // and inside a corner
+inline constexpr double kMostPress = 24.0;  // the body is never drawn further from where the game has it than this
+
+// How far to draw the body as a whole so that its nearest part touches the wall and none of it shows past an end.
+template <class Parts>
+Spot Press(const Wall& wall, const Parts& parts) {
+    double nearest = 1e9, low = 1e9, high = -1e9;
+    for (const Part& p : parts) {
+        nearest = std::min(nearest, wall.Out(p.x, p.y) - p.wide);
+        low = std::min(low, wall.Along(p.x, p.y) - p.wide);
+        high = std::max(high, wall.Along(p.x, p.y) + p.wide);
+    }
+    if (nearest >= 1e9) return {};
+    const double in = std::clamp(nearest - kSkin, -kMostPress, kMostPress);
+    const double along = std::clamp(Inside(wall, low, high, kCorner), -kMostPress, kMostPress);
+    return {-wall.nx * in - wall.ny * along, -wall.ny * in + wall.nx * along};
+}
+
+// The left stick as the screen shows it, against the wall: how much of it points away from the wall, and how much
+// along it towards their right when facing it.
+struct Push { double away = 0, right = 0; };
+
+inline Push Stick(const Found& cover, double cameraHeading, double x, double y) {
+    const double east = std::sin(cameraHeading) * y + std::cos(cameraHeading) * x;
+    const double north = std::cos(cameraHeading) * y - std::sin(cameraHeading) * x;
+    return {east * cover.nx + north * cover.ny, east * cover.RightX() + north * cover.RightY()};
+}
+
+// A button or a stick held long enough. It counts once, and has to be let go before it can count again. A press that
+// began while the button had other work to do is left to that work.
+class Held {
+public:
+    explicit Held(double needs) : needs_(needs) {}
+    bool Step(double dt, bool down, bool free = true) {
+        if (!down) {
+            Reset();
+            return false;
+        }
+        if (!free) spent_ = true;
+        if (spent_) return false;
+        time_ += std::clamp(dt, 0.0, 0.1);
+        if (time_ < needs_) return false;
+        spent_ = true;
+        return true;
+    }
+    void Spend() { spent_ = true; }  // what is down now does not count
+    void Reset() { time_ = 0; spent_ = false; }
+
+private:
+    double needs_, time_ = 0;
+    bool spent_ = false;
+};
+
+inline constexpr double kHoldButton = 0.35, kHoldAway = 0.3, kHoldAcross = 0.15;
+
 // The order things happen in. The animation set takes a moment to change, and the graph takes no notice of what arrives
 // while it is changing, so each step waits.
-enum class State { Out, Switching, Entering, In, Leaving };
+enum class State { Out, Switching, Entering, In, Turning, Leaving };
 enum class Do { Nothing, SwitchAway, Enter, Exit, SwitchBack };
 
 struct Seen {
-    bool start = false;     // crouch just pressed, with cover found
+    bool start = false;     // the action button held, with cover found
     bool leave = false;     // something that takes them out
     bool drop = false;      // out at once, with no animation: a menu, a load, a ride
     bool switched = false;  // the animation set is the enemies'
     bool taken = false;     // the last Enter was accepted
+    bool turn = false;      // to face the other way
 };
 
 inline constexpr double kSettle = 0.25, kGiveUpSwitch = 1.0, kRetry = 0.3, kOutFor = 0.4;
@@ -149,6 +254,17 @@ public:
             return Do::Nothing;
         case State::In:
             if (seen.leave) return Move(State::Leaving, Do::Exit);
+            if (seen.turn) return Move(State::Turning, Do::Exit);  // out, and in again the other way
+            return Do::Nothing;
+        case State::Turning:
+            if (seen.leave) {
+                state_ = State::Leaving;  // already on the way out
+                return Do::Nothing;
+            }
+            if (time_ >= kOutFor) {
+                tries_ = 1;
+                return Move(State::Entering, Do::Enter);
+            }
             return Do::Nothing;
         case State::Leaving:
             if (time_ >= kOutFor) return Move(State::Out, Do::SwitchBack);
