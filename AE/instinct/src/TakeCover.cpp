@@ -23,6 +23,8 @@ bool wanted = true, hadTag = false;
 int facingChoice = 0;
 
 constexpr unsigned kActionButton = 0x1000;  // A
+constexpr unsigned kCrouchButton = 0x0080;  // the right stick pressed in, as the game has crouch
+constexpr double kRestance = 0.5;           // after cover, how long their stance is asked for again
 constexpr double kWalkIn = 140.0;           // units a second they are brought to the wall at
 constexpr double kWalkFor = 1.4;            // and for how long at most: the wall may stop them short of the mark
 constexpr double kDrawFor = 2.5;            // how long a gun is waited for
@@ -37,7 +39,8 @@ int side = 1;
 bool stoodCrouched = false, stickFree = false, fireWas = false, swapWas = false, taken = false;
 bool walkingIn = false;
 bool low = false;  // the crouched animations: behind something low, or crouched when they took cover
-bool blind = false;
+bool blind = false, crouchWas = false;
+double restance = 0;  // out of cover: how long left to see they are standing or crouched as chosen
 double walked = 0;             // how long they have been brought towards the wall
 double drawing = 0;            // how long left to wait for the gun; above 0, cover follows when it is out
 double checkTag = -1;          // until looking again that the tag is back
@@ -237,7 +240,9 @@ void Carry(RE::PlayerCharacter& player, TC::Do what) {
         taken = false;
         break;
     case TC::Do::SwitchBack:
-        Crouch(player, stoodCrouched);  // as they were before they took cover
+        // As they were before they took cover, or as last chosen in it. Crouch is still held off for a moment.
+        Crouch(player, stoodCrouched);
+        restance = kRestance;
         if (hadTag) {
             ChangeArchetype(player, Tag());
             calledBack = false;
@@ -395,6 +400,7 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     const double dt = std::clamp<double>(delta, 0.0, 0.1);
     if (menu) {
         button.Spend();  // a button used in a menu is not for here
+        PulseFire(false);
         return;          // cover holds through a pause
     }
     CheckTag(player, dt);
@@ -403,8 +409,13 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     const bool aim = pad.aim || Down(VK_RBUTTON), fire = pad.attack || Down(VK_LBUTTON);
     const bool action = (pad.buttons & kActionButton) != 0 || Down('E');
     const bool swap = (pad.buttons & swapButton) != 0;
+    const bool crouch = (pad.buttons & kCrouchButton & ~swapButton) != 0 || Down(VK_LCONTROL);
     const bool out = steps.Now() == TC::State::Out;
     const bool able = Able(player);
+    if (restance > 0) {
+        restance -= dt;
+        if (out && able) Crouch(player, stoodCrouched);
+    }
 
     // Out of cover, the button belongs to whatever the game's prompt names.
     const bool held = button.Step(dt, action, !out || !PromptInReach(player));
@@ -417,7 +428,8 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     } else {
         // Leaning or aiming brings them out to look; by a corner, the trigger alone fires round it.
         seen.peek = Anchored() || aim;
-        const bool byCorner = ByCorner() && HoldingGun(player);
+        // By a corner, or behind something low, the trigger alone fires round or over it without leaving.
+        const bool fires = (ByCorner() || !found.tall) && HoldingGun(player);
         // The stick and the keys as the screen shows them.
         double x = pad.lx, y = pad.ly;
         if (Down('A')) x -= 1;
@@ -431,7 +443,7 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
         const bool away = pull.Step(dt, stickFree && push.away > 0.6 && push.away >= std::abs(push.right));
         const bool moved = std::hypot(player.data.location.x - entry.x, player.data.location.y - entry.y) > 100.0;
         const char* why = held ? "action button held" : away ? "stick pulled away"
-            : fire && !fireWas && !seen.peek && !byCorner ? "fired" : PutAway(player) ? "weapon put away"
+            : fire && !fireWas && !seen.peek && !fires ? "fired" : PutAway(player) ? "weapon put away"
             : moved && !walkingIn ? "carried away" : nullptr;
         seen.leave = why != nullptr;
         seen.taken = taken;
@@ -453,10 +465,16 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
             stickFree = false;
             pull.Reset();
             spdlog::info("Take cover: turning to the {}", side > 0 ? "right" : "left");
+        } else if (steps.Now() == TC::State::In && !seen.leave && !seen.peek && crouch && !crouchWas) {
+            low = !low;
+            stoodCrouched = low;  // and that is how they come out
+            seen.stance = true;
+            spdlog::info("Take cover: {}", low ? "getting down" : "standing up");
         }
     }
     fireWas = fire;
     swapWas = swap;
+    crouchWas = crouch;
 
     const auto was = steps.Now();
     const auto what = steps.Step(dt, seen);
@@ -479,7 +497,8 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
         if (was == TC::State::Peeking && now == TC::State::Entering) spdlog::info("Take cover: back into cover");
     }
     if (now == TC::State::Out) taken = false;
-    blind = now == TC::State::In && !seen.peek && ByCorner() && HoldingGun(player);
+    blind = now == TC::State::In && !seen.peek && (ByCorner() || !found.tall) && HoldingGun(player);
+    PulseFire(blind && !AutomaticGun(player));
 }
 
 bool InCover() { return steps.Now() != TC::State::Out; }
@@ -504,8 +523,9 @@ std::optional<std::pair<double, double>> CoverCorner() {
 void ResetTakeCover() {
     steps.Reset();
     button.Reset();
-    taken = walkingIn = blind = false;
-    drawing = 0;
+    taken = walkingIn = blind = crouchWas = false;
+    drawing = restance = 0;
+    PulseFire(false);
     checkTag = -1;
 }
 }

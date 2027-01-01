@@ -119,6 +119,7 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
                     Later(ClearDamage);
                     Later(ClearSpots);
                     Later(ClearEnemyCard);
+                    Later(EndInspect);
                 }
         return RE::BSEventNotifyControl::kContinue;
     }

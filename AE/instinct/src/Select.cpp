@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "Grab.h"
 #include "EnemyCard.h"
 #include "Select.h"
 #include "LockOn.h"
@@ -842,7 +843,7 @@ void ClearCircles() {
     if (!GameMarksFailed()) { GameMarks({}, 1.0); return; }
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudMarks", "null");
-    if (!MarkerShowing() && !DamageShowing() && !SpotsShowing() && !EnemyCardShowing()) api->Hide(g_view);
+    if (!InspectShowing() && !MarkerShowing() && !DamageShowing() && !SpotsShowing() && !EnemyCardShowing()) api->Hide(g_view);
 }
 
 // Only circles on the overlay page keep the page up.

@@ -69,9 +69,14 @@ const char* ReticleType(const Equipped& eq, bool scopesApart) {
 }
 }
 
+namespace {
+std::atomic<ULONGLONG> awayUntil{0};  // lapses unless asked for again, as when the game is paused
+}
 void SetAimHeld(bool on) { aimHeld = on; }
+void SetPadAway(bool on) { awayUntil = on ? GetTickCount64() + 250 : 0; }
+PadAim ReadPadAim() { return GetTickCount64() < awayUntil.load() ? PadAim{} : ReadPadRaw(); }
 
-PadAim ReadPadAim() {
+PadAim ReadPadRaw() {
     // Several parts of the mod want the controller in the same frame. It is read once and the answer shared: a reading
     // is good for 4 ms, which is shorter than a frame.
     static std::mutex guard;

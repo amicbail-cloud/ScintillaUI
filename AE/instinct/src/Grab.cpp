@@ -5,6 +5,13 @@
 #include "Select.h"
 #include "Movement.h"
 #include "Live.h"
+#include "InspectCore.h"
+#include "Cover.h"
+#include "TakeCover.h"
+#include "LockOn.h"
+#include "Damage.h"
+#include "Spot.h"
+#include "EnemyCard.h"
 
 // How it works. The game is about to put a loose item in the pack when its base form's Activate is called. That call is
 // held back while the character reaches for the item, the item's model rides the hand to the hip, and then the call is
@@ -53,6 +60,13 @@ struct Job {
     RE::NiMatrix3 turned{};        // the model's own turn
     RE::NiPoint3 home{}, offset{}, start{};  // the model's own place, and its middle
     RE::NiPoint3 stood{}, placed{};          // where the player started, and where the model was last put
+    // Looking it over, in place of picking it up.
+    bool inspect = false;
+    int doing = 0;                  // 0 out and held, 1 on the way back, 2 into the pack
+    bool reaching = true;           // the hand goes to it; past the arm it comes to the hand
+    bool equip = false;             // put on once it is in the pack
+    unsigned wasButtons = 0xFFFF;   // so a button already down does nothing
+    Scintilla::Inspect::Turned view;
     // The physics taken off the model while it rides the hand, to go back on.
     std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, RE::NiPointer<RE::NiCollisionObject>>> physics;
 };
@@ -181,17 +195,79 @@ void ReportArm(std::uint32_t id) {
         report.twist * 180 / std::numbers::pi, report.jump * 180 / std::numbers::pi);
 }
 
+// The controller is ours while something is being looked over, and for as long after as a button is still down.
+constexpr unsigned kHeldBack = 0xFFFF & ~0x0030U;  // all but Start and Back, so the game can still be paused
+constexpr unsigned kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000, kPadY = 0x8000;
+Scintilla::Inspect::Gate gate;
+bool releasing = false;
+std::optional<InspectView> looked;
+std::string hintSent = "null";
+struct Equip {
+    RE::TESBoundObject* object = nullptr;
+    RE::BSTSmartPointer<RE::TBO_InstanceData> instance;
+    double wait = 0;
+};
+std::optional<Equip> toEquip;
+
+void Hint(const std::string& text) {
+    if (text == hintSent && text == "null") return;
+    if (!domReady || !ViewValid()) return;
+    const bool gone = text == "null";
+    if (!gone) api->Show(g_view);
+    if (text != hintSent) api->InteropCall(g_view, "hudInspect", text.c_str());
+    hintSent = text;
+    if (gone && !MarkerShowing() && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+        api->Hide(g_view);
+}
+
+std::string Quoted(std::string_view text) {
+    std::string out{"\""};
+    for (const char c : text) {
+        if (c == '"' || c == '\\') out += '\\';
+        if (static_cast<unsigned char>(c) >= 0x20) out += c;
+    }
+    return out + '"';
+}
+
+// Where a point in the world is on the screen, as shares of it.
+std::optional<std::pair<double, double>> OnScreen(const RE::NiPoint3& p) {
+    const auto* view = RE::Main::WorldRootCamera();
+    if (!view) return std::nullopt;
+    const auto row = [&](int i) {
+        const auto& m = view->worldToCam;
+        return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3];
+    };
+    const double w = row(3);
+    if (w < 5.0) return std::nullopt;
+    const double x = (row(0) / w + 1.0) / 2.0, y = (1.0 - row(1) / w) / 2.0;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return std::nullopt;
+    return std::pair{x, y};
+}
+
 void End(RE::PlayerCharacter* player) {
     if (!job) return;
     GiveBack(*job);
     if (job->crouched && player) Crouch(*player, false);
     ReportArm(job->id);
     SetTakePose({});
+    if (job->inspect) {
+        releasing = true;
+        looked.reset();
+        Hint("null");
+    }
     job.reset();
+}
+
+// Looking is given up: the thing goes back where it lay.
+void Drop(RE::PlayerCharacter* player, const char* why) {
+    spdlog::info("Inspect: {:08X} put back ({})", job->id, why);
+    PutBack(*job);
+    End(player);
 }
 
 void Finish(RE::PlayerCharacter* player, const char* why) {
     if (!job) return;
+    if (job->inspect) { Drop(player, why); return; }
     spdlog::info("Grab: finished early ({})", why);
     if (!job->rest) Take(*job);
     End(player);
@@ -463,6 +539,301 @@ bool Begin(int kind, RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESBoundObje
     return true;
 }
 
+// Loose things that can be held up: not containers, bodies, doors or furniture.
+bool Loose(RE::TESObjectREFR& ref) {
+    const auto* base = ref.GetObjectReference();
+    if (!base || ref.IsDisabled() || ref.IsDeleted()) return false;
+    using Form = RE::ENUM_FORM_ID;
+    switch (base->GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool Equippable(const RE::TESBoundObject& object) {
+    const auto type = object.GetFormType();
+    return type == RE::ENUM_FORM_ID::kWEAP || type == RE::ENUM_FORM_ID::kARMO || type == RE::ENUM_FORM_ID::kALCH;
+}
+
+// How many are lying there as one thing, as a pile of rounds does.
+std::int32_t CountOf(RE::TESObjectREFR& ref) {
+    const auto* list = ref.extraList.get();
+    const auto* extra = list ? list->GetByType(RE::EXTRA_DATA_TYPE::kCount) : nullptr;
+    if (!extra) return 1;
+    // The count sits straight after what every extra datum starts with.
+    const auto count = *reinterpret_cast<const std::int16_t*>(reinterpret_cast<const std::byte*>(extra) + 0x18);
+    return std::max<std::int32_t>(count, 1);
+}
+
+// A quiet moment: nobody to fight, on their feet, nothing else asked of the arms.
+bool CanInspect(RE::PlayerCharacter& player, const Scintilla::Live::PadAim& pad) {
+    return wanted.inspect && ThirdPerson() && player.lifeState == 0 && player.knockState == 0 && !player.IsSwimming() &&
+        player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.inSyncAnim &&
+        !RE::PowerArmor::ActorInPowerArmor(player) && !player.IsInCombat() && !InCover() && !Anchored() &&
+        !FacingForAction() && !(player.GetWeaponMagicDrawn() && (pad.aim || pad.attack));
+}
+
+void BeginInspect(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    const auto* node = Model(ref);
+    if (!node) return;
+    const auto& at = player.data.location;
+    const RE::NiPoint3 middle = node->worldBound.center;
+    const double dx = middle.x - at.x, dy = middle.y - at.y;
+    const Hand hand = Choose(InHand(player), wanted.needFreeHand, 10.0);  // the right when both are free
+    if (hand == Hand::None) { NoHands(); return; }
+
+    const bool down = job && job->crouched;
+    if (job) {
+        job->crouched = false;
+        Finish(&player, "another was looked at");
+    }
+    FaceView(player);  // so the camera is over their shoulder
+    const double heading = player.data.angle.z;
+    const double flat = std::hypot(dx, dy), height = middle.z - at.z;
+    const double angle = std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
+
+    Job j;
+    j.inspect = true;
+    j.crouched = down;
+    j.stood = at;
+    j.ref = ref.GetHandle();
+    j.id = ref.GetFormID();
+    j.object = ref.GetObjectReference();
+    j.count = CountOf(ref);
+    j.side = hand == Hand::Left ? -1 : 1;
+    j.reaching = Reachable(flat, height, angle, wanted.reach);
+    j.crouch = j.reaching && height < kFloor && !player.IsSneaking() && !down;
+    j.home = node->local.translate;
+    j.turned = node->local.rotate;
+    j.offset = {middle.x - node->world.translate.x, middle.y - node->world.translate.y,
+        middle.z - node->world.translate.z};
+    j.start = middle;
+    const bool lying = LyingFlat(ref, *node);
+    j.grip = GripFor(ShoulderAt(at, heading, j.side, j.crouch || down || player.IsSneaking()), {middle.x, middle.y, middle.z},
+        Pose::Forward(heading), Pose::Right(heading) * static_cast<double>(j.side), lying);
+    j.under = PalmGap(ref, *node, {0, 0, 1});
+    if (lying) j.view.tilt = 0.7;  // tipped to face the camera
+    job = j;
+    if (j.crouch) {
+        Crouch(player, true);
+        job->crouched = true;
+    }
+    Scintilla::Live::SetPadAway(true);
+    HoldBack(kHeldBack, true);
+    spdlog::info("Inspect: {:08X} '{}' x{}, {:.0f} off, {:.0f} up, {}", j.id, ref.GetDisplayFullName(), j.count, flat,
+        height, j.reaching ? "reached for" : "brought to the hand");
+}
+
+// Offers the item the prompt names, and shares the button with the game.
+void OfferStep(RE::PlayerCharacter& player, float delta, bool menu) {
+    if (job && job->inspect) return;
+    const auto pad = Scintilla::Live::ReadPadRaw();
+    if (releasing) {
+        const unsigned still = pad.buttons & (kPadA | kPadB | kPadX | kPadY);
+        HoldBack(still, false);
+        if (still) {
+            Scintilla::Live::SetPadAway(true);
+            return;
+        }
+        releasing = false;
+        Scintilla::Live::SetPadAway(false);
+        gate.Reset();
+    }
+    RE::NiPointer<RE::TESObjectREFR> offered;
+    if (!menu && CanInspect(player, pad) && !(job && !job->rest)) offered = PromptTarget();
+    if (offered && (!Loose(*offered) || !Model(*offered))) offered.reset();
+    const auto seen = gate.Step((pad.buttons & kPadX) != 0, static_cast<bool>(offered),
+        std::clamp<double>(delta, 0.0, 0.1));
+    HoldBack(seen.keep ? kPadX : 0, false);
+    if (seen.tapped && offered) {
+        Hint("null");
+        BeginInspect(player, *offered);
+        return;
+    }
+    const auto* node = offered ? Model(*offered) : nullptr;
+    const auto on = node ? OnScreen(node->worldBound.center) : std::nullopt;
+    if (on) Hint(std::format("{{\"x\":{:.3f},\"y\":{:.3f}}}", on->first, on->second));
+    else Hint("null");
+}
+
+// Into the pack, by the same door as the action button, so what should happen on taking it does.
+void Keep(RE::PlayerCharacter& player, Job& j) {
+    PutBack(j);
+    GiveBack(j);
+    const auto ref = j.ref.get();
+    if (!ref || ref->IsDisabled() || ref->IsDeleted()) return;
+    RE::BSTSmartPointer<RE::TBO_InstanceData> instance;
+    if (const auto* list = ref->extraList.get())
+        if (const auto* extra = list->GetByType<RE::ExtraInstanceData>()) instance = extra->data;
+    taking = true;
+    const bool done = ref->ActivateRef(&player, nullptr, j.count, false, false, false);
+    taking = false;
+    spdlog::info("Inspect: {:08X} {}", j.id, done ? "kept" : "not taken by the game");
+    if (done && j.equip && j.object) toEquip = Equip{ j.object, instance, 0.2 };
+}
+
+void EquipStep(RE::PlayerCharacter& player, float delta) {
+    if (!toEquip || (toEquip->wait -= std::clamp<double>(delta, 0.0, 0.1)) > 0) return;
+    const auto next = *toEquip;
+    toEquip.reset();
+    auto* manager = RE::ActorEquipManager::GetSingleton();
+    auto* list = player.inventoryList;
+    if (!manager || !list) return;
+    std::int32_t stack = -1;
+    RE::BSTSmartPointer<RE::TBO_InstanceData> data;
+    {
+        RE::BSAutoReadLock lock{list->rwLock};
+        for (const auto& item : list->data) {
+            if (item.object != next.object) continue;
+            std::int32_t i = 0;
+            for (auto* one = item.stackData.get(); one; one = one->nextStack.get(), ++i) {
+                const auto* extra = one->extra ? one->extra->GetByType<RE::ExtraInstanceData>() : nullptr;
+                const bool same = extra && extra->data.get() == next.instance.get();
+                if (stack < 0 || same) {
+                    stack = i;
+                    data = extra ? extra->data : nullptr;
+                }
+                if (same) break;
+            }
+        }
+    }
+    if (stack < 0) {
+        spdlog::info("Inspect: nothing in the pack to put on");
+        return;
+    }
+    const RE::BGSObjectInstance instance{ next.object, data.get() };
+    const bool on = manager->EquipObject(&player, instance, static_cast<std::uint32_t>(stack), 1, nullptr, false, false,
+        true, true, false);
+    spdlog::info("Inspect: {} (stack {})", on ? "put on" : "could not be put on", stack);
+}
+
+// The item in the hand, once per update.
+void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
+    namespace In = Scintilla::Inspect;
+    auto& j = *job;
+    const auto ref = j.ref.get();
+    if (!ref || ref->IsDisabled() || ref->IsDeleted()) { End(&player); return; }
+    const auto& at = player.data.location;
+    if (menu) { Drop(&player, "a menu opened"); return; }
+    if (!ThirdPerson() || player.lifeState != 0 || player.knockState != 0 || RE::PowerArmor::ActorInPowerArmor(player)) {
+        Drop(&player, "interrupted");
+        return;
+    }
+    if (player.IsInCombat()) { Drop(&player, "a fight started"); return; }
+    if (std::hypot(at.x - j.stood.x, at.y - j.stood.y) > 60.0) { Drop(&player, "moved off"); return; }
+    auto* node = Model(*ref);
+    if (!node) { Drop(&player, "its model is gone"); return; }
+
+    const double dt = std::clamp<double>(delta, 0.0, 0.05);
+    const auto pad = Scintilla::Live::ReadPadRaw();
+    const unsigned pressed = pad.buttons & ~j.wasButtons;
+    j.wasButtons = pad.buttons;
+    Scintilla::Live::SetPadAway(true);
+    HoldBack(kHeldBack, true);
+    const double from = In::HeldFrom(j.crouch, j.reaching);
+    j.t += dt * (j.doing == 0 && j.t >= from ? 1.0 : wanted.speed);
+    const bool held = j.doing == 0 && j.t >= from;
+    if (j.doing == 0) {
+        if (pressed & kPadB) {
+            j.doing = 1;
+            j.t = std::max(0.0, from - j.t);
+        } else if (held && (pressed & (kPadA | kPadX))) {
+            j.equip = (pressed & kPadX) != 0 && j.object && Equippable(*j.object);
+            j.doing = 2;
+            j.t = 0;
+        }
+        j.view.Step(pad.x, pad.y, pad.attack, pad.trigger, dt);
+    }
+    const In::Pose now = j.doing == 0 ? In::Out(j.t, j.crouch, j.reaching) :
+        j.doing == 1 ? In::Back(j.t, j.crouch, j.reaching) : In::Away(j.t);
+    if (now.done) {
+        if (j.doing == 2) Keep(player, j);
+        else PutBack(j);
+        End(&player);
+        return;
+    }
+    // Stood up with it, and down again to put it back.
+    if (j.crouched) Crouch(player, j.doing == 0 ? now.lift < 0.05 : j.doing == 1);
+
+    const double heading = player.data.angle.z, side = j.side;
+    const bool low = player.IsSneaking();
+    const Vec up{0, 0, 1}, forward = Pose::Forward(heading), right = Pose::Right(heading);
+    const double across = j.side > 0 ? In::kHoldRight : 4.0;
+    const Vec feet{at.x, at.y, at.z};
+    const Vec hold = feet + forward * In::kHoldAhead + right * across + up * (low ? In::kHoldLow : In::kHoldUp);
+    const Vec hip = feet + right * (side * 13.0) + forward * 5.0 + up * (low ? 48.0 : 68.0);
+    const Vec item{j.start.x, j.start.y, j.start.z};
+    Vec goal = item + (hold - item) * now.lift;
+    if (now.stow > 0) goal = hold + (hip - hold) * now.stow;
+
+    // The hand takes hold as the reach brings it, then turns over to carry the thing palm up.
+    const Vec fingers = Pose::Unit(j.grip.fingers * (1.0 - now.lift) + Pose::Unit(forward - right * (0.25 * side)) * now.lift,
+        forward);
+    double over = Pose::AngleAbout(fingers, j.grip.palm, up);
+    if (std::abs(over) > 2.8) over = side * std::numbers::pi;  // turned the way a forearm turns
+    const Vec palm = Pose::Apply(Pose::AboutAxis(fingers, over * now.lift), Pose::Unit(Pose::Flat(j.grip.palm, fingers), up));
+
+    TakePose pose;
+    pose.arm = now.arm;
+    pose.side = j.side;
+    pose.x = goal.x;
+    pose.y = goal.y;
+    pose.z = goal.z;
+    pose.travel = now.stow;
+    pose.curl = now.curl;
+    pose.under = j.under;
+    pose.fingers = fingers;
+    pose.palm = palm;
+    pose.toward = std::atan2(item.x - at.x, item.y - at.y);
+    pose.twist = std::clamp(std::remainder(pose.toward - heading, 2.0 * std::numbers::pi), -1.0, 1.0) * (1.0 - now.lift) *
+        (low ? 0.5 : 1.0);
+    pose.lean = BendFor(item.z - at.z, low) * wanted.bend * (1.0 - now.lift);
+    SetTakePose(pose);
+
+    // The model stays where it lies until the fingers close, and rides the hand from there.
+    const double out = j.doing == 1 ? from - j.t : j.t;
+    double pull = 1;
+    if (j.doing != 2)
+        pull = j.reaching ? In::Ease((out - (j.crouch ? In::kCrouch : 0.0) - In::kReach * 0.7) /
+                                (In::kReach * 0.3 + In::kGrip))
+                          : now.lift;
+    Vec middle = item;
+    if (const auto hand = TakingHand(); hand.known) {
+        const Vec wrist = j.wrist ? Ahead(hand.wrist, *j.wrist, 6.0) : hand.wrist;
+        j.wrist = hand.wrist;
+        middle = item + (wrist + hand.fingers * 6.0 + hand.palm * j.under - item) * pull;
+    }
+    if (pull > 0 || j.moved) {
+        if (!j.moved) SetAside(j, *node);
+        const Pose::Mat turn = Pose::Multiply(Pose::AboutAxis(up, j.view.spin * pull),
+            Pose::AboutAxis(right, j.view.tilt * pull));
+        MoveModel(j, *node, middle, turn);
+        j.moved = true;
+    }
+
+    InspectView view;
+    view.x = static_cast<float>(middle.x);
+    view.y = static_cast<float>(middle.y);
+    view.z = static_cast<float>(middle.z);
+    view.hx = static_cast<float>(hold.x);
+    view.hy = static_cast<float>(hold.y);
+    view.hz = static_cast<float>(hold.z);
+    view.heading = heading;
+    view.right = j.side > 0 ? In::kCameraRight : In::kCameraRight + In::kHoldRight - 4.0;
+    view.blend = now.lift * (1.0 - now.stow);
+    view.zoom = j.view.zoom;
+    looked = view;
+
+    if (held && j.doing == 0)
+        Hint(std::format("{{\"held\":{},\"equip\":{}}}", Quoted(ref->GetDisplayFullName()),
+            j.object && Equippable(*j.object) ? "true" : "false"));
+    else
+        Hint("null");
+}
+
 template <std::size_t Kind>
 bool Activated(RE::TESForm* base, RE::TESObjectREFR* ref, RE::TESObjectREFR* actor, RE::TESBoundObject* object,
     std::int32_t count) {
@@ -551,10 +922,25 @@ void InstallGrab() {
 void GrabContainerMenu() { screen = true; }
 
 bool Grabbing() { return job && !job->attract; }
+bool Inspecting() { return job && job->inspect; }
+bool InspectShowing() { return hintSent != "null"; }
+std::optional<InspectView> InspectCamera() { return looked; }
+
+void EndInspect() {
+    if (job && job->inspect) Drop(RE::PlayerCharacter::GetSingleton(), "a menu opened");
+    releasing = false;
+    gate.Reset();
+    Scintilla::Live::SetPadAway(false);
+    HoldBack(0, false);
+    Hint("null");
+}
 
 void GrabStep(RE::PlayerCharacter& player, float delta, bool menu) {
     WatchStep(player, delta, menu);
+    EquipStep(player, delta);
+    OfferStep(player, delta, menu);
     if (!job) return;
+    if (job->inspect) { InspectStep(player, delta, menu); return; }
     const auto ref = job->ref.get();
     if (!job->taken && (!ref || ref->IsDisabled() || ref->IsDeleted())) { End(&player); return; }
     if (job->rest) { RestStep(player, delta, menu); return; }
@@ -657,5 +1043,12 @@ void ResetGrab() {
     job.reset();
     SetTakePose({});
     watch = {};
+    looked.reset();
+    toEquip.reset();
+    gate.Reset();
+    releasing = false;
+    Scintilla::Live::SetPadAway(false);
+    HoldBack(0, false);
+    hintSent = "null";
 }
 }

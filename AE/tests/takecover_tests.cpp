@@ -160,6 +160,16 @@ int main() {
     for (int i = 0; i < 40 && did == Do::Nothing; ++i) did = p.Step(0.02, {.peek = true});
     Check(did == Do::SwitchBack && p.Now() == State::Out, "and they can still leave while out looking");
 
+    // Between standing and crouched: out, and in again.
+    Machine c;
+    c.Step(0.02, {.start = true});
+    for (int i = 0; i < 20 && c.Now() != State::Entering; ++i) c.Step(0.02, {.switched = true});
+    c.Step(0.02, {.taken = true});
+    Check(c.Step(0.02, {.taken = true, .stance = true}) == Do::Exit && c.Now() == State::Turning, "a change of height comes out");
+    Do back = Do::Nothing;
+    for (int i = 0; i < 40 && back == Do::Nothing; ++i) back = c.Step(0.02, {});
+    Check(back == Do::Enter && c.Now() == State::Entering, "and goes straight back in");
+
     // A wall running from 100 to the left to 60 to the right, and them 40 out from it.
     const Wall ends{0, 40, 0, -1, 60, 100};
     Check(CornerSide(ends, 0, 0, kCornerWalk) == 1, "the nearer corner is gone to");

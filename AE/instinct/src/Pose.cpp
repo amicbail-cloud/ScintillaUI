@@ -31,6 +31,8 @@ std::atomic<const RE::NiAVObject*> playerModel{nullptr};
 std::atomic<bool> limitHead{false}, limitNod{false};
 std::atomic<float> bodyYaw{0}, roll{0}, pitch{0}, lookYaw{0}, lookPitch{0};
 std::atomic<float> feet{0};
+std::atomic<float> placeX{0}, placeY{0};  // where the game has them
+constexpr double kHeadSettle = 1.5;  // after cover, before the head is ours again
 std::atomic<bool> upright{false}, itemNamed{false};  // for the note below
 // Each hand reaching for a wall, left then right: how far it has got, a point on the wall, the way into it, and how
 // much the wall is one ahead.
@@ -210,7 +212,12 @@ std::mutex coverGuard;
 std::optional<Scintilla::TakeCover::Wall> coverAgainst;
 
 // The cover animations are played wherever the character happens to stand, and the game will not let them stand right
-// against a wall. So the whole figure is drawn the rest of the way: until its nearest part touches, and off a corner.
+// against a wall. So the whole figure is drawn the rest of the way: until its body touches, and off a corner. Only the
+// amount is worked out here. The figure is moved as one by the step that leans it (Cover.cpp), so that the gun, and
+// anything else hung on a hand, comes with it. The forearms are not counted: in firing round a corner they reach past
+// it, and should.
+std::atomic<float> pressX{0}, pressY{0};
+
 void PressToWall(RE::BSFlattenedBoneTree& tree) {
     namespace TC = Scintilla::TakeCover;
     static TC::Spot shift;
@@ -221,15 +228,18 @@ void PressToWall(RE::BSFlattenedBoneTree& tree) {
         wall = coverAgainst;
     }
     TC::Spot want;
-    if (wall) {
-        static const RE::BSFixedString names[]{
-            "HEAD", "Chest", "Pelvis", "LArm_UpperArm", "RArm_UpperArm", "LArm_ForeArm1", "RArm_ForeArm1"};
-        constexpr double wide[]{6.5, 10.0, 9.0, 5.0, 5.0, 4.0, 4.0};
+    const auto* model = playerModel.load();
+    if (wall && model) {
+        static const RE::BSFixedString names[]{"HEAD", "Chest", "Pelvis", "LArm_UpperArm", "RArm_UpperArm"};
+        constexpr double wide[]{6.5, 10.0, 9.0, 5.0, 5.0};
+        // How far the figure has already been moved from where the game has it: taken back off the bones.
+        double movedX = model->world.translate.x - placeX.load(), movedY = model->world.translate.y - placeY.load();
+        if (std::hypot(movedX, movedY) > 2 * TC::kMostPress) movedX = movedY = 0;
         std::vector<TC::Part> parts;
-        for (int i = 0; i < 7; ++i)
+        for (int i = 0; i < 5; ++i)
             if (const int bone = Find(tree, names[i]); bone >= 0) {
                 const auto& at = tree.bone[bone].world.translate;
-                parts.push_back({at.x, at.y, wide[i]});
+                parts.push_back({at.x - movedX, at.y - movedY, wide[i]});
             }
         want = TC::Press(*wall, parts);
         if (++pressed == 90)
@@ -238,14 +248,9 @@ void PressToWall(RE::BSFlattenedBoneTree& tree) {
         pressed = 0;
     shift.x += (want.x - shift.x) * 0.15;
     shift.y += (want.y - shift.y) * 0.15;
-    if (std::hypot(shift.x, shift.y) < 0.05) return;
-    for (int i = 0; i < tree.boneCount; ++i) {
-        auto& world = tree.bone[i].world;
-        const RE::NiTransform was = world;
-        world.translate.x += static_cast<float>(shift.x);
-        world.translate.y += static_cast<float>(shift.y);
-        changed.push_back({i, was, world});
-    }
+    const bool none = std::hypot(shift.x, shift.y) < 0.05;
+    pressX = none ? 0.0F : static_cast<float>(shift.x);
+    pressY = none ? 0.0F : static_cast<float>(shift.y);
 }
 
 std::mutex takeGuard;
@@ -776,6 +781,11 @@ void ConfigurePose(bool leanOn, int headTracking, bool wallTouch, bool slopeLean
 void ConfigureBody(bool show) { shapesWanted = show; }
 
 void NoteCoverPose() { coverNote = 90; }
+std::pair<float, float> CoverPress() {
+    if (!playerModel.load()) return {0.0F, 0.0F};
+    return {pressX.load(), pressY.load()};
+}
+
 std::optional<double> CoverChest() {
     const double turned = chestTurn.load();
     if (turned > 10.0) return std::nullopt;
@@ -828,13 +838,18 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         player.interactingState == static_cast<RE::INTERACTING_STATE>(0) && !player.IsSwimming() &&
         !RE::PowerArmor::ActorInPowerArmor(player) && !RE::IsPlayerInDialogue();
     playerModel = able ? player.Get3D() : nullptr;
-    const bool covered = InCover() && !CoverPeeking();  // the cover animation's head and hands are left as they are
+    // The cover animation has the chest turned well round from the way they are turned, and coming out of it takes a
+    // moment: held to the heading meanwhile, the head is wrung round on the neck. So it is left be until that is done.
+    static double settling = 0;
+    const bool inCover = InCover() && !CoverPeeking();
+    settling = inCover ? kHeadSettle : std::max(0.0, settling - dt);
+    const bool covered = inCover || settling > 0;  // the cover animation's head and hands are left as they are
     {
         auto against = able ? CoverWall() : std::nullopt;
         std::scoped_lock lock{coverGuard};
         coverAgainst = against;
     }
-    limitHead = headMode != 0 && !covered;
+    limitHead = (headMode != 0 || Inspecting()) && !covered;
     limitNod = limitHead.load() && !FacingForAction();  // aiming poses the head itself
     const double yaw = player.data.angle.z;
     const auto& place = player.data.location;
@@ -856,9 +871,11 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
         grade = Approach(grade, footing ? std::clamp((place.z - lastPlace.z) / moved, -1.2, 1.2) : 0.0, 4.0, dt);
         if (slopeWanted && !player.IsSneaking() && !FacingForAction()) wantLean.pitch += SlopeLean(grade, speed);
         // Not while facing the camera to shoot: the game is already aiming the body there.
-        if (headMode != 0 && !FacingForAction() && !covered) {
+        if ((headMode != 0 || Inspecting()) && !FacingForAction() && !covered) {
             // Someone talking comes first, then what the prompt names, then (if curious) something passed by.
-            auto at = TalkerPoint(player, delta);
+            std::optional<RE::NiPoint3> at;
+            if (const auto item = InspectCamera()) at = RE::NiPoint3{item->x, item->y, item->z};  // what is in hand
+            if (!at) at = TalkerPoint(player, delta);
             if (!at) at = SelectedPoint(player);
             if (!at && headMode == 2) at = InterestPoint(player, delta);
             if (at) {
@@ -874,7 +891,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
                 if (std::isfinite(heading) && std::hypot(x, y) > 1e-5) wantLook = WantedLook(headHold, yaw, heading, down);
             }
             // Reaching has already tipped the whole back: only a small nod on top of it.
-            if (Grabbing()) wantLook.pitch = std::min(wantLook.pitch, 0.2);
+            if (Grabbing() && !Inspecting()) wantLook.pitch = std::min(wantLook.pitch, 0.2);
         }
     } else {
         lastSpeed = 0;
@@ -893,6 +910,8 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
     look.pitch = Approach(look.pitch, wantLook.pitch, 8.0, dt);
     bodyYaw = static_cast<float>(yaw);
     feet = static_cast<float>(place.z);
+    placeX = place.x;
+    placeY = place.y;
     upright = able && !player.IsSneaking() && !FacingForAction();
     itemNamed = SelectedPoint(player).has_value();
     roll = static_cast<float>(lean.roll);
@@ -904,6 +923,7 @@ void PoseStep(RE::PlayerCharacter& player, float delta, bool menu) {
 void ResetPose() {
     ResetBody();
     playerModel = nullptr;
+    pressX = pressY = 0;
     std::scoped_lock lock{guard};
     changed.clear();
     changedTree = nullptr;

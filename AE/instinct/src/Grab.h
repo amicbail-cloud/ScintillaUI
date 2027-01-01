@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 
 namespace RE {
 class PlayerCharacter;
@@ -14,6 +15,7 @@ struct GrabOptions {
     double bend = 1.0;   // of how far the back tips
     double reach = 1.0;         // how far off a thing can be, against the standard
     bool containers = true;     // a hand goes on a container or body as things are taken from it
+    bool inspect = true;        // the X button looks a loose item over
 };
 void ConfigureGrab(const GrabOptions& chosen);
 void InstallGrab();
@@ -21,4 +23,18 @@ void GrabStep(RE::PlayerCharacter& player, float delta, bool menu);  // once per
 void ResetGrab();
 void GrabContainerMenu();  // the container screen has opened
 bool Grabbing();  // by hand: an attracted thing does not count
+
+// Looking a loose item over. See InspectCore.h.
+bool Inspecting();         // one is in hand, or on its way there or back
+bool InspectShowing();     // the overlay is up for its hint
+struct InspectView {
+    float x = 0, y = 0, z = 0;     // the middle of the item, for the head
+    float hx = 0, hy = 0, hz = 0;  // where it is held up, for the camera
+    double heading = 0;            // the way they face
+    double right = 12;             // the camera stands this far to the right of it
+    double blend = 0;              // how far the camera has gone over, 0 to 1
+    double zoom = 1;            // of the standard distance
+};
+std::optional<InspectView> InspectCamera();
+void EndInspect();  // at once, as when a menu opens: put back, and the controller is the game's again
 }

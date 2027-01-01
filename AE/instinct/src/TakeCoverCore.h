@@ -247,6 +247,7 @@ struct Seen {
     bool switched = false;  // the animation set is the enemies'
     bool taken = false;     // the last Enter or Cross was accepted
     bool turn = false;      // to face the other way
+    bool stance = false;    // between standing and crouched
     bool crossed = false;   // and the figure has come round to it
     bool peek = false;      // leaning or aiming: out to look for as long as it lasts
 };
@@ -288,6 +289,8 @@ public:
             if (seen.leave) return Move(State::Leaving, Do::Exit);
             if (seen.peek) return Move(State::Peeking, Do::Exit);
             if (seen.turn) return Move(State::Crossing, Do::Cross);
+            // The graph is not asked to change height in place: out, and in again at the other one.
+            if (seen.stance) return Move(State::Turning, Do::Exit);
             return Do::Nothing;
         case State::Crossing:
             if (seen.leave) return Move(State::Leaving, Do::Exit);

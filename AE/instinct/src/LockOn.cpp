@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "InspectCore.h"
 #include "LockOn.h"
 #include "Damage.h"
 #include "Spot.h"
@@ -150,7 +151,7 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !areaShowing && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+    if (!InspectShowing() && gone && !areaShowing && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
         api->Hide(g_view);  // numbers and circles outlast the lock
 }
 
@@ -903,7 +904,7 @@ void ShowArea() {
     at = now;
     if (areaShowing) api->Show(g_view);
     api->InteropCall(g_view, "hudArea", next.c_str());
-    if (went && !markerShown && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+    if (!InspectShowing() && went && !markerShown && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
         api->Hide(g_view);
 }
 
@@ -1174,6 +1175,7 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
 // The chosen shoulder is applied once the game has placed its third-person camera: the camera's node is moved straight
 // across, after the game's own framing and wall checks, without touching where it looks.
+constexpr double kCoverReach = 120.0, kChestUp = 85.0;  // until one is seen in the open; and where to measure to
 using CameraFn = void (*)(RE::ThirdPersonState*, RE::BSTSmartPointer<RE::TESCameraState>&);
 REL::Relocation<CameraFn> cameraOriginal;
 RE::NiPoint3 gamePlace, ourPlace;  // where the game had the camera, and where it was last moved to
@@ -1200,7 +1202,8 @@ void ShiftCamera() {
     const auto now = std::chrono::steady_clock::now();
     const double step = std::clamp(std::chrono::duration<double>(now - last).count(), 0.0, 0.1);
     last = now;
-    const bool atEase = relaxedPull > 0 && !wasAiming && !held.id && !FacingForAction() && !Anchored() &&
+    const bool covering = InCover();
+    const bool atEase = relaxedPull > 0 && !covering && !wasAiming && !held.id && !FacingForAction() && !Anchored() &&
         CurrentLean().blend <= 0;
     relaxed += ((atEase ? 1.0 : 0.0) - relaxed) * Ease(atEase ? 3.0 : 9.0, step);
     if (relaxed < 0.005) relaxed = 0;
@@ -1240,12 +1243,60 @@ void ShiftCamera() {
         const double there = lean.side * (across + std::abs(lean.offset));
         shift += (there - (side + shift)) * lean.blend;
     }
-    const bool moving = shift != 0.0 || back.x != 0 || back.y != 0 || back.z != 0;
+    // By a wall the game brings the camera right in, and moved across from there they are left behind it. So in cover
+    // it is held about as far from them as it stands when they aim or lean in the open.
+    static double openReach = kCoverReach, extra = 0;
+    {
+        const auto& ahead = view->worldToCam[3];
+        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
+        double want = 0;
+        if (along > 1e-5) {
+            const RE::NiPoint3 unit{static_cast<float>(ahead[0] / along), static_cast<float>(ahead[1] / along),
+                static_cast<float>(ahead[2] / along)};
+            const RE::NiPoint3 across{gamePlace.x + static_cast<float>(x / length * shift),
+                gamePlace.y + static_cast<float>(y / length * shift), gamePlace.z};
+            const auto& at = player->data.location;
+            const double reach = (at.x - across.x) * unit.x + (at.y - across.y) * unit.y +
+                (at.z + kChestUp - across.z) * unit.z;
+            if (!covering && (wasAiming || Anchored()) && reach > 60 && reach < 250)
+                openReach += (reach - openReach) * Ease(4.0, step);
+            if (covering) {
+                want = std::clamp(openReach - reach, 0.0, 160.0);
+                const auto to = across - unit * static_cast<float>(want + 15);
+                if (want > 0)
+                    if (const auto wall = WallDistance(*player, across, to)) want = std::clamp(*wall - 15.0, 0.0, want);
+            }
+            extra += (want - extra) * Ease(8.0, step);
+            if (extra < 0.5) extra = 0;
+            if (extra > 0) back = back - unit * static_cast<float>(extra);
+        }
+    }
+    const auto item = InspectCamera();
+    const bool looking = item && item->blend > 0;
+    const bool moving = looking || shift != 0.0 || back.x != 0 || back.y != 0 || back.z != 0;
     if (!moving && !placed) return;
     ourPlace = gamePlace;
     ourPlace.x += static_cast<float>(x / length * shift) + back.x;
     ourPlace.y += static_cast<float>(y / length * shift) + back.y;
     ourPlace.z += back.z;
+    // Looking an item over: the camera goes over the shoulder to where it is held, looking the way it already was.
+    if (looking) {
+        const auto& ahead = view->worldToCam[3];
+        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
+        if (along > 1e-5) {
+            const RE::NiPoint3 hold{item->hx, item->hy, item->hz};
+            const double away = Scintilla::Inspect::kCameraBack * item->zoom;
+            RE::NiPoint3 there{
+                static_cast<float>(hold.x - ahead[0] / along * away + x / length * item->right),
+                static_cast<float>(hold.y - ahead[1] / along * away + y / length * item->right),
+                static_cast<float>(hold.z - ahead[2] / along * away + Scintilla::Inspect::kCameraUp)};
+            const auto off = there - hold;
+            const double far = std::hypot(off.x, off.y, off.z);
+            if (const auto wall = WallDistance(*player, hold, there); wall && far > 1 && *wall < far)
+                there = hold + off * static_cast<float>(std::max(*wall - 8.0, 20.0) / far);
+            ourPlace = ourPlace + (there - ourPlace) * static_cast<float>(item->blend);
+        }
+    }
     root->local.translate = ourPlace;
     placed = moving;
     RE::NiUpdateData update;
@@ -1269,11 +1320,11 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     if (player) Guard([&] {
         MenuStep();
         const bool menu = BlockingMenu();
-        CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
-        TakeCoverStep(*player, delta, menu, Mask(binds.swap));
+        CoverStep(*player, delta, menu || Inspecting(), (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
+        TakeCoverStep(*player, delta, menu || Inspecting(), Mask(binds.swap));
         PoseStep(*player, delta, menu);
         GrabStep(*player, delta, menu);
-        SelectStep(*player, delta, menu);
+        SelectStep(*player, delta, menu || Inspecting());
         DamageStep();
         SpotStep(*player, menu);
     });
@@ -1306,6 +1357,13 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 bool MarkerShowing() { return markerShown || areaShowing; }
 std::uint32_t LockedTarget() { return held.id; }
 bool HoldingGun(RE::PlayerCharacter& player) { return ReadGun(player).weapon != nullptr; }
+bool AutomaticGun(RE::PlayerCharacter& player) {
+    const auto gun = ReadGun(player);
+    if (!gun.weapon) return false;
+    const auto flags = gun.instance ? gun.instance->flags : gun.weapon->weaponData.flags;
+    return (static_cast<std::uint32_t>(flags.underlying()) &
+        static_cast<std::uint32_t>(RE::WEAPON_FLAGS::kAutomatic)) != 0;
+}
 
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
@@ -1412,6 +1470,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     grabbing.speed = std::clamp(choice("iGrabSpeed", 100), 50, 200) / 100.0;
     grabbing.bend = std::clamp(choice("iGrabBend", 100), 50, 200) / 100.0;
     grabbing.containers = choice("bHandOnContainers", 1) != 0;
+    grabbing.inspect = choice("bInspect", 1) != 0;
     ConfigureGrab(grabbing);
     SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);

@@ -20,4 +20,7 @@ CoverLean CurrentLean();
 void ShiftBody();  // after the camera update each frame: moves and tilts the drawn character
 void ResetCover();
 void BlinkAim(bool on);  // the game is told the aim is let go, for a moment
+void PulseFire(bool on);  // a held trigger is given to the game as one pull after another, for single shots
+// Buttons the game is not to see, and with them the sticks and triggers. Nothing and false gives it all back.
+void HoldBack(unsigned buttons, bool sticks);
 }

@@ -507,7 +507,7 @@
           "id": "bSectionTakeCover:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Hold the action button (A, or E) by a wall or something low to take cover with the game's own cover animations. Near a corner you go to it and face it. Push the stick left or right, or press the shoulder swap button, to face the other way. Hold the lean button or aim to peek round the corner or over low cover; letting go puts you back. Fire by a corner without aiming to shoot round it blind. Hold the action button or pull the stick away from the wall to come out; firing away from a corner also brings you out.",
+          "help": "Hold the action button (A, or E) by a wall or something low to take cover with the game's own cover animations. Near a corner you go to it and face it. Push the stick left or right, or press the shoulder swap button, to face the other way. Press the crouch button to get down or stand up without leaving cover. Hold the lean button or aim to peek round the corner or over low cover; letting go puts you back. Fire without aiming, by a corner or behind something low, to shoot blind: keep holding to keep firing. Hold the action button or pull the stick away from the wall to come out; firing behind tall cover away from a corner also brings you out.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -870,6 +870,15 @@
             "min": 50,
             "max": 200,
             "step": 10
+          }
+        },
+        {
+          "id": "bInspect:Main",
+          "text": "Inspect items (X)",
+          "type": "switcher",
+          "help": "Third person, out of a fight. Tap X on a loose item to hold it up and look it over: B puts it back, A keeps it, X equips it, the right stick turns it and the triggers move the camera. Hold X to put your weapon away as usual. You cannot reload while an item is on offer.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
           }
         },
         {

@@ -4,6 +4,7 @@
 #include "TakeCover.h"
 #include "PoseCore.h"
 #include "Live.h"
+#include "Pose.h"
 
 namespace Scintilla::Plugin {
 namespace {
@@ -28,6 +29,14 @@ bool stood = false;  // whether pushing up has stood them
 
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
 std::atomic<bool> holdAim{false}, blinkAim{false};
+// Held in blind fire, the game plays its automatic firing whatever the gun, so one that fires single shots is given
+// one pull at a time.
+std::atomic<bool> pulseFire{false};
+std::atomic<ULONGLONG> pulledAt{0};
+std::atomic<unsigned> heldBack{0}, heldTurn{0};
+std::atomic<bool> sticksBack{false};
+std::atomic<ULONGLONG> heldAt{0};  // holding lapses unless asked for again: a paused game must get its buttons back
+constexpr ULONGLONG kShotEvery = 450, kShotHeld = 90;  // milliseconds between pulls, and each pull
 struct GamePad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 using PadFn = DWORD(WINAPI*)(DWORD, GamePad*);
 PadFn padOriginal = nullptr, padExOriginal = nullptr;
@@ -40,9 +49,26 @@ DWORD Answer(PadFn read, DWORD index, GamePad* state) {
         state->lx = state->ly = 0;  // the stick leans, so the game must not walk with it; the crouch button still works
         state->packet += 0x40000000;  // a changed state has a changed number
     }
+    if (result == 0 && state && pulseFire.load() && state->rt > 30) {
+        const ULONGLONG now = GetTickCount64();
+        ULONGLONG since = pulledAt.load();
+        if (!since) pulledAt = since = now;
+        const bool let = (now - since) % kShotEvery >= kShotHeld;
+        if (let) state->rt = 0;
+        state->packet += static_cast<DWORD>((now - since) / kShotEvery * 2 + (let ? 1 : 0) + 1) << 16;
+    } else if (result == 0 && state && index == 0)
+        pulledAt = 0;
     if (result == 0 && state && blinkAim.load()) {
         state->lt = 0;
         state->packet += 0x20000000;
+    }
+    if (result == 0 && state && GetTickCount64() - heldAt.load() < 250) {  // last, so nothing above puts back what is held
+        state->buttons &= static_cast<WORD>(~heldBack.load());
+        if (sticksBack.load()) {
+            state->lt = state->rt = 0;
+            state->lx = state->ly = state->rx = state->ry = 0;
+        }
+        state->packet += heldTurn.load() * 0x00100000;  // the game looks again when what is held changes
     }
     return result;
 }
@@ -194,6 +220,12 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
 }
 
 void BlinkAim(bool on) { blinkAim = on; }
+void HoldBack(unsigned buttons, bool sticks) {
+    heldAt = GetTickCount64();
+    const bool changed = heldBack.exchange(buttons) != buttons;
+    if (sticksBack.exchange(sticks) != sticks || changed) ++heldTurn;
+}
+void PulseFire(bool on) { pulseFire = on; if (!on) pulledAt = 0; }
 bool Anchored() { return anchored; }
 bool StickHeldBack() { return padHooked; }
 bool LeanEnabled() { return wanted; }
@@ -209,7 +241,8 @@ void ShiftBody() {
     const RE::NiMatrix3 plain = moved == model && Same(model->local.rotate, ourTurn) ? gameTurn : model->local.rotate;
     if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
     const double amount = anchor.Amount();
-    if (amount == 0) {
+    const auto press = CoverPress();
+    if (amount == 0 && press.first == 0 && press.second == 0) {
         RestoreBody(model);
         return;
     }
@@ -226,7 +259,8 @@ void ShiftBody() {
     // The tilt carries the gun part of the way; the move makes up the rest.
     const double across = anchor.Side() * std::fmax(0.0, std::abs(anchor.Offset()) - std::abs(std::sin(tilt)) * height);
     const Vec by = Right(Way()) * across;
-    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
+    ourAt = {static_cast<float>(gameAt.x + by.x) + press.first, static_cast<float>(gameAt.y + by.y) + press.second,
+        gameAt.z};
     Mat stored{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];

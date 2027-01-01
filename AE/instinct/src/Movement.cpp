@@ -285,6 +285,18 @@ void HookRunning(RE::PlayerCharacter& player, RE::PlayerControls& controls) {
 
 }
 
+// Only the heading: the camera stays exactly where it is, pitch and all.
+void FaceView(RE::PlayerCharacter& player) {
+    const auto heading = CameraHeading();
+    if (!heading) return;
+    player.data.angle.z = static_cast<float>(*heading);
+    if (auto* state = ThirdPersonView(); state && !Orbiting(state)) {
+        state->freeRotation.x = 0;
+        state->targetYaw = state->currentYaw = player.data.angle.z;
+    }
+    player.Update3DPosition(false);
+}
+
 void KeepView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, const Scintilla::Live::PadAim& pad, double dt) {
     if (keep.left <= 0) return;
     keep.left -= dt;

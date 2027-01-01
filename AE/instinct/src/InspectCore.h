@@ -1,0 +1,111 @@
+#pragma once
+// Looking a loose item over: how the button is shared with the game, how the motion runs and where the camera goes.
+// Plain maths, no game types. The idea follows the Skyrim mod Item Inspection by W1terr; the code is our own.
+#include <algorithm>
+
+namespace Scintilla::Inspect {
+
+// The inspect button also reloads (a tap) and puts the weapon away (a hold). With an item on offer a tap is ours, so
+// the game is not shown the button; held down it is handed on, and the game sees it pressed from then.
+inline constexpr double kTap = 0.35;
+
+class Gate {
+public:
+    struct Seen {
+        bool keep = false;    // the button is not to be shown to the game
+        bool tapped = false;  // inspect now
+    };
+    Seen Step(bool down, bool armed, double dt) {
+        const bool pressed = down && !was;
+        was = down;
+        if (state == State::Idle) {
+            if (pressed && armed) {
+                state = State::Waiting;
+                held = 0;
+            } else if (down)
+                state = State::Theirs;  // already down when the item came up: leave it with the game
+        } else if (state == State::Waiting) {
+            if (!down) {
+                state = State::Idle;
+                return {armed, armed};
+            }
+            held += dt;
+            if (held >= kTap) state = State::Theirs;
+        } else if (!down)
+            state = State::Idle;
+        return {state == State::Waiting || (state == State::Idle && armed), false};
+    }
+    void Reset() { *this = {}; }
+
+private:
+    enum class State { Idle, Waiting, Theirs };
+    State state = State::Idle;
+    bool was = false;
+    double held = 0;
+};
+
+inline constexpr double kCrouch = 0.45, kReach = 0.55, kGrip = 0.15, kLift = 0.6;  // on the way out
+inline constexpr double kStow = 0.6, kAway = 0.4;                                  // into the pack
+
+inline double Ease(double u) {
+    u = std::clamp(u, 0.0, 1.0);
+    return u * u * (3 - 2 * u);
+}
+
+struct Pose {
+    double arm = 0;   // 0 where the animation has it, 1 where we want it
+    double lift = 0;  // 0 with the hand at the item, 1 held up to be looked at
+    double stow = 0;  // 0 held up, 1 at the hip
+    double curl = 0;  // how closed the fingers are
+    bool done = false;
+};
+
+// `t` seconds after the button. `reaching` is false when the item is past the arm and flies to the hand instead.
+inline double HeldFrom(bool crouching, bool reaching) {
+    return reaching ? (crouching ? kCrouch : 0.0) + kReach + kGrip + kLift : kLift;
+}
+inline Pose Out(double t, bool crouching, bool reaching) {
+    if (!reaching) return {Ease(t / kLift), Ease(t / kLift), 0, 0.15 + 0.5 * Ease(t / kLift), false};
+    if (crouching) {
+        if (t < kCrouch) return {};
+        t -= kCrouch;
+    }
+    if (t < kReach) return {Ease(t / kReach), 0, 0, 0.15, false};
+    t -= kReach;
+    if (t < kGrip) return {1, 0, 0, 0.15 + 0.5 * Ease(t / kGrip), false};
+    t -= kGrip;
+    return {1, Ease(t / kLift), 0, 0.65, false};
+}
+// Put back: the way out, run backwards from being held.
+inline Pose Back(double t, bool crouching, bool reaching) {
+    const double from = HeldFrom(crouching, reaching);
+    if (t >= from) return {0, 0, 0, 0, true};
+    return Out(from - t, crouching, reaching);
+}
+// Kept: down to the hip, and the arm away.
+inline Pose Away(double t) {
+    if (t < kStow) return {1, 1, Ease(t / kStow), 0.8, false};
+    t -= kStow;
+    if (t < kAway) return {1 - Ease(t / kAway), 1, 1, 0.8 * (1 - Ease(t / kAway)), false};
+    return {0, 1, 1, 0, true};
+}
+
+// Where the camera stands from the item: back along the view, across to the right and up, in game units. Over the
+// right shoulder, so the character is to the left of what is looked at.
+inline constexpr double kCameraBack = 68.0, kCameraRight = 12.0, kCameraUp = 12.0;
+inline constexpr double kHoldAhead = 28.0, kHoldRight = 15.0, kHoldUp = 98.0, kHoldLow = 66.0;  // from the feet
+
+inline constexpr double kNearest = 0.6, kFarthest = 1.5, kZoomSpeed = 0.9, kSpinSpeed = 2.6, kTiltSpeed = 2.0,
+                        kTiltMost = 1.5;
+struct Turned {
+    double spin = 0, tilt = 0, zoom = 1.0;
+    // `x` and `y` are the right stick, `nearer` and `farther` the triggers.
+    void Step(double x, double y, bool nearer, bool farther, double dt) {
+        const auto past = [](double v) { return v > 0.2 ? (v - 0.2) / 0.8 : v < -0.2 ? (v + 0.2) / 0.8 : 0.0; };
+        spin += past(x) * kSpinSpeed * dt;
+        tilt = std::clamp(tilt + past(y) * kTiltSpeed * dt, -kTiltMost, kTiltMost);
+        zoom = std::clamp(zoom + ((farther ? 1.0 : 0.0) - (nearer ? 1.0 : 0.0)) * kZoomSpeed * dt, kNearest, kFarthest);
+    }
+};
+
+}

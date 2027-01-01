@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "Grab.h"
 #include "EnemyCard.h"
 #include "Damage.h"
 #include "LockOn.h"
@@ -101,7 +102,7 @@ void ClearDamage() {
     showingUntil = 0;
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudDamage", "null");
-    if (!MarkerShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+    if (!InspectShowing() && !MarkerShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
         api->Hide(g_view);
 }
 

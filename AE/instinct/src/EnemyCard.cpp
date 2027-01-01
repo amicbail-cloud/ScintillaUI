@@ -1,6 +1,7 @@
 // Reads what the game knows about the enemy locked on to, or under the crosshair, and hands it to the overlay as a
 // panel. It only reads. Every hostile close by is watched too, so "for 0:14" counts from when it started.
 #include "PluginState.h"
+#include "Grab.h"
 #include "EnemyCore.h"
 #include "EnemyCard.h"
 #include "LockOn.h"
@@ -266,7 +267,7 @@ void Put(const std::string& text) {
     if (text != sent) api->InteropCall(g_view, "hudEnemy", text.c_str());
     sent = text;
     up = !gone;
-    if (gone && !MarkerShowing() && !DamageShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);
+    if (!InspectShowing() && gone && !MarkerShowing() && !DamageShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);
 }
 
 void Update(RE::PlayerCharacter& player, double step) {

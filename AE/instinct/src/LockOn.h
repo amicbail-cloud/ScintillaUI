@@ -22,5 +22,6 @@ std::uint32_t LockedTarget();  // the form id of who is locked on to, or 0
 std::optional<double> SurfaceBeside(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to);
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to);
 // How far along the line the first wall is, game units; nothing if the whole line is clear. People do not count.
+bool AutomaticGun(RE::PlayerCharacter& player);  // holds the trigger to keep firing
 std::optional<double> WallDistance(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to);
 }

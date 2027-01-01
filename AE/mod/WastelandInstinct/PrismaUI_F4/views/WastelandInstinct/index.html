@@ -303,34 +303,47 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     if (!at) return;
     var w = 1920, h = stage.clientHeight || 1080, out = "";
     var p = function(x, y) { return (x * w).toFixed(1) + " " + (y * h).toFixed(1); };
-    // One element to each line: run together in a single path, the renderer draws solid wedges between them.
+    // No line is stroked by the renderer, which draws solid wedges where it should not: each is a thin block turned to
+    // lie along it, laid over the faces, which are only filled.
+    var rule = function(x1, y1, x2, y2, colour, thick, solid) {
+      var dx = x2 - x1, dy = y2 - y1, long = Math.sqrt(dx * dx + dy * dy);
+      if (!(long > 0.5) || long > 6000) return "";
+      return '<div style="position:absolute;left:' + x1.toFixed(1) + "px;top:" + (y1 - thick / 2).toFixed(1)
+        + "px;width:" + long.toFixed(1) + "px;height:" + thick + "px;border-radius:" + thick / 2 + "px;background:"
+        + colour + ";opacity:" + solid + ";transform-origin:0 50%;transform:rotate(" + Math.atan2(dy, dx).toFixed(4)
+        + 'rad)"></div>';
+    };
     var lines = function(list, colour, width, solid) {
       var out = "", i, l;
       for (i = 0; i < list.length; i++) {
         l = list[i];
-        out += '<line x1="' + (l[0] * w).toFixed(1) + '" y1="' + (l[1] * h).toFixed(1) + '" x2="' + (l[2] * w).toFixed(1)
-          + '" y2="' + (l[3] * h).toFixed(1) + '" stroke="' + colour + '" stroke-width="' + (width || 6)
-          + '" stroke-opacity="' + (solid || 1) + '" stroke-linecap="round"/>';
+        out += rule(l[0] * w, l[1] * h, l[2] * w, l[3] * h, colour, width || 6, solid || 1);
       }
       return out;
     };
+    var edges = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+    var fill = "", over = "";
     var box = function(c, colour) {
-      if (!c) return "";
-      // A path to each face, for the same reason as the lines.
-      var out = "", d, i, j, f;
+      if (!c) return;
+      var d, i, j, f, e;
       for (i = 0; i < faces.length; i++) {
         f = faces[i];
         d = "";
         for (j = 0; j < 4; j++) d += (j ? "L" : "M") + p(c[f[j] * 2], c[f[j] * 2 + 1]);
-        out += '<path d="' + d + 'Z" fill="' + colour + '" fill-opacity=".04" stroke="' + colour
-          + '" stroke-width="2" stroke-opacity=".9" stroke-linejoin="round"/>';
+        fill += '<path d="' + d + 'Z" fill="' + colour + '" fill-opacity=".04" stroke="none"/>';
       }
-      return out;
+      for (i = 0; i < edges.length; i++) {
+        e = edges[i];
+        over += rule(c[e[0] * 2] * w, c[e[0] * 2 + 1] * h, c[e[1] * 2] * w, c[e[1] * 2 + 1] * h, colour, 2, .9);
+      }
     };
-    out += box(at.s, "#46e06a") + box(at.c, "#3fa9ff") + lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
+    box(at.s, "#46e06a");
+    box(at.c, "#3fa9ff");
+    over += lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
     // The shapes the arms are kept out of, drawn finely so the body shows through.
-    out += lines(at.w || [], "#ffffff", 2, .75);
-    spots.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">' + out + "</svg>";
+    over += lines(at.w || [], "#ffffff", 2, .75);
+    spots.innerHTML = '<svg width="' + w + '" height="' + h + '" style="position:absolute;left:0;top:0">' + fill
+      + "</svg>" + over;
   };
 
   // The enemy panel: everything read about whoever is locked on to, or under the crosshair. Plain SVG in a system
@@ -431,6 +444,58 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     var top = Math.max(16, Math.min(150, h - card.tall * size - 16));
     enemy.innerHTML = '<svg width="1920" height="' + h + '" font-family="Segoe UI, sans-serif"><g transform="translate('
       + left.toFixed(1) + " " + top.toFixed(1) + ") scale(" + size + ')">' + card.body + '</g></svg>';
+  };
+
+  // Looking a loose item over: a hint under the item that offers it, and the buttons along the foot while it is held.
+  var inspect = null;
+  function inspectKey(letter, label) {
+    var row = document.createElement("span");
+    row.style.cssText = "display:inline-block;margin:0 14px;white-space:nowrap;vertical-align:middle";
+    var key = document.createElement("b");
+    key.textContent = letter;
+    key.style.cssText = "display:inline-block;min-width:34px;height:34px;line-height:33px;border-radius:17px;" +
+      "background:#f2e8c9;color:#14120d;font-size:20px;text-align:center;vertical-align:middle;padding:0 " +
+      (letter.length > 1 ? "8px" : "0");
+    var text = document.createElement("span");
+    text.textContent = label;
+    text.style.cssText = "display:inline-block;margin-left:9px;vertical-align:middle";
+    row.appendChild(key);
+    row.appendChild(text);
+    return row;
+  }
+  window.hudInspect = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!inspect) {
+      if (!at) return;
+      inspect = document.createElement("div");
+      inspect.id = "inspect";
+      stage.appendChild(inspect);
+    }
+    inspect.style.display = at ? "block" : "none";
+    while (inspect.firstChild) inspect.removeChild(inspect.firstChild);
+    if (!at) return;
+    var h = stage.clientHeight || 1080, box = document.createElement("div");
+    box.style.cssText = "position:absolute;transform:translate(-50%,0);padding:7px 6px 8px;border-radius:24px;" +
+      "background:rgba(20,18,13,.84);color:#f2e8c9;font-size:21px;white-space:nowrap;text-align:center;" +
+      "pointer-events:none;z-index:38";
+    if (at.held === undefined) {
+      box.style.left = (at.x * 1920).toFixed(1) + "px";
+      box.style.top = Math.min(at.y * h + 42, h - 70).toFixed(1) + "px";
+      box.appendChild(inspectKey("X", "Inspect"));
+    } else {
+      box.style.left = "960px";
+      box.style.top = (h - 200) + "px";
+      var name = document.createElement("div");
+      name.textContent = at.held;
+      name.style.cssText = "font-size:26px;font-weight:600;margin:2px 14px 9px";
+      box.appendChild(name);
+      box.appendChild(inspectKey("B", "Put back"));
+      box.appendChild(inspectKey("A", "Keep"));
+      if (at.equip) box.appendChild(inspectKey("X", "Equip"));
+      box.appendChild(inspectKey("RS", "Turn"));
+      box.appendChild(inspectKey("LT / RT", "Farther / closer"));
+    }
+    inspect.appendChild(box);
   };
 
   window.hudLock = function(data) {
