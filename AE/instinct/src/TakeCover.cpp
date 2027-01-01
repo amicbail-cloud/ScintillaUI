@@ -41,6 +41,7 @@ bool stoodCrouched = false, stickFree = false, fireWas = false, swapWas = false,
 bool walkingIn = false;
 bool low = false;  // the crouched animations: behind something low, or crouched when they took cover
 bool blind = false, crouchWas = false;
+bool lowSide = false;  // behind something low: out the side rather than over the top
 double restance = 0;  // out of cover: how long left to see they are standing or crouched as chosen
 double walked = 0;             // how long they have been brought towards the wall
 double drawing = 0;            // how long left to wait for the gun; above 0, cover follows when it is out
@@ -215,6 +216,32 @@ void CheckTag(RE::PlayerCharacter& player, double dt) {
     }
     static_cast<RE::BGSKeywordForm*>(npc)->AddKeyword(tag);
     spdlog::warn("Take cover: put the tag back directly ({})", Tagged(player) ? "done" : "failed");
+}
+
+// In low cover the signal that starts a shot is swapped for the one that goes the way the stick says.
+std::atomic<int> shotWay{0};  // 0 left alone, 1 over the top, 2 out the side
+using NotifyFn = bool (*)(RE::IAnimationGraphManagerHolder*, const RE::BSFixedString&);
+REL::Relocation<NotifyFn> notifyOriginal;
+bool Notify(RE::IAnimationGraphManagerHolder* holder, const RE::BSFixedString& event) {
+    const int way = shotWay.load();
+    const char* name = way ? event.c_str() : nullptr;
+    if (!name || !TC::Same(std::string_view{name}.substr(0, 6), "attack")) return notifyOriginal(holder, event);
+    const auto other = TC::OtherShot(name, way == 1);
+    const bool swapped = other && notifyOriginal(holder, RE::BSFixedString{other->data()});
+    const bool taken = swapped || notifyOriginal(holder, event);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 40)
+        spdlog::info("Take cover: shot signal {} in low cover, wanted {}: {}", name, way == 1 ? "over" : "the side",
+            swapped ? other->data() : taken ? "left as it was" : "refused");
+    return taken;
+}
+void HookShots(RE::PlayerCharacter& player) {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    auto* holder = static_cast<RE::IAnimationGraphManagerHolder*>(&player);
+    REL::Relocation<std::uintptr_t> table{ *reinterpret_cast<std::uintptr_t*>(holder) };
+    notifyOriginal = table.write_vfunc(0x1, Notify);
 }
 
 void Carry(RE::PlayerCharacter& player, TC::Do what) {
@@ -405,6 +432,7 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
         return;          // cover holds through a pause
     }
     CheckTag(player, dt);
+    HookShots(player);
 
     const auto pad = Scintilla::Live::ReadPadAim();
     const bool aim = pad.aim || Down(VK_RBUTTON), fire = pad.attack || Down(VK_LBUTTON);
@@ -457,6 +485,9 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
             TurnTo(player, std::atan2(side * found.RightX(), side * found.RightY()), dt);
 
         // The stick to either side faces them that way; the swap button faces them the other.
+        // Which way out of low cover is settled before they lean, and kept while they do.
+        if (!seen.peek || steps.Now() == TC::State::In)
+            lowSide = !found.tall && ByCorner() && TC::OutTheSide(push.right, push.away, side);
         const int way = push.right > 0 ? 1 : -1;
         const bool flick = over.Step(dt, stickFree && std::abs(push.right) > 0.6 &&
             std::abs(push.right) > std::abs(push.away) && way != side);
@@ -483,7 +514,7 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     Hold(player, dt);
     const auto now = steps.Now();
     // Behind something low, looking out is looking over it: up, once the cover animation has begun to let go.
-    if (now == TC::State::Peeking && !found.tall && steps.Time() > kRiseAfter) Crouch(player, false);
+    if (now == TC::State::Peeking && !found.tall && !lowSide && steps.Time() > kRiseAfter) Crouch(player, false);
     if (was == TC::State::Entering && now == TC::State::In) {
         Note(player, "in cover");
         NoteCoverPose();
@@ -499,6 +530,7 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     }
     if (now == TC::State::Out) taken = false;
     blind = now == TC::State::In && !seen.peek && (ByCorner() || !found.tall) && HoldingGun(player);
+    shotWay = now == TC::State::In && !found.tall ? (lowSide ? 2 : 1) : 0;
     const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
     PulseFire(blind && !AutomaticGun(player), gun == RE::GUN_STATE::kFire || gun == RE::GUN_STATE::kFireSighted);
 }
@@ -510,8 +542,8 @@ bool CoverBlindFire() { return blind; }
 std::optional<CoverPeek> PeekLean() {
     if (!InCover()) return std::nullopt;
     const double toWall = std::atan2(-found.nx, -found.ny);
-    // Behind something low they look over it, not round it: they are stood up for that in the step.
-    if (!found.tall) return CoverPeek{0, toWall};
+    // Behind something low they look over it, stood up for that in the step, or out the side the stick is held.
+    if (!found.tall) return CoverPeek{lowSide ? static_cast<double>(side) : 0.0, toWall};
     if (ByCorner()) return CoverPeek{static_cast<double>(side), toWall};
     return std::nullopt;
 }
@@ -528,6 +560,8 @@ void ResetTakeCover() {
     taken = walkingIn = blind = crouchWas = false;
     drawing = restance = 0;
     PulseFire(false);
+    shotWay = 0;
+    lowSide = false;
     checkTag = -1;
 }
 }

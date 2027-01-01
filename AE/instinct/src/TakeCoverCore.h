@@ -6,6 +6,8 @@
 // them back. By a corner the trigger alone fires round it unseen. The idea of borrowing the enemies' set is from Tactical Cover for Starfield by Dovahkiin Daddy; the code
 // here is our own.
 // Plain logic, no game types. Headings are clockwise from north, as the game has them.
+#include <string_view>
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -338,6 +340,30 @@ private:
     double time_ = 0;
     int tries_ = 0;
 };
+
+// Behind something low: the stick held out towards the corner they face takes them out that side. Up, or resting,
+// takes them over the top. `right` and `away` are the stick as the wall sees it, and `side` the way they face.
+inline bool OutTheSide(double right, double away, int side) {
+    return right * side > 0.5 && std::abs(right) >= -away;
+}
+
+// The game's names for its signals are the same whatever the capitals.
+inline bool Same(std::string_view a, std::string_view b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+        const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+        return low(x) == low(y);
+    });
+}
+
+// The game fires from low cover round the side or over the top according to which of two signals starts the shot.
+// The signal to send in place of `event`, if the other one is wanted.
+inline std::optional<std::string_view> OtherShot(std::string_view event, bool over) {
+    constexpr std::array<std::array<std::string_view, 2>, 2> kShots{
+        {{"attackStart", "attackStartOver"}, {"attackStartAuto", "attackStartAutoOver"}}};
+    for (const auto& shot : kShots)
+        if (Same(event, shot[over ? 0 : 1])) return shot[over ? 1 : 0];
+    return std::nullopt;
+}
 
 // A held trigger for a gun that fires one shot at a pull. The game plays automatic fire for as long as it is held in
 // blind fire, so it is held until a shot has gone, let go for a moment, and pulled again. A quick pull is held on for

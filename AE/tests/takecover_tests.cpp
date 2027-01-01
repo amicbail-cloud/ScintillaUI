@@ -225,6 +225,17 @@ int main() {
         Check(shots >= 5, "a held trigger keeps firing");
     }
 
+    // Behind something low: out the side with the stick held that way, over the top otherwise.
+    Check(OutTheSide(-0.9, 0.0, -1) && OutTheSide(0.9, 0.1, 1), "held towards the corner, out that side");
+    Check(!OutTheSide(0.0, -0.9, 1) && !OutTheSide(0.0, 0.0, 1), "up or resting, over the top");
+    Check(!OutTheSide(0.6, -0.8, 1) && !OutTheSide(0.9, 0.0, -1), "mostly up, or the other way, is not out the side");
+    Check(OtherShot("attackStart", true) == "attackStartOver" && OtherShot("attackStartAuto", true) == "attackStartAutoOver",
+        "a side shot is turned into one over the top");
+    Check(OtherShot("attackStartOver", false) == "attackStart" && !OtherShot("attackStartOver", true),
+        "and back, and one already right is left alone");
+    Check(OtherShot("AttackStart", true) == "attackStartOver", "capitals make no difference");
+    Check(!OtherShot("attackRelease", true) && !OtherShot("sneakStart", false), "nothing else is touched");
+
     std::cout << passed << " passed, " << failed << " failed\n";
     return failed ? 1 : 0;
 }
