@@ -3,6 +3,7 @@
 #include "LockOn.h"
 #include "Damage.h"
 #include "Spot.h"
+#include "EnemyCard.h"
 #include "TakeCover.h"
 #include "Select.h"
 #include "Grab.h"
@@ -76,6 +77,7 @@ void Configure() {
     ConfigureLockOn(defaults, changes);
     ConfigureDamage(defaults, changes);
     ConfigureSpots(defaults, changes);
+    ConfigureEnemyCard(defaults, changes);
 }
 
 namespace {
@@ -114,6 +116,7 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
                     Later(RestorePick);
                     Later(ClearDamage);
                     Later(ClearSpots);
+                    Later(ClearEnemyCard);
                 }
         return RE::BSEventNotifyControl::kContinue;
     }

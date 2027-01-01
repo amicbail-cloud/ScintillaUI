@@ -1,6 +1,7 @@
 // Draws the doorway and hallway edges and the low cover found round the player, with a figure-sized box on the one being
 // looked at. Looking is spread over several frames; drawing is done every frame.
 #include "PluginState.h"
+#include "EnemyCard.h"
 #include "SpotCore.h"
 #include "Spot.h"
 #include "Body.h"
@@ -35,7 +36,7 @@ void Put(const std::string& text) {
     if (text != sent) api->InteropCall(g_view, "hudSpots", text.c_str());
     sent = text;
     up = !gone;
-    if (gone && !MarkerShowing() && !DamageShowing() && !CirclesShowing()) api->Hide(g_view);
+    if (gone && !MarkerShowing() && !DamageShowing() && !CirclesShowing() && !EnemyCardShowing()) api->Hide(g_view);
 }
 
 // From the world to shares of the screen. A line is cut where it passes behind the camera.

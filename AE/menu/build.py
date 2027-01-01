@@ -13,7 +13,7 @@ for line in (mcm / 'settings.ini').read_text(encoding='utf-8').splitlines():
         k, v = line.strip().split('=', 1)
         defaults[k] = int(v)
 short = {'Dynamic Aiming and Focus': 'Aiming', 'Fluid Movement and Camera': 'Movement', 'Lean Mode': 'Lean',
-         'Take Cover': 'Take cover', 'Cover Detection': 'Detection', 'Head Tracking and Presence': 'Head',
+         'Take Cover': 'Take cover', 'Information': 'Information', 'Head Tracking and Presence': 'Head',
          'Better Third Person Selection': 'Selection'}
 pages, used = [], {}
 for page in config['pages']:

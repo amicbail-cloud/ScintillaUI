@@ -2,6 +2,7 @@
 #include "LockOn.h"
 #include "Damage.h"
 #include "Spot.h"
+#include "EnemyCard.h"
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
@@ -148,7 +149,8 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !areaShowing && !DamageShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);  // numbers and circles outlast the lock
+    if (gone && !areaShowing && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+        api->Hide(g_view);  // numbers and circles outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -870,7 +872,8 @@ void ShowArea() {
     at = now;
     if (areaShowing) api->Show(g_view);
     api->InteropCall(g_view, "hudArea", next.c_str());
-    if (went && !markerShown && !DamageShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);
+    if (went && !markerShown && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+        api->Hide(g_view);
 }
 
 void Frame(RE::PlayerCharacter& player, double dt) {
@@ -1230,6 +1233,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         areaDrawn = 0;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
         ShowArea();
+        Guard([&] { EnemyCardStep(*player, delta, BlockingMenu()); });  // after the lock, so it follows it
         unsigned wanted = 0;
         // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
         if (enabled && aimingOn && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
@@ -1247,6 +1251,7 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
 }
 
 bool MarkerShowing() { return markerShown || areaShowing; }
+std::uint32_t LockedTarget() { return held.id; }
 
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
@@ -1387,6 +1392,7 @@ void ResetLockOn() {
     ResetGrab();
     ResetSelect();
     ResetSpots();
+    ResetEnemyCard();
     ResetScope();
     ResetEffects();
     ResetSituation();

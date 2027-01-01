@@ -529,17 +529,67 @@
       ]
     },
     {
-      "pageDisplayName": "Cover Detection",
+      "pageDisplayName": "Information",
       "content": [
         {
           "type": "section",
-          "text": "Cover Detection"
+          "text": "Enemy panel"
+        },
+        {
+          "id": "bEnemyPanel:Main",
+          "text": "Show the enemy panel",
+          "type": "switcher",
+          "help": "Everything the game knows about the enemy you are locked on to, or have under the crosshair: health, limbs, resistances, SPECIAL, temperament and what they are doing.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iEnemyPanelSide:Main",
+          "text": "Side of the screen",
+          "type": "dropdown",
+          "help": "The lock-on condition panel sits top right by default, so this starts on the left.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left",
+              "Right"
+            ]
+          }
+        },
+        {
+          "id": "iEnemyPanelSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through the panel behind the words is. 0 is solid.",
+          "valueOptions": {
+            "min": 0,
+            "max": 90,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iEnemyPanelSize:Main",
+          "text": "Size (%)",
+          "type": "slider",
+          "help": "How big the panel is.",
+          "valueOptions": {
+            "min": 60,
+            "max": 150,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Lean and cover lines"
         },
         {
           "id": "bSectionSpots:Main",
-          "text": "Turn this section on",
+          "text": "Show lean and cover lines",
           "type": "switcher",
-          "help": "Draws the places the game has found to take cover, so you can check they are right. It does not move your character.",
+          "help": "Draws the places the game has found to lean or take cover, so you can check they are right. Off hides every line and box below. It does not move your character.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

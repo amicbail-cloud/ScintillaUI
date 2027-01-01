@@ -14,6 +14,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
 void InstallLockOn();
 void ResetLockOn();
 bool MarkerShowing();
+std::uint32_t LockedTarget();  // the form id of who is locked on to, or 0
   // the player hit someone; safe on any thread
 // A clear line to a thing, past people and invisible volumes.
 // Distance to something solid and not alive, for a hand to rest on.

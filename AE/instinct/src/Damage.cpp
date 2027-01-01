@@ -1,4 +1,5 @@
 #include "PluginState.h"
+#include "EnemyCard.h"
 #include "Damage.h"
 #include "LockOn.h"
 #include "Select.h"
@@ -100,7 +101,8 @@ void ClearDamage() {
     showingUntil = 0;
     if (!domReady || !ViewValid()) return;
     api->InteropCall(g_view, "hudDamage", "null");
-    if (!MarkerShowing() && !CirclesShowing() && !SpotsShowing()) api->Hide(g_view);
+    if (!MarkerShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+        api->Hide(g_view);
 }
 
 void DamageStep() {

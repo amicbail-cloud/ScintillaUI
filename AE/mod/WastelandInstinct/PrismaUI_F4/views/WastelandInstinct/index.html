@@ -331,6 +331,106 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     spots.innerHTML = '<svg width="' + w + '" height="' + h + '" fill="none">' + out + "</svg>";
   };
 
+  // The enemy panel: everything read about whoever is locked on to, or under the crosshair. Plain SVG in a system
+  // face, like the condition panel, which the game's renderer draws properly.
+  var enemy = null, CARD = 560;
+  var TINT = { fight: "#ff7a66", search: "#f0a22c", calm: "#a9dcef", rest: "#d3b8f0", down: "#d9d4c3" };
+  function safe(words) { return String(words).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  var gauge = document.createElement("canvas").getContext("2d");
+  function wide(words, size, weight) {
+    gauge.font = (weight || 600) + " " + size + 'px "Segoe UI", sans-serif';
+    return gauge.measureText(String(words)).width;
+  }
+  function word(x, y, size, colour, words, anchor, weight) {
+    return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600) + '" fill="' + colour
+      + '" text-anchor="' + (anchor || "start") + '">' + words + '</text>';
+  }
+  // Words held to the room they have: drawn smaller first, and only then cut short.
+  function held(x, y, size, colour, words, room, anchor, weight) {
+    words = String(words);
+    var w = wide(words, size, weight);
+    if (w > room) size = Math.max(size * room / w, size * .68);
+    if (wide(words, size, weight) > room) {
+      while (words.length > 1 && wide(words + "\u2026", size, weight) > room) words = words.slice(0, -1);
+      words += "\u2026";
+    }
+    return word(x, y, size.toFixed(1), colour, safe(words), anchor, weight);
+  }
+  function enemyCard(c) {
+    var PAD = 18, END = CARD - PAD, INK = "#f4f1e6", DIM = "#c9c5b6", HURT = "#ffb59c";
+    var out = "", y = 44, i, x, each, v;
+    var room = CARD - 2 * PAD;
+    out += held(PAD, y, 36, INK, c.name.toUpperCase(), room - wide(c.m + " m", 24) - 18, "start", 700)
+      + word(END, y, 24, INK, c.m + " m", "end");
+    y += 30;
+    out += held(PAD, y, 21, DIM, c.sub, room - (c.locked ? wide("LOCKED", 19, 700) + 18 : 0));
+    if (c.locked) out += word(END, y, 19, "#f0a22c", "LOCKED", "end", 700);
+    y += 14;
+    var tint = TINT[c.kind] || TINT.calm;
+    out += '<rect x="' + PAD + '" y="' + y + '" width="' + (CARD - 2 * PAD) + '" height="66" fill="' + tint + '"/>';
+    out += held(PAD + 10, y + 29, 27, "#15140f", c.title, room - 20 - wide(c.since, 24, 700) - 18, "start", 700)
+      + word(END - 10, y + 29, 24, "#15140f", safe(c.since), "end", 700);
+    out += held(PAD + 10, y + 55, 20, "#15140f", c.note, room - 20 - (c.left ? wide(c.left, 20) + 18 : 0))
+      + word(END - 10, y + 55, 20, "#15140f", safe(c.left), "end");
+    y += 66 + 30;
+    if (c.max > 0) {
+      var from = PAD + 82, long = 300;
+      out += word(PAD, y, 21, INK, "Health") + word(END, y, 21, INK, c.hp + " / " + c.max, "end");
+      out += '<rect x="' + from + '" y="' + (y - 13) + '" width="' + long + '" height="13" fill="#ffffff" fill-opacity=".22"/>';
+      out += '<rect x="' + from + '" y="' + (y - 13) + '" width="' + (long * Math.max(0, Math.min(1, c.hp / c.max))).toFixed(1)
+        + '" height="13" fill="' + INK + '"/>';
+      y += 30;
+    }
+    each = (CARD - 2 * PAD) / Math.max(1, c.limbs.length);
+    for (i = 0; i < c.limbs.length; i++) {
+      x = PAD + each * (i + .5); v = c.limbs[i][1];
+      out += word(x, y, 18, DIM, safe(c.limbs[i][0]), "middle")
+        + word(x, y + 24, v ? 22 : 18, v === 0 ? HURT : INK, v === 0 ? "BROKEN" : v + "%", "middle", 700);
+    }
+    y += 58;
+    each = (CARD - 2 * PAD) / Math.max(1, c.res.length);
+    out += word(PAD, y - 2, 17, DIM, "RESISTANCE");
+    y += 22;
+    for (i = 0; i < c.res.length; i++)
+      out += word(PAD + each * i, y, 20, INK, safe(c.res[i][0]) + " " + c.res[i][1]);
+    y += 14;
+    out += '<rect x="' + PAD + '" y="' + y + '" width="' + (CARD - 2 * PAD) + '" height="1" fill="#ffffff" fill-opacity=".28"/>';
+    y += 24;
+    each = (CARD - 2 * PAD) / Math.max(1, c.special.length);
+    for (i = 0; i < c.special.length; i++) {
+      x = PAD + each * (i + .5);
+      out += word(x, y, 17, DIM, safe(c.special[i][0]), "middle") + word(x, y + 25, 23, INK, c.special[i][1], "middle", 700);
+    }
+    y += 38;
+    out += '<rect x="' + PAD + '" y="' + y + '" width="' + (CARD - 2 * PAD) + '" height="1" fill="#ffffff" fill-opacity=".28"/>';
+    y += 6;
+    for (i = 0; i < c.temper.length; i++) {
+      y += 30;
+      out += word(PAD, y, 20, DIM, safe(c.temper[i][0])) + word(PAD + 118, y, 21, INK, safe(c.temper[i][1]), "start", 700)
+        + word(END, y, 17, DIM, safe(c.temper[i][2]), "end");
+    }
+    y += 18;
+    return { tall: y, body: '<rect x="0" y="0" width="' + CARD + '" height="' + y + '" fill="#0c0c09" fill-opacity="'
+      + c.solid + '"/>' + out };
+  }
+  window.hudEnemy = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!enemy) {
+      if (!at) return;
+      enemy = document.createElement("div");
+      enemy.id = "enemy";
+      enemy.style.cssText = "position:absolute;left:0;top:0;width:1920px;pointer-events:none;z-index:35";
+      stage.appendChild(enemy);
+    }
+    enemy.style.display = at ? "block" : "none";
+    if (!at) return;
+    var card = enemyCard(at), size = at.size || 1, h = stage.clientHeight || 1080;
+    var left = at.right ? 1920 - 24 - CARD * size : 24;
+    var top = Math.max(16, Math.min(150, h - card.tall * size - 16));
+    enemy.innerHTML = '<svg width="1920" height="' + h + '" font-family="Segoe UI, sans-serif"><g transform="translate('
+      + left.toFixed(1) + " " + top.toFixed(1) + ") scale(" + size + ')">' + card.body + '</g></svg>';
+  };
+
   window.hudLock = function(data) {
     var at = typeof data === "string" ? JSON.parse(data) : data;
     if (!lockMark) {
