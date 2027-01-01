@@ -71,8 +71,6 @@ struct Job {
     bool gun = false, pistol = false;     // a gun is held rather than floated
     Scintilla::Inspect::GunTurn turning;  // how they have it turned
     double ready = 0;                     // how far it is turned and raised from where the animation has it
-    std::optional<Vec> hold;              // where the camera takes it to be
-    bool settled = false;
     // The physics taken off the model while it rides the hand, to go back on.
     std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, RE::NiPointer<RE::NiCollisionObject>>> physics;
 };
@@ -906,24 +904,22 @@ void HeldGunStep(RE::PlayerCharacter& player, Job& j, const Scintilla::Live::Pad
         }
     }
     const double s = In::Ease(j.ready);
-    SetGunPose({s, j.turning.roll, j.turning.tip, j.pistol});
-
-    // The camera settles on it once, so that their breathing does not carry the view about.
+    // Held where a floating item would be, and seen by the same camera.
     const auto& at = player.data.location;
     const double heading = player.data.angle.z;
-    const Vec about = Vec{at.x, at.y, at.z + (player.IsSneaking() ? 66.0 : 96.0)} +
-        Pose::Forward(heading) * In::kGunAhead + Pose::Right(heading) * In::kGunRight;
-    if (!j.hold) j.hold = about;
-    if (const auto spot = HeldGunSpot(); spot && !j.settled) {
-        j.hold = *j.hold + (*spot - *j.hold) * (1 - std::exp(-6 * dt));
-        j.settled = j.ready >= 1 && std::hypot(spot->x - j.hold->x, spot->y - j.hold->y, spot->z - j.hold->z) < 1.0;
-    }
+    const Vec spot = Vec{at.x, at.y, at.z + (player.IsSneaking() ? In::kHoldLow : In::kHoldUp)} +
+        Pose::Forward(heading) * In::kHoldAhead + Pose::Right(heading) * In::kHoldRight;
+    SetGunPose({s, j.turning.roll, j.turning.tip, j.pistol, spot});
+
     InspectView view;
-    view.x = view.hx = static_cast<float>(j.hold->x);
-    view.y = view.hy = static_cast<float>(j.hold->y);
-    view.z = view.hz = static_cast<float>(j.hold->z);
+    view.x = view.hx = static_cast<float>(spot.x);
+    view.y = view.hy = static_cast<float>(spot.y);
+    view.z = view.hz = static_cast<float>(spot.z);
     view.heading = heading;
-    view.right = In::kShowRight;
+    view.right = wanted.camera.right;
+    view.back = wanted.camera.back;
+    view.up = wanted.camera.up;
+    view.tilt = wanted.camera.tilt;
     view.blend = j.doing == 0 ? In::Ease(j.t / 0.6) : std::min(In::Ease(j.t / 0.6), s);
     view.zoom = j.view.zoom;
     looked = view;
@@ -1059,7 +1055,10 @@ void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     view.hy = static_cast<float>(hold.y);
     view.hz = static_cast<float>(hold.z + rise);  // and the camera goes up with it
     view.heading = heading;
-    view.right = j.side > 0 ? In::kCameraRight : In::kCameraRight + In::kHoldRight - 4.0;
+    view.right = wanted.camera.right + (j.side > 0 ? 0.0 : In::kHoldRight - 4.0);
+    view.back = wanted.camera.back;
+    view.up = wanted.camera.up;
+    view.tilt = wanted.camera.tilt;
     view.blend = now.lift * (1.0 - now.stow);
     view.zoom = j.view.zoom;
     looked = view;
@@ -1161,10 +1160,6 @@ void GrabContainerMenu() { screen = true; }
 bool Grabbing() { return job && !job->attract; }
 bool Inspecting() { return job && job->inspect; }
 bool ItemOnOffer() { return onOffer; }
-std::optional<double> GunViewWanted() {
-    if (!job || !job->inspect || !job->gun) return std::nullopt;
-    return job->doing == 0 ? 1.0 : 0.0;
-}
 bool InspectShowing() { return hintSent != "null"; }
 std::optional<InspectView> InspectCamera() { return looked; }
 

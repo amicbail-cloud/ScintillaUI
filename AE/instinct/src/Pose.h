@@ -41,11 +41,10 @@ std::optional<double> CoverChest();  // in cover, which way the chest is turned 
 struct GunPose {
     double blend = 0;           // 0 as the animation has it, 1 turned and raised as asked
     double roll = 0, tip = 0;   // over about the barrel, and the muzzle up
-    bool pistol = false;        // held up further, having one hand under it
+    bool pistol = false;        // smaller, its middle nearer the grip
+    Scintilla::Pose::Vec spot{};  // where its middle is to be, in the world
 };
 void SetGunPose(const GunPose& pose);
-// About where the middle of the held gun is, in the world.
-std::optional<Scintilla::Pose::Vec> HeldGunSpot();
 
 struct HandSpot {
     bool known = false;

@@ -68,8 +68,8 @@ std::optional<double> CameraHeading() {
     return std::atan2(-y, x);
 }
 
-// Looking an item over, the view is ours to take round it whether or not the weapon is out. As it was, to go back to.
-struct { bool on = false; RE::NiPoint2 saved{}, start{}; double there = 0; } around;  // the camera gone to their side
+// Looking an item over, the view is ours whether or not the weapon is out. As it was, to go back to.
+struct { bool on = false; RE::NiPoint2 saved{}, start{}; float pitch = 0; } around;  // the camera brought behind them
 
 bool Orbiting(const RE::ThirdPersonState* state) {
     return (mode == Mode::Free || Pinned() || around.on) && state && state == ThirdPersonView() && !state->ironSights;
@@ -385,28 +385,30 @@ void InstallMovement() {
     spdlog::info("Movement: ready");
 }
 
-// A gun held up to be looked at is in front of them, where the camera behind cannot see it: it goes round to their
-// right side while they have it, and back after. They stay facing as they were.
-void GunView(RE::PlayerCharacter& player, RE::ThirdPersonState* state, double dt) {
-    const auto wanted = GunViewWanted();
-    const bool on = state && wanted;
+// Looking an item over, the view comes round behind them and down to a set angle, going over as the camera does and
+// coming back with it. Only the heading of the free view is used; up and down is their aim's own pitch, as it is for
+// the lock-on. An offset left on top of it was fed back by the game with a weapon out, and ran away to the sky.
+void InspectLook(RE::PlayerCharacter& player, RE::ThirdPersonState* state) {
+    const auto look = InspectCamera();
+    const bool on = state && look && look->blend > 0;
     if (on && !around.on) {
         const auto heading = CameraHeading();
         if (!heading) return;
-        around = {true, mode == Mode::Free ? orbit : state->freeRotation, {}, 0};
-        around.start = {static_cast<float>(*heading), around.saved.y};
+        around = {true, mode == Mode::Free ? orbit : state->freeRotation, {}, player.data.angle.x};
+        around.start = {static_cast<float>(*heading), player.data.angle.x + around.saved.y};
         anchorYaw = player.data.angle.z;
         reseed = 2;
     }
     if (on) {
-        around.there += (*wanted - around.there) * (1 - std::exp(-(*wanted > 0 ? 5.0 : 11.0) * dt));
-        orbit = {static_cast<float>(around.start.x - Scintilla::Inspect::kShowRound * around.there),
-            static_cast<float>(around.start.y + (Scintilla::Inspect::kShowPitch - around.start.y) * around.there)};
+        const double there = std::clamp(look->blend, 0.0, 1.0);
+        orbit = {static_cast<float>(around.start.x + WrapAngle(player.data.angle.z - around.start.x) * there), 0.0F};
+        player.data.angle.x = static_cast<float>(around.start.y + (look->tilt - around.start.y) * there);
         keep.left = 0;
         if (reseed == 0) state->freeRotation = orbit;
     } else if (around.on) {
         around.on = false;
         orbit = around.saved;
+        player.data.angle.x = around.pitch;
         if (!state) return;
         if (mode == Mode::Free || player.weaponState == RE::WEAPON_STATE::kSheathed) {
             state->freeRotation = orbit;
@@ -512,7 +514,7 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
     }
     frozen = Forced(player);
     walking = controls && s.thirdPerson && s.able && !s.weaponOut && !frozen;
-    GunView(player, state, dt);
+    InspectLook(player, state);
     if (mode != Mode::Free) {
         follow.quiet = 0;
         leftAt = orbit;
@@ -540,6 +542,7 @@ bool FacingForAction() { return mode == Mode::Strafe; }
 
 void ResetMovement() {
     Restore();
+    around = {};
     mode = Mode::Off;
     reseed = 0;
     keep.left = 0;

@@ -831,9 +831,57 @@
           "id": "bInspectGuns:Main",
           "text": "Hold guns when inspecting",
           "type": "switcher",
-          "help": "Your character takes a gun up and holds it, and the camera goes round to their side: the right stick turns it over and tips the muzzle. They hold a copy, handed back at once; the gun in the world is yours only if you keep it. Off floats guns like other things.",
+          "help": "Your character takes a gun up and holds it where other items float, seen by the same camera: the right stick turns it over and tips the muzzle. They hold a copy, handed back at once; the gun in the world is yours only if you keep it. Off floats guns like other things.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iInspectBack:Main",
+          "text": "Camera distance",
+          "type": "slider",
+          "help": "How far back the camera stands while inspecting. It stays where you set it.",
+          "valueOptions": {
+            "min": 60,
+            "max": 180,
+            "step": 2,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iInspectRight:Main",
+          "text": "Camera to the right",
+          "type": "slider",
+          "help": "How far the camera sits to the right of what you are looking at. Higher puts the item and your character further left.",
+          "valueOptions": {
+            "min": -10,
+            "max": 60,
+            "step": 2,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iInspectUp:Main",
+          "text": "Camera height",
+          "type": "slider",
+          "help": "How far above what you are looking at the camera sits.",
+          "valueOptions": {
+            "min": -20,
+            "max": 60,
+            "step": 2,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iInspectTilt:Main",
+          "text": "Camera tilt down",
+          "type": "slider",
+          "help": "How far the camera looks down, in degrees.",
+          "valueOptions": {
+            "min": -10,
+            "max": 45,
+            "step": 1,
+            "sourceType": "ModSettingInt"
           }
         },
         {

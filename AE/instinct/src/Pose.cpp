@@ -1,5 +1,6 @@
 #include "PluginState.h"
 #include "Pose.h"
+#include "InspectCore.h"
 #include "GrabCore.h"
 #include "Movement.h"
 #include "Select.h"
@@ -264,7 +265,6 @@ std::mutex takeGuard;
 TakePose taking;
 HandSpot takingHand;
 GunPose gunPose;                   // under takeGuard
-std::optional<Vec> gunSpot;        // under takeGuard
 
 // The bones of one arm, left then right.
 enum { kUpper, kFore, kTwist, kOuterTwist, kHand, kThumb, kIndex, kMiddle, kLittle, kCount };
@@ -466,7 +466,6 @@ void TurnGun(RE::BSFlattenedBoneTree& tree, double heading) {
     {
         std::scoped_lock lock{takeGuard};
         g = gunPose;
-        gunSpot.reset();
     }
     if (g.blend < 0.01) { memories[0] = memories[1] = {}; return; }
     static const RE::BSFixedString weapon{"WEAPON"}, neck{"Neck"}, head{"HEAD"};
@@ -483,10 +482,18 @@ void TurnGun(RE::BSFlattenedBoneTree& tree, double heading) {
     const Vec from = Read(tree.bone[gun].world.translate);
     const Vec barrel = Unit(Apply(before, {0, 1, 0}), forward);
     const Vec pivot = from + barrel * (g.pistol ? 5.0 : 12.0);
-    const Vec lift = (up * (g.pistol ? 20.0 : 9.0) + forward * (g.pistol ? 5.0 : 2.0)) * s;
-    const Vec across = Unit(Cross(up, barrel), Right(heading));
-    const double raise = Apply(AboutAxis(across, 0.3), barrel).z < barrel.z ? -1.0 : 1.0;  // which way turns the muzzle up
-    const Mat turn = Multiply(AboutAxis(across, raise * g.tip * s), AboutAxis(barrel, g.roll * s));
+    const Vec lift = (g.spot - pivot) * s;
+    // The muzzle is taken across them to their left, then turned as they ask.
+    const Vec want = Unit(forward * std::cos(Scintilla::Inspect::kGunAcross) - Right(heading) * std::sin(Scintilla::Inspect::kGunAcross), forward);
+    const Vec hinge = Unit(Cross(barrel, want), up);
+    const double apart = std::atan2(Length(Cross(barrel, want)), Dot(barrel, want));
+    const double way =
+        Dot(Apply(AboutAxis(hinge, apart), barrel), want) >= Dot(Apply(AboutAxis(hinge, -apart), barrel), want) ? 1.0 : -1.0;
+    const Mat align = AboutAxis(hinge, way * apart * s);
+    const Vec aimed = Apply(align, barrel);
+    const Vec across = Unit(Cross(up, aimed), Right(heading));
+    const double raise = Apply(AboutAxis(across, 0.3), aimed).z < aimed.z ? -1.0 : 1.0;  // which way turns the muzzle up
+    const Mat turn = Multiply(AboutAxis(across, raise * g.tip * s), Multiply(AboutAxis(aimed, g.roll * s), align));
 
     // The left hand is on it if it is near the length of it as the animation stands.
     std::optional<std::pair<Vec, HandWays>> other;
@@ -520,9 +527,6 @@ void TurnGun(RE::BSFlattenedBoneTree& tree, double heading) {
     const Mat look = AboutAxis(Right(heading), -0.14 * s);
     Turn(tree, neck, look);
     Turn(tree, head, look);
-
-    std::scoped_lock lock{takeGuard};
-    gunSpot = now + Unit(Apply(lies(), {0, 1, 0}), barrel) * (g.pistol ? 5.0 : 12.0);
 }
 
 // The parts of the body as they are in this skeleton now, sized as given. Nothing if a bone is missing.
@@ -896,13 +900,8 @@ void SetTakePose(const TakePose& pose) {
 void SetGunPose(const GunPose& pose) {
     std::scoped_lock lock{takeGuard};
     gunPose = pose;
-    if (pose.blend <= 0) gunSpot.reset();
 }
 
-std::optional<Scintilla::Pose::Vec> HeldGunSpot() {
-    std::scoped_lock lock{takeGuard};
-    return gunSpot;
-}
 
 HandSpot TakingHand() {
     std::scoped_lock lock{takeGuard};

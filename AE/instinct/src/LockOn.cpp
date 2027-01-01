@@ -1265,10 +1265,10 @@ RE::NiPoint3 LookPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, c
     const auto& feet = player.data.location;
     const Cam::At chest{feet.x, feet.y, feet.z + (player.IsSneaking() ? 60.0 : 95.0)};
     const auto at = [&](double zoom) {
-        const double away = Scintilla::Inspect::kCameraBack * zoom;
+        const double away = item->back * zoom;
         return Cam::At{item->hx - ahead[0] * away + across[0] * item->right,
             item->hy - ahead[1] * away + across[1] * item->right,
-            item->hz - ahead[2] * away + Scintilla::Inspect::kCameraUp};
+            item->hz - ahead[2] * away + item->up};
     };
     const auto point = [](const Cam::At& p) {
         return RE::NiPoint3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
@@ -1529,6 +1529,10 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     grabbing.inspect = choice("bInspect", 1) != 0;
     grabbing.inspectHint = choice("bInspectHint", 1) != 0;
     grabbing.holdGuns = choice("bInspectGuns", 1) != 0;
+    grabbing.camera = {static_cast<double>(std::clamp(choice("iInspectBack", 96), 60, 180)),
+        static_cast<double>(std::clamp(choice("iInspectRight", 22), -10, 60)),
+        static_cast<double>(std::clamp(choice("iInspectUp", 12), -20, 60)),
+        std::clamp(choice("iInspectTilt", 12), -10, 45) * std::numbers::pi / 180.0};
     ConfigureGrab(grabbing);
     SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);

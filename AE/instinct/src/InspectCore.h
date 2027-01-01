@@ -96,7 +96,9 @@ inline Pose Away(double t) {
 
 // Where the camera stands from the item: back along the view, across to the right and up, in game units. Over the
 // right shoulder, so the character is to the left of what is looked at.
-inline constexpr double kCameraBack = 82.0, kCameraRight = 22.0, kCameraUp = 12.0;
+// These are where it starts: each can be moved in the menu, and it stays where it is put. The view is brought round
+// behind them and held at `tilt` (down, in radians), so the picture is the same every time.
+struct Stand { double back = 96.0, right = 22.0, up = 12.0, tilt = 0.21; };
 inline constexpr double kHoldAhead = 28.0, kHoldRight = 15.0, kHoldUp = 98.0, kHoldLow = 66.0;  // from the feet
 
 // Held up, a thing floats over the hand: its middle clear of the palm by its whole reach, however it is turned.
@@ -116,10 +118,9 @@ struct Turned {
     }
 };
 
-// A gun is not floated: they take it in their hands and hold it, and the camera goes round to their side to see it.
-// `kShowRound` is how far round, to the camera's right, and `kShowPitch` how far it looks down.
-inline constexpr double kShowRound = 1.25, kShowPitch = 0.1, kShowRight = 4.0;
-inline constexpr double kGunAhead = 16.0, kGunRight = 8.0;  // about where it is held, until the hands are seen
+// A gun is not floated: they take it in their hands and hold it where the item would be, its muzzle turned across
+// them by `kGunAcross` so that its side shows.
+inline constexpr double kGunAcross = 1.0;
 
 // Turning it in the hands: over about its own length, and the muzzle up or down. No further than wrists go.
 inline constexpr double kRollMost = 1.15, kTipMost = 0.45, kRollSpeed = 1.8, kTipSpeed = 1.1;

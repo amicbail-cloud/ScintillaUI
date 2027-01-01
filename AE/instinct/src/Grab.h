@@ -1,4 +1,5 @@
 #pragma once
+#include "InspectCore.h"
 #include <optional>
 
 namespace RE {
@@ -18,6 +19,7 @@ struct GrabOptions {
     bool inspect = true;        // the action button held looks a loose item over
     bool inspectHint = true;    // and an item in reach says so
     bool holdGuns = true;       // a gun looked over is held in the hands rather than floated
+    Inspect::Stand camera;      // where the camera stands to look
 };
 void ConfigureGrab(const GrabOptions& chosen);
 void InstallGrab();
@@ -37,9 +39,9 @@ struct InspectView {
     double right = 12;             // the camera stands this far to the right of it
     double blend = 0;              // how far the camera has gone over, 0 to 1
     double zoom = 1;            // of the standard distance
+    double back = 96, up = 12;  // the camera this far behind it and above it
+    double tilt = 0.21;         // and looking down by this
 };
 std::optional<InspectView> InspectCamera();
 void EndInspect();  // at once, as when a menu opens: put back, and the controller is the game's again
-// While a gun is held to be looked over: 1 to have the camera round at their side, 0 to bring it back.
-std::optional<double> GunViewWanted();
 }
