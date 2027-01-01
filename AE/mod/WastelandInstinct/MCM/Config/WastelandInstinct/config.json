@@ -589,7 +589,7 @@
           "id": "bCoverMarks:Main",
           "text": "Show cover markers",
           "type": "switcher",
-          "help": "A cream line on a corner or along the top of something low that you can take cover behind, and in cover an arrow for the way you will peek or fire. Behind something low by a corner, push the stick up for over the top or towards the corner to go round it.",
+          "help": "An arrow appears on a corner, or above something low, as you come near cover you can take. In cover it shows the way you will peek or fire. Behind something low by a corner, push the stick up for over the top or towards the corner to go round it.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

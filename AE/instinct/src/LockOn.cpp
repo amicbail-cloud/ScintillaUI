@@ -1204,11 +1204,43 @@ REL::Relocation<CameraFn> cameraOriginal;
 RE::NiPoint3 gamePlace, ourPlace;  // where the game had the camera, and where it was last moved to
 bool placed = false;
 
+// The game fades out anyone the camera comes close to, and in cover that is them: they went see-through and vanished.
+// Its settings for that are turned right down while the camera is in close for cover or a lean, and put back after.
+void HoldFade(bool on) {
+    struct Fade { const char* name; float held; RE::Setting* setting = nullptr; float usual = 0; };
+    static std::array<Fade, 3> fades{{{"fActorFadeOutBoundMax:Camera", 0.0F}, {"fActorFadeOutLimit:Camera", -100.0F},
+        {"fMinTimeInvisible:Camera", 0.0F}}};
+    static bool sought = false, holding = false;
+    if (on == holding) return;
+    if (!sought) {
+        sought = true;
+        for (auto& fade : fades) {
+            auto* setting = IniSetting(fade.name);
+            if (!setting || setting->GetType() != RE::Setting::SETTING_TYPE::kFloat) {
+                spdlog::warn("Cover camera: the game's {} was not found", fade.name);
+                continue;
+            }
+            fade.setting = setting;
+            spdlog::info("Cover camera: {} is {:.2f}, held at {:.0f} in close", fade.name, setting->GetFloat(), fade.held);
+        }
+    }
+    for (auto& fade : fades) {
+        if (!fade.setting) continue;
+        if (on) {
+            fade.usual = fade.setting->GetFloat();
+            fade.setting->SetFloat(fade.held);
+        } else {
+            fade.setting->SetFloat(fade.usual);
+        }
+    }
+    holding = on;
+}
+
 // In cover the camera is set from their head, not from wherever the game has drawn it in by the wall, so they stay in
 // the picture however they stand or lean. `usual` is where it would be, `across` and `ahead` the picture's right and way.
 RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, const Cam::At& across,
     const Cam::At& ahead, double side, double back, bool covering, double step, double now) {
-    static double blend = 0, over = 1, cornerSide = 0;
+    static double blend = 0, over = 1, cornerSide = 0, after = 0, out = 0;
     static Cam::Room room;
     static std::array<double, 3> head{};
     static bool known = false;
@@ -1218,6 +1250,7 @@ RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, 
     if (!covering && blend < 0.01) {
         blend = 0;
         cornerSide = 0;
+        after = out = 0;
         known = false;
         room.Reset();
         return usual;
@@ -1246,24 +1279,32 @@ RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, 
     const Cam::At from{feet.x + head[0], feet.y + head[1], feet.z + head[2]};
     // The head as drawn has leant already; only a head that is not found needs the lean added to it.
     double wide = 1.0;
+    std::optional<double> shown;  // where their head was in the last picture, -1 for its left edge to 1 for its right
     if (const auto* view = RE::Main::WorldRootCamera()) {
         const auto& m = view->worldToCam;
         const double right = std::hypot(m[0][0], m[0][1], m[0][2]), onward = std::hypot(m[3][0], m[3][1], m[3][2]);
         if (right > 0 && onward > 0) wide = onward / right;
+        const auto row = [&](int i) { return m[i][0] * from[0] + m[i][1] * from[1] + m[i][2] * from[2] + m[i][3]; };
+        if (row(3) > 5.0) shown = row(0) / row(3);
     }
-    const Cam::At there = Cam::FromHead(from, ahead, across, back, over, found ? 0.0 : lean.offset * lean.blend, wide);
+    if (covering && blend > 0.9 && shown && out > 0) after = Cam::After(after, *shown, wide, out);
+    Cam::At there = Cam::FromHead(from, ahead, across, back, over, found ? 0.0 : lean.offset * lean.blend, wide);
+    there[0] += across[0] * after;
+    there[1] += across[1] * after;
     const double length = std::hypot(there[0] - from[0], there[1] - from[1], there[2] - from[2]);
     const auto point = [](const Cam::At& p) {
         return RE::NiPoint3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
     };
     const auto hit = WallDistance(player, point(from), point(there));
-    const double out = room.Step(hit, length, now, step);
+    out = room.Step(hit, length, now, step);
     const auto place = point(Cam::Within(from, there, out));
-    if (covering && lean.blend > 0.9 && notes < 20 && now - noted > 3.0) {
+    if (covering && blend > 0.99 && notes < 40 && now - noted > 3.0) {
         ++notes;
         noted = now;
         spdlog::info("Cover camera: head {:.0f},{:.0f},{:.0f} from their feet, shoulder {:.1f}, {:.0f} back of {:.0f}, "
-            "picture {:.2f} wide", head[0], head[1], head[2], over, out, length, wide);
+            "picture {:.2f} wide, head seen at {:.2f}, moved {:.0f} after it{}{}", head[0], head[1], head[2], over, out,
+            length, wide, shown.value_or(9.0), after, player.IsSneaking() ? ", crouched" : "",
+            lean.blend > 0.9 ? ", leaning" : "");
     }
     return usual + (place - usual) * static_cast<float>(blend);
 }
@@ -1324,6 +1365,7 @@ void ShiftCamera() {
     last = now;
     clock += step;
     const bool covering = InCover();
+    HoldFade(covering || CurrentLean().blend > 0);
     const auto item = InspectCamera();
     const bool looking = item && item->blend > 0;
     const bool atEase = relaxedPull > 0 && !covering && !looking && !wasAiming && !held.id && !FacingForAction() &&

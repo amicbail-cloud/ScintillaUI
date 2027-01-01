@@ -5,6 +5,7 @@ namespace RE {
 class PlayerCharacter;
 class NiPoint3;
 class TESObjectREFR;
+class Setting;
 template <class T> class NiPointer;
 }
 
@@ -27,6 +28,8 @@ void ResetSelect();
 void RestorePick();     // puts the game's crosshair reach back, as when a menu opens
 void ClearCircles();    // takes every circle down at once, as when a menu opens
 bool CirclesShowing();  // the overlay has to stay up while there are any
+// One of the game's ini settings by name, such as "fName:Section"; null if it is not found.
+RE::Setting* IniSetting(const char* name);
 // What the game's prompt names, whether or not the pick is being changed.
 RE::NiPointer<RE::TESObjectREFR> PromptTarget();
 bool PromptInReach(RE::PlayerCharacter& player);  // the action button has something near to act on

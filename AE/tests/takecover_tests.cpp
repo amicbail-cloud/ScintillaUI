@@ -160,12 +160,23 @@ int main() {
     for (int i = 0; i < 40 && did == Do::Nothing; ++i) did = p.Step(0.02, {.peek = true});
     Check(did == Do::SwitchBack && p.Now() == State::Out, "and they can still leave while out looking");
 
-    // Between standing and crouched: out, and in again.
+    // Between standing and crouched: where they are, and out and in again only if the game will not.
     Machine c;
     c.Step(0.02, {.start = true});
     for (int i = 0; i < 20 && c.Now() != State::Entering; ++i) c.Step(0.02, {.switched = true});
     c.Step(0.02, {.taken = true});
-    Check(c.Step(0.02, {.taken = true, .stance = true}) == Do::Exit && c.Now() == State::Turning, "a change of height comes out");
+    Machine standing = c;
+    Check(c.Step(0.02, {.taken = true, .stance = true}) == Do::Shift && c.Now() == State::Shifting,
+        "a change of height is made where they are");
+    Do moved = Do::Nothing;
+    for (int i = 0; i < 80 && c.Now() == State::Shifting; ++i) {
+        const Do did2 = c.Step(0.02, {.taken = true});
+        if (did2 != Do::Nothing) moved = did2;
+    }
+    Check(moved == Do::Nothing && c.Now() == State::In, "without coming out of cover");
+    c = standing;
+    c.Step(0.02, {.taken = true, .stance = true});
+    Check(c.Step(0.02, {}) == Do::Exit && c.Now() == State::Turning, "refused, they come out");
     Do back = Do::Nothing;
     for (int i = 0; i < 40 && back == Do::Nothing; ++i) back = c.Step(0.02, {});
     Check(back == Do::Enter && c.Now() == State::Entering, "and goes straight back in");

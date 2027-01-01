@@ -1,5 +1,5 @@
-// Marks the cover found round the player: a line on the corner or along the top of something low, and in cover an arrow
-// for the way they will come out. The test drawing, of everything found and a figure-sized box on the one being looked at,
+// Marks the cover found round the player with an arrow: on a corner or above something low as they come near it, and in
+// cover for the way they will come out. The test drawing, of everything found and a figure-sized box on the one being looked at,
 // is still here behind its own switches. Looking is spread over several frames; drawing is done every frame.
 #include "PluginState.h"
 #include "Grab.h"
@@ -19,8 +19,7 @@ using namespace Scintilla::Spot;
 
 constexpr int kRaysAFrame = 4;
 constexpr double kAimReach = 150.0;  // a line further than this from the place looked at gets no box
-constexpr double kMarkReach = 220.0;  // cover further from them than this is not marked
-constexpr double kMarkRun = 90.0, kMarkHalf = 75.0;  // how much line: back from a corner, and either side on something low
+constexpr double kMarkReach = 160.0;  // cover further from them than this is not marked
 
 bool showEdges = false, showStand = false, showLow = false, showCrouch = false, showBody = false, showMarks = false;
 Sweep sweep;
@@ -127,8 +126,25 @@ void DrawBody(const Camera& camera, std::string& white) {
     }
 }
 
-// The one piece of cover to mark: near them, and the more so for being what they look at.
-void MarkCover(const Camera& camera, Vec feet, Vec aim, std::string& marks) {
+// The arrow of the way out: its place on screen, and 0 for left, 1 for right, 2 for up.
+std::string Arrow(const Camera& camera, const CoverArrow& arrow) {
+    const Vec at{arrow.x, arrow.y, arrow.z};
+    const auto here = camera.Clip(at);
+    if (here[2] < 5.0) return "null";
+    const auto [x, y] = Camera::Screen(here);
+    if (!Camera::Near(x, y)) return "null";
+    int way = 2;
+    if (!arrow.over) {
+        const auto there = camera.Clip(at + Vec{arrow.dx, arrow.dy, 0} * 20.0);
+        if (there[2] < 5.0) return "null";
+        way = Camera::Screen(there).first >= x ? 1 : 0;
+    }
+    return std::format("[{:.4f},{:.4f},{}]", x, y, way);
+}
+
+// The one piece of cover to mark: near them, and the more so for being what they look at. It gets the arrow it would
+// have in cover: on a corner, which way round it; on something low, over the top.
+std::optional<CoverArrow> CoverNear(Vec feet, Vec aim) {
     const Edge* edge = nullptr;
     const Low* low = nullptr;
     double best = 1e9, share = 0;
@@ -144,41 +160,23 @@ void MarkCover(const Camera& camera, Vec feet, Vec aim, std::string& marks) {
         if (const auto worth = weigh(l.from, l.to); worth && *worth < best)
             best = *worth, low = &l, edge = nullptr, share = Nearest(l.from, l.to, aim).first;
     if (edge) {
-        // Along the foot of the wall to the corner, and upright on the corner itself.
-        const Vec off = edge->out * 1.5, end = edge->foot + off;
-        camera.Line(end - edge->along * std::min(edge->run, kMarkRun) + Vec{0, 0, 2}, end + Vec{0, 0, 2}, marks);
-        camera.Line(end + Vec{0, 0, 65}, end + Vec{0, 0, 100}, marks);
+        const Vec at = edge->foot + edge->out * 4.0 - edge->along * 18.0 + Vec{0, 0, 90};
+        return CoverArrow{at.x, at.y, at.z, edge->along.x, edge->along.y, false};
     }
     if (low) {
         const double length = Length(low->to - low->from);
-        if (length < 1.0) return;
-        const double from = std::max(0.0, share - kMarkHalf / length), to = std::min(1.0, share + kMarkHalf / length);
-        const Vec top = low->out * 1.5 + Vec{0, 0, low->top + 1.0};
-        const Vec run = low->to - low->from;  // not Along(): that keeps a figure's width clear of the ends
-        camera.Line(low->from + run * from + top, low->from + run * to + top, marks);
+        if (length < 1.0) return std::nullopt;
+        const double keep = std::min(0.5, 30.0 / length);  // clear of the ends
+        const Vec run = low->to - low->from;
+        const Vec at = low->from + run * std::clamp(share, keep, 1.0 - keep) + low->out * 4.0 +
+            Vec{0, 0, low->top + 14.0};
+        return CoverArrow{at.x, at.y, at.z, 0, 0, true};
     }
+    return std::nullopt;
 }
 
-// The arrow of the way out: its place on screen, and 0 for left, 1 for right, 2 for up.
-std::string Arrow(const Camera& camera, const CoverArrow& arrow) {
-    const Vec at{arrow.x, arrow.y, arrow.z};
-    const auto here = camera.Clip(at);
-    if (here[2] < 5.0) return "null";
-    const auto [x, y] = Camera::Screen(here);
-    int way = 2;
-    if (!arrow.over) {
-        const auto there = camera.Clip(at + Vec{arrow.dx, arrow.dy, 0} * 20.0);
-        if (there[2] < 5.0) return "null";
-        way = Camera::Screen(there).first >= x ? 1 : 0;
-    }
-    return std::format("[{:.4f},{:.4f},{}]", x, y, way);
-}
-
-void DrawArrow(RE::PlayerCharacter& player) {
-    const auto* view = RE::Main::WorldRootCamera();
-    const auto arrow = ArrowShown(player);
-    if (!view || !arrow) { Put("null"); return; }
-    const auto text = Arrow(Camera{view}, *arrow);
+void DrawArrow(const Camera& camera, const std::optional<CoverArrow>& arrow) {
+    const auto text = arrow ? Arrow(camera, *arrow) : std::string{"null"};
     Put(text == "null" ? text : std::format("{{\"a\":{}}}", text));
 }
 
@@ -218,16 +216,17 @@ void Draw(RE::PlayerCharacter& player) {
         crouch = camera.Corners(Box(Along(l.from, l.to, lowShare), Unit(l.to - l.from), l.out, kCrouchDeep, kCrouchTall));
     }
 
-    std::string white, marks;
+    std::string white, arrow = "null";
     if (showBody) DrawBody(camera, white);
     const auto& at = player.data.location;
-    if (showMarks) MarkCover(camera, {at.x, at.y, at.z}, aim, marks);
+    if (showMarks)
+        if (const auto found = CoverNear({at.x, at.y, at.z}, aim)) arrow = Arrow(camera, *found);
 
-    if (green.empty() && blue.empty() && white.empty() && marks.empty() && stand == "null" && crouch == "null") {
+    if (green.empty() && blue.empty() && white.empty() && arrow == "null" && stand == "null" && crouch == "null") {
         Put("null");
         return;
     }
-    Put(std::format("{{\"g\":[{}],\"b\":[{}],\"w\":[{}],\"m\":[{}],\"s\":{},\"c\":{}}}", green, blue, white, marks,
+    Put(std::format("{{\"g\":[{}],\"b\":[{}],\"w\":[{}],\"a\":{},\"s\":{},\"c\":{}}}", green, blue, white, arrow,
         stand, crouch));
 }
 
@@ -283,7 +282,8 @@ void SpotStep(RE::PlayerCharacter& player, bool menu) {
     }
     // In cover they are there already: only the arrow.
     if (InCover()) {
-        if (showMarks) DrawArrow(player);
+        const auto* view = RE::Main::WorldRootCamera();
+        if (showMarks && view) DrawArrow(Camera{view}, ArrowShown(player));
         else ClearSpots();
         return;
     }

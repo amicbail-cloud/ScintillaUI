@@ -668,6 +668,16 @@ void ConfigureSelect(const SelectOptions& chosen) {
         picking.circles ? std::format("{:.0f}%", picking.circleSize * 100) : std::string("off"));
 }
 
+RE::Setting* IniSetting(const char* name) {
+    auto* prefs = RE::INIPrefSettingCollection::GetSingleton();
+    auto* ini = RE::INISettingCollection::GetSingleton();
+    if (Genuine(prefs, REL::Relocation<std::uintptr_t>{RE::VTABLE::INIPrefSettingCollection[0]}.address()))
+        if (auto* setting = prefs->GetSetting(name)) return setting;
+    if (Genuine(ini, REL::Relocation<std::uintptr_t>{RE::VTABLE::INISettingCollection[0]}.address()))
+        return ini->GetSetting(name);
+    return nullptr;
+}
+
 RE::NiPointer<RE::TESObjectREFR> PromptTarget() { return prompted.get(); }
 // The game only asks when its ray lands on something, so the last answer can be old: it has to be near still.
 bool PromptInReach(RE::PlayerCharacter& player) {

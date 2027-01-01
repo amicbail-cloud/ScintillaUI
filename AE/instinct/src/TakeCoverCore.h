@@ -239,8 +239,10 @@ inline constexpr double kHoldButton = 0.35, kHoldAway = 0.3, kHoldAcross = 0.15;
 // The order things happen in. The animation set takes a moment to change, and the graph takes no notice of what arrives
 // while it is changing, so each step waits. Turning to face the other way is asked for straight across first (Crossing);
 // where the game will not have that, they come out and go in again (Turning).
-enum class State { Out, Switching, Entering, In, Crossing, Turning, Peeking, Leaving };
-enum class Do { Nothing, SwitchAway, Enter, Cross, Exit, SwitchBack };
+// A change of height is the game's own: sent the other height's signal, its cover animations go down or stand up where
+// they are (Shifting). Only where the game will not have it do they come out and go in again.
+enum class State { Out, Switching, Entering, In, Crossing, Turning, Peeking, Leaving, Shifting };
+enum class Do { Nothing, SwitchAway, Enter, Cross, Shift, Exit, SwitchBack };
 
 struct Seen {
     bool start = false;     // the action button held, with cover found
@@ -256,6 +258,7 @@ struct Seen {
 
 inline constexpr double kSettle = 0.25, kGiveUpSwitch = 1.0, kRetry = 0.3, kOutFor = 0.4;
 inline constexpr double kCrossLeast = 0.25, kCrossWait = 0.8;
+inline constexpr double kShiftFor = 1.2;  // the game's stand-to-crouch animation in cover
 inline constexpr int kTries = 5;
 
 class Machine {
@@ -291,8 +294,13 @@ public:
             if (seen.leave) return Move(State::Leaving, Do::Exit);
             if (seen.peek) return Move(State::Peeking, Do::Exit);
             if (seen.turn) return Move(State::Crossing, Do::Cross);
-            // The graph is not asked to change height in place: out, and in again at the other one.
-            if (seen.stance) return Move(State::Turning, Do::Exit);
+            if (seen.stance) return Move(State::Shifting, Do::Shift);
+            return Do::Nothing;
+        case State::Shifting:
+            if (seen.leave) return Move(State::Leaving, Do::Exit);
+            if (seen.peek) return Move(State::Peeking, Do::Exit);
+            if (!seen.taken) return Move(State::Turning, Do::Exit);  // out, and in again at the other height
+            if (time_ >= kShiftFor) return Move(State::In, Do::Nothing);
             return Do::Nothing;
         case State::Crossing:
             if (seen.leave) return Move(State::Leaving, Do::Exit);

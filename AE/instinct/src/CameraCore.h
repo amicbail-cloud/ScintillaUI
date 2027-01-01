@@ -51,7 +51,9 @@ struct Room {
 inline constexpr double kOverShoulder = 35.0, kAboveHead = 12.0;
 inline constexpr double kNearestBack = 90.0, kFarthestBack = 160.0;
 inline constexpr double kHeadStanding = 115.0, kHeadCrouched = 75.0;  // above the feet, until the head is found
-inline constexpr double kFill = 0.45;  // how far from the middle to the edge of the picture the head may be
+inline constexpr double kFill = 0.3;   // how far from the middle to the edge of the picture the head is put
+inline constexpr double kEdge = 0.4;   // and how far out it may be seen before the camera is moved after it
+inline constexpr double kMostAfter = 40.0, kAfterShare = 0.2;  // units at most, and how much of the miss each time
 
 // `ahead` is the way the camera looks and `right` the right of the picture, both of length one. `side` is -1 for the
 // left shoulder to 1 for the right, and `leant` how far a lean has taken them beyond `head`. `wide` is half the width
@@ -62,6 +64,13 @@ inline At FromHead(const At& head, const At& ahead, const At& right, double back
     const double across = std::clamp(side * kOverShoulder + leant, -most, most);
     return {head[0] - ahead[0] * back + right[0] * across, head[1] - ahead[1] * back + right[1] * across,
         head[2] - ahead[2] * back + right[2] * across + kAboveHead};
+}
+
+// The sum above is checked against the picture: where the head was seen, -1 for its left edge to 1 for its right. The
+// camera is moved on after a head too near the side, `carried` units so far, and left alone once it is in.
+inline double After(double carried, double seen, double wide, double back) {
+    const double past = seen - std::clamp(seen, -kEdge, kEdge);
+    return std::clamp(carried + past * wide * back * kAfterShare, -kMostAfter, kMostAfter);
 }
 
 }

@@ -341,10 +341,9 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     box(at.s, "#46e06a");
     box(at.c, "#3fa9ff");
     over += lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
-    // Cover markers, in cream with a soft glow.
+    // The cover arrow, near cover and in it: two chevrons in cream, left, right or up, dark behind so it reads on
+    // anything.
     var cream = "#F2E8C9";
-    over += lines(at.m || [], cream, 16, .14) + lines(at.m || [], cream, 9, .28) + lines(at.m || [], cream, 4);
-    // The arrow for the way out of cover: two chevrons, left, right or up, dark behind so it reads on anything.
     if (at.a) {
       var ax = at.a[0] * w, ay = at.a[1] * h, way = at.a[2];
       var chevron = function(ahead, size, colour, thick, solid) {

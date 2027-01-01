@@ -263,6 +263,10 @@ void Carry(RE::PlayerCharacter& player, TC::Do what) {
     case TC::Do::Cross:
         taken = Send(player, TC::EnterEvent(!low, side));  // straight across, without coming out
         break;
+    case TC::Do::Shift:
+        Crouch(player, low);
+        taken = Send(player, TC::EnterEvent(!low, side));  // down or up where they are
+        break;
     case TC::Do::Exit:
         Send(player, "ExitCover");
         taken = false;
@@ -403,7 +407,7 @@ RE::BSScript::IVirtualMachine* ScriptMachine() { return machine; }
 std::optional<TC::Wall> CoverWall() {
     const auto state = steps.Now();
     if (state != TC::State::Entering && state != TC::State::In && state != TC::State::Crossing &&
-        state != TC::State::Turning)
+        state != TC::State::Turning && state != TC::State::Shifting)
         return std::nullopt;
     return wall;
 }
@@ -522,6 +526,12 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     }
     if (was != now) {
         if (was == TC::State::Crossing && now == TC::State::In) spdlog::info("Take cover: came straight round");
+        if (was == TC::State::Shifting && now == TC::State::In) {
+            Note(player, "changed height");
+            NoteCoverPose();
+        }
+        if (was == TC::State::Shifting && now == TC::State::Turning)
+            spdlog::info("Take cover: would not change height in place, out and in again");
         if (was == TC::State::Crossing && now == TC::State::Turning)
             spdlog::info("Take cover: would not come straight round (chest {:.2f}), out and in again",
                 CoverChest().value_or(0));
