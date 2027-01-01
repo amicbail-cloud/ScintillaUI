@@ -23,7 +23,7 @@ inline At Within(const At& from, const At& there, double room) {
 // How far out a camera can be that is looked for every frame. Something in the way on any recent frame counts, so a
 // check that finds it one frame and not the next does not shake the camera. It comes in quickly and goes out slowly.
 struct Room {
-    static constexpr double kMemory = 0.35, kIn = 14.0, kOut = 4.0, kLeast = 30.0;  // seconds, per second, units
+    static constexpr double kMemory = 0.35, kIn = 14.0, kOut = 4.0, kLeast = 55.0;  // seconds, per second, units
     // `hit` is how far off the thing in the way was found, if one was. `wanted` is how far out the camera would go.
     double Step(std::optional<double> hit, double wanted, double now, double dt) {
         const double clear = hit ? std::clamp(*hit - kMargin, std::min(kLeast, wanted), wanted) : wanted;
@@ -51,11 +51,15 @@ struct Room {
 inline constexpr double kOverShoulder = 35.0, kAboveHead = 12.0;
 inline constexpr double kNearestBack = 90.0, kFarthestBack = 160.0;
 inline constexpr double kHeadStanding = 115.0, kHeadCrouched = 75.0;  // above the feet, until the head is found
+inline constexpr double kFill = 0.45;  // how far from the middle to the edge of the picture the head may be
 
 // `ahead` is the way the camera looks and `right` the right of the picture, both of length one. `side` is -1 for the
-// left shoulder to 1 for the right, and `leant` how far a lean has taken them to the right.
-inline At FromHead(const At& head, const At& ahead, const At& right, double back, double side, double leant) {
-    const double across = side * kOverShoulder + leant;
+// left shoulder to 1 for the right, and `leant` how far a lean has taken them beyond `head`. `wide` is half the width
+// of the picture at a distance of one, which aiming narrows: the camera keeps the head inside it.
+inline At FromHead(const At& head, const At& ahead, const At& right, double back, double side, double leant,
+    double wide = 1.0) {
+    const double most = kFill * wide * back;
+    const double across = std::clamp(side * kOverShoulder + leant, -most, most);
     return {head[0] - ahead[0] * back + right[0] * across, head[1] - ahead[1] * back + right[1] * across,
         head[2] - ahead[2] * back + right[2] * across + kAboveHead};
 }

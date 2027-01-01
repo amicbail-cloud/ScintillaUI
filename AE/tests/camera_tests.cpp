@@ -43,7 +43,13 @@ int main() {
     const At cam = FromHead({0, 0, 100}, {0, 1, 0}, {1, 0, 0}, 110, 1, 0);
     assert(cam[0] == kOverShoulder && cam[1] == -110 && cam[2] == 100 + kAboveHead);
     // Leant to the left, over the left shoulder.
-    assert(FromHead({0, 0, 100}, {0, 1, 0}, {1, 0, 0}, 110, -1, -20)[0] == -kOverShoulder - 20);
+    assert(FromHead({0, 0, 100}, {0, 1, 0}, {1, 0, 0}, 110, -1, -20, 2.0)[0] == -kOverShoulder - 20);
+    // Aiming narrows the picture, and the camera comes in behind them so the head stays inside it.
+    for (const double wide : {0.4, 0.6, 1.0})
+        for (const double side : {-1.0, 1.0}) {
+            const At close = FromHead({0, 0, 100}, {0, 1, 0}, {1, 0, 0}, 120, side, side * 48, wide);
+            assert(std::abs(close[0] / close[1]) <= kFill * wide + 1e-9);
+        }
 
     std::puts("camera: all passed");
 }

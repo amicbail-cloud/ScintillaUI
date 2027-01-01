@@ -65,6 +65,13 @@ int main() {
         for (int i = 0; i < 100; ++i) turned.Step(1, 1, true, false, 0.05);
         Check(turned.tilt == kTiltMost && turned.zoom == kNearest && turned.spin > 1, "turned, tipped and drawn in, within limits");
     }
+    // Held up, a thing hangs clear above the hand whichever way it is turned.
+    {
+        for (const double reach : {3.0, 10.0, 25.0})
+            Check(4.0 + Float(reach, 4.0) >= reach + kClear - 1e-9, "its far end stays off the hand");
+        Check(Float(500, 4) == kWidest + kClear - 4, "something huge does not float out of the picture");
+        Check(Float(2, 30) == 0, "never pushed down into the hand");
+    }
     std::printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

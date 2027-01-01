@@ -32,7 +32,7 @@ bool stood = false;  // whether pushing up has stood them
 std::atomic<bool> holdAim{false}, blinkAim{false};
 // Held in blind fire, the game plays its automatic firing whatever the gun, so one that fires single shots is given
 // one pull at a time (TakeCoverCore.h). Only the controller's read touches the pulls; the rest is said by flag.
-std::atomic<bool> pulseFire{false}, shotGone{false};
+std::atomic<bool> pulseFire{false}, shotGone{false}, gunBusy{false};
 std::atomic<unsigned> tapButtons{0};  // pressed for the game, after it was kept from seeing the real press
 std::atomic<ULONGLONG> tapUntil{0};
 std::atomic<unsigned> heldBack{0}, heldTurn{0};
@@ -57,7 +57,7 @@ DWORD Answer(PadFn read, DWORD index, GamePad* state) {
         if (pulseFire.load()) {
             const double now = static_cast<double>(GetTickCount64()) / 1000.0;
             if (shotGone.exchange(false)) pulls.Shot(now);
-            const bool held = pulls.Held(state->rt > 30, now);
+            const bool held = pulls.Held(state->rt > 30, now, gunBusy.load());
             if (held != given) ++turns;
             given = held;
             state->rt = held ? 255 : 0;
@@ -239,7 +239,10 @@ void HoldBack(unsigned buttons, bool sticks) {
     const bool changed = heldBack.exchange(buttons) != buttons;
     if (sticksBack.exchange(sticks) != sticks || changed) ++heldTurn;
 }
-void PulseFire(bool on) { pulseFire = on; }
+void PulseFire(bool on, bool firing) {
+    pulseFire = on;
+    gunBusy = firing;
+}
 void ShotGone() { shotGone = true; }
 void Tap(unsigned buttons) {
     tapButtons = buttons;

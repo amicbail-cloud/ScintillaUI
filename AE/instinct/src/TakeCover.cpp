@@ -499,7 +499,8 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
     }
     if (now == TC::State::Out) taken = false;
     blind = now == TC::State::In && !seen.peek && (ByCorner() || !found.tall) && HoldingGun(player);
-    PulseFire(blind && !AutomaticGun(player));
+    const auto gun = static_cast<RE::GUN_STATE>(player.gunState);
+    PulseFire(blind && !AutomaticGun(player), gun == RE::GUN_STATE::kFire || gun == RE::GUN_STATE::kFireSighted);
 }
 
 bool InCover() { return steps.Now() != TC::State::Out; }

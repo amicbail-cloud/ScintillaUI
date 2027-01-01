@@ -200,8 +200,29 @@ int main() {
         Check(!pulls.Held(false, 6.1) && !pulls.Held(false, 6.5), "one shot for one tap");
         Check(pulls.Held(true, 8.0) && pulls.Held(false, 8.1) && !pulls.Held(false, 9.7), "a tap with no shot ends");
         // No shot seen at all: let go and try again.
-        Check(pulls.Held(true, 20.0) && pulls.Held(true, 22.4), "still held");
-        Check(!pulls.Held(true, 22.6) && pulls.Held(true, 23.0), "stuck, so pulled again");
+        Check(pulls.Held(true, 20.0) && pulls.Held(true, 21.4), "still held");
+        Check(!pulls.Held(true, 21.6) && pulls.Held(true, 22.0), "stuck, so pulled again");
+        // Still firing the last shot: the next pull waits until the game has done with it, but not for ever.
+        pulls.Shot(22.5);
+        Check(!pulls.Held(true, 22.9, true) && !pulls.Held(true, 23.5, true), "waits while the gun is busy");
+        Check(pulls.Held(true, 23.7, false), "pulls as soon as it is free");
+        pulls.Shot(24.0);
+        Check(!pulls.Held(true, 25.7, true) && pulls.Held(true, 25.9, true), "and does not wait for ever");
+    }
+    // Held down, a single shot gun fires again and again: the game here fires on a fresh pull once it is free.
+    {
+        SingleShots pulls;
+        bool was = false;
+        double raised = -1, busy = 0;
+        int shots = 0;
+        for (double now = 1.0; now < 9.0; now += 1.0 / 60.0) {
+            const bool seen = pulls.Held(true, now, now < busy);
+            if (seen && !was && now >= busy) raised = now + 0.5;
+            if (!seen) raised = -1;
+            was = seen;
+            if (raised > 0 && now >= raised) { ++shots; busy = now + 0.7; raised = -1; pulls.Shot(now); }
+        }
+        Check(shots >= 5, "a held trigger keeps firing");
     }
 
     std::cout << passed << " passed, " << failed << " failed\n";

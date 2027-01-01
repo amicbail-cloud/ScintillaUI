@@ -343,22 +343,24 @@ private:
 // blind fire, so it is held until a shot has gone, let go for a moment, and pulled again. A quick pull is held on for
 // them until its shot goes, as raising the gun takes longer than a tap.
 struct SingleShots {
-    static constexpr double kGap = 0.35, kTap = 1.6, kStuck = 2.5;  // seconds
-    // Each time the game reads the controller: whether they hold the trigger, and the time. Returns whether the game
-    // is to see it held.
-    bool Held(bool real, double now) {
+    static constexpr double kGap = 0.3, kSettle = 1.5, kTap = 1.6, kRetry = 1.5;  // seconds
+    // Each time the game reads the controller: whether they hold the trigger, the time, and whether the gun is still
+    // busy firing. Returns whether the game is to see it held.
+    bool Held(bool real, double now, bool firing = false) {
         if (real && !was) { wanted = now + kTap; since = now; }
         was = real;
-        if (now < let) { since = let; return false; }
+        // Let go after a shot until the game has done with it: a pull made while it is still firing is lost.
+        if (now < let || (spent && firing && now < let + kSettle)) { since = now; return false; }
+        spent = false;
         const bool held = real || now < wanted;
         if (!held) since = now;
-        else if (now - since > kStuck) { let = since = now + kGap; wanted = 0; return false; }  // no shot: start again
+        else if (now - since > kRetry) { let = now + kGap; since = now; return false; }  // no shot: pull again
         return held;
     }
-    void Shot(double now) { let = since = now + kGap; wanted = 0; }
+    void Shot(double now) { let = since = now + kGap; wanted = 0; spent = true; }
     void Reset() { *this = {}; }
 
-    bool was = false;
+    bool was = false, spent = false;
     double wanted = 0, let = 0, since = 0;
 };
 }

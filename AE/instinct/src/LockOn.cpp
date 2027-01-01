@@ -791,6 +791,15 @@ void BlindFire(RE::PlayerCharacter& player, const RE::NiCamera& camera, bool tri
     SetSpread(*gun.aim, degrees);
     showing = trigger ? 1.5 : std::max(0.0, showing - dt);
     if (showing > 0 && !Scintilla::Live::LatestNativeHud().hidden) areaDrawn = AreaRadius(areaSize, Aspect(camera));
+    static double heldFor = 0;
+    static int fired = 0, lifted = 0;
+    if (trigger) {
+        if (!was) { heldFor = 0; fired = shots; }
+        heldFor += dt;
+    } else if (was && lifted < 40) {
+        ++lifted;
+        spdlog::info("Blind fire: trigger let go after {:.1f} s, {} shots", heldFor, shots - fired);
+    }
     if (trigger && !was && told < 40 && check < 0) {
         ++told;
         check = 1.0;
@@ -1215,7 +1224,8 @@ RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, 
     }
     // The head against the feet, followed closely but not every twitch of it.
     std::array<double, 3> seen{0, 0, player.IsSneaking() ? Cam::kHeadCrouched : Cam::kHeadStanding};
-    if (const auto at = HeadFromFeet())
+    const auto found = HeadFromFeet();
+    if (const auto at = found)
         seen = {std::clamp((*at)[0], -80.0, 80.0), std::clamp((*at)[1], -80.0, 80.0), std::clamp((*at)[2], 30.0, 130.0)};
     if (!known) head = seen;
     for (int i = 0; i < 3; ++i) head[i] += (seen[i] - head[i]) * Ease(12.0, step);
@@ -1234,7 +1244,14 @@ RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, 
 
     const auto& feet = player.data.location;
     const Cam::At from{feet.x + head[0], feet.y + head[1], feet.z + head[2]};
-    const Cam::At there = Cam::FromHead(from, ahead, across, back, over, lean.offset * lean.blend);
+    // The head as drawn has leant already; only a head that is not found needs the lean added to it.
+    double wide = 1.0;
+    if (const auto* view = RE::Main::WorldRootCamera()) {
+        const auto& m = view->worldToCam;
+        const double right = std::hypot(m[0][0], m[0][1], m[0][2]), onward = std::hypot(m[3][0], m[3][1], m[3][2]);
+        if (right > 0 && onward > 0) wide = onward / right;
+    }
+    const Cam::At there = Cam::FromHead(from, ahead, across, back, over, found ? 0.0 : lean.offset * lean.blend, wide);
     const double length = std::hypot(there[0] - from[0], there[1] - from[1], there[2] - from[2]);
     const auto point = [](const Cam::At& p) {
         return RE::NiPoint3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
@@ -1245,8 +1262,8 @@ RE::NiPoint3 CoverPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, 
     if (covering && lean.blend > 0.9 && notes < 20 && now - noted > 3.0) {
         ++notes;
         noted = now;
-        spdlog::info("Cover camera: head {:.0f},{:.0f},{:.0f} from their feet, shoulder {:.1f}, {:.0f} back of {:.0f}",
-            head[0], head[1], head[2], over, out, length);
+        spdlog::info("Cover camera: head {:.0f},{:.0f},{:.0f} from their feet, shoulder {:.1f}, {:.0f} back of {:.0f}, "
+            "picture {:.2f} wide", head[0], head[1], head[2], over, out, length, wide);
     }
     return usual + (place - usual) * static_cast<float>(blend);
 }

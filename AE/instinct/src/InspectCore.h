@@ -99,6 +99,10 @@ inline Pose Away(double t) {
 inline constexpr double kCameraBack = 68.0, kCameraRight = 12.0, kCameraUp = 12.0;
 inline constexpr double kHoldAhead = 28.0, kHoldRight = 15.0, kHoldUp = 98.0, kHoldLow = 66.0;  // from the feet
 
+// Held up, a thing floats over the hand: its middle clear of the palm by its whole reach, however it is turned.
+inline constexpr double kClear = 9.0, kWidest = 40.0;
+inline double Float(double reach, double under) { return std::max(0.0, std::min(reach, kWidest) + kClear - under); }
+
 inline constexpr double kNearest = 0.6, kFarthest = 1.5, kZoomSpeed = 0.9, kSpinSpeed = 2.6, kTiltSpeed = 2.0,
                         kTiltMost = 1.5;
 struct Turned {

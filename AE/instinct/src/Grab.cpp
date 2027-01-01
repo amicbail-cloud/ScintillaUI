@@ -275,6 +275,16 @@ double PalmGap(RE::TESObjectREFR& ref, const RE::NiAVObject& node, Vec palm, dou
     return 1.5 + std::clamp(Pose::Extent(rotate, RotationsTransposed(), half, palm), 0.5, most);
 }
 
+// How far from its middle the furthest corner of a thing is, from the bounds of its base object.
+double HalfSpan(RE::TESObjectREFR& ref, const RE::NiAVObject& node) {
+    const auto* bound = ref.GetObjectReference();
+    if (!bound) return 8.0;
+    const auto& low = bound->boundData.boundMin;
+    const auto& high = bound->boundData.boundMax;
+    return std::hypot(static_cast<double>(high.x - low.x), static_cast<double>(high.y - low.y),
+               static_cast<double>(high.z - low.z)) * node.world.scale * 0.5;
+}
+
 // Whether a thing lies flat, from the bounds of its base object as it lies.
 bool LyingFlat(RE::TESObjectREFR& ref, const RE::NiAVObject& node) {
     const auto* bound = ref.GetObjectReference();
@@ -793,12 +803,14 @@ void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
                                 (In::kReach * 0.3 + In::kGrip))
                           : now.lift;
     Vec middle = item;
+    // Held up to be looked at, it hangs in the air above the open hand.
+    const double rise = In::Float(HalfSpan(*ref, *node), j.under) * now.lift * (1.0 - now.stow);
     if (const auto hand = TakingHand(); hand.known) {
         const Vec wrist = j.wrist ? Ahead(hand.wrist, *j.wrist, 6.0) : hand.wrist;
         j.wrist = hand.wrist;
         // Turned another way it stands further off the palm, or nearer: kept resting on it rather than through it.
         if (j.moved && now.lift > 0) j.under += (PalmGap(*ref, *node, hand.palm, 30.0) - j.under) * (1 - std::exp(-12 * dt));
-        middle = item + (wrist + hand.fingers * 6.0 + hand.palm * j.under - item) * pull;
+        middle = item + (wrist + hand.fingers * 6.0 + hand.palm * j.under + up * rise - item) * pull;
     }
     if (pull > 0 || j.moved) {
         if (!j.moved) SetAside(j, *node);
@@ -814,7 +826,7 @@ void InspectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     view.z = static_cast<float>(middle.z);
     view.hx = static_cast<float>(hold.x);
     view.hy = static_cast<float>(hold.y);
-    view.hz = static_cast<float>(hold.z);
+    view.hz = static_cast<float>(hold.z + rise);  // and the camera goes up with it
     view.heading = heading;
     view.right = j.side > 0 ? In::kCameraRight : In::kCameraRight + In::kHoldRight - 4.0;
     view.blend = now.lift * (1.0 - now.stow);

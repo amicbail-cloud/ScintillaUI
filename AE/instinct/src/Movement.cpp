@@ -135,14 +135,44 @@ REL::Relocation<ModifyFn> modifyOriginal;
 REL::Relocation<StanceFn> stanceOriginal;
 REL::Relocation<OutputFn> outputOriginal;
 
+// Stepping out to lean, the game turns their heading for a moment, and the view went with it. The heading they had is
+// kept for as long as that lasts, unless it is their own stick or mouse that moves it.
+constexpr double kLeanWatch = 1.5;  // seconds from the step out
+struct {
+    bool on = false, theirs = false;
+    double yaw = 0, left = 0, told = 0;
+    ULONGLONG looked = 0;
+    int pushed = 0, notes = 0;
+} lean;
+void KeepLean(RE::PlayerCharacter& player, RE::ThirdPersonState* state) {
+    if (!lean.on || lean.left <= 0 || !state || state != ThirdPersonView()) return;
+    const double moved = WrapAngle(player.data.angle.z - lean.yaw);
+    if (lean.theirs || GetTickCount64() - lean.looked < 100)
+        lean.yaw = player.data.angle.z;
+    else if (std::abs(moved) > 0.005) {
+        if (lean.pushed < 40) {
+            ++lean.pushed;
+            spdlog::info("Lean view: heading turned by {:.2f} (orbit {:.2f}, yaw {:.2f}/{:.2f}), put back", moved,
+                state->freeRotation.x, state->currentYaw, state->targetYaw);
+        }
+        player.data.angle.z = static_cast<float>(lean.yaw);
+    }
+    state->freeRotation.x = 0;
+    state->targetYaw = state->currentYaw = player.data.angle.z;
+}
+
 void Update(RE::ThirdPersonState* state, RE::BSTSmartPointer<RE::TESCameraState>& next) {
+    if (auto* player = RE::PlayerCharacter::GetSingleton()) KeepLean(*player, state);
     WithOrbit(state, true, [&] { updateOriginal(state, next); });
 }
 void Rotation(RE::ThirdPersonState* state) {
     WithOrbit(state, false, [&] { rotationOriginal(state); });
 }
 void Look(RE::ThirdPersonState* state, const RE::NiPoint2& input) {
-    if (std::hypot(input.x, input.y) > 0.01F) keep.left = 0;  // the player is looking about
+    if (std::hypot(input.x, input.y) > 0.01F) {  // the player is looking about
+        keep.left = 0;
+        lean.looked = GetTickCount64();
+    }
     WithOrbit(state, false, [&] { lookOriginal(state, input); });
 }
 void FreeMode(RE::ThirdPersonState* state, bool camera, bool modify) {
@@ -420,6 +450,27 @@ void MovementBefore(RE::PlayerCharacter& player, float delta, bool locked, bool 
         spdlog::info("Movement: {}", mode == Mode::Free ? "free" : mode == Mode::Strafe ? "facing the camera" : "off");
     }
     wasSheathed = !s.weaponOut;
+
+    // Out of cover to lean or aim: watch the heading they stepped out with.
+    const bool peeking = InCover() && CoverPeeking() && mode == Mode::Strafe && !s.locked;
+    if (peeking && !lean.on) {
+        lean.yaw = player.data.angle.z;
+        lean.left = kLeanWatch;
+        lean.told = 0;
+    }
+    lean.on = peeking;
+    lean.theirs = std::abs(pad.x) > 0.15;
+    if (peeking && lean.left > 0) {
+        lean.left -= dt;
+        if ((lean.told -= dt) <= 0 && lean.notes < 40) {
+            ++lean.notes;
+            lean.told = 0.25;
+            const auto view = CameraHeading();
+            spdlog::info("Lean view: {:.2f} to go, body {:.2f}, picture {:.2f}", lean.left, player.data.angle.z,
+                view.value_or(0));
+        }
+        KeepLean(player, state);
+    }
     frozen = Forced(player);
     walking = controls && s.thirdPerson && s.able && !s.weaponOut && !frozen;
     if (mode != Mode::Free) {
@@ -452,6 +503,7 @@ void ResetMovement() {
     mode = Mode::Off;
     reseed = 0;
     keep.left = 0;
+    lean.on = false;
     seen = false;
     follow.quiet = 0;
     wasSheathed = true;
