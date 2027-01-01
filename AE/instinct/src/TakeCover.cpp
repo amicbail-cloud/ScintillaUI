@@ -2,6 +2,7 @@
 #include "TakeCover.h"
 #include "TakeCoverCore.h"
 #include "Cover.h"
+#include "Grab.h"
 #include "Live.h"
 #include "LockOn.h"
 #include "Pose.h"
@@ -417,8 +418,8 @@ void TakeCoverStep(RE::PlayerCharacter& player, float delta, bool menu, unsigned
         if (out && able) Crouch(player, stoodCrouched);
     }
 
-    // Out of cover, the button belongs to whatever the game's prompt names.
-    const bool held = button.Step(dt, action, !out || !PromptInReach(player));
+    // Out of cover, the button belongs to whatever the game's prompt names, and to an item that can be inspected.
+    const bool held = button.Step(dt, action, !out || !(PromptInReach(player) || ItemOnOffer()));
 
     TC::Seen seen;
     seen.drop = !able || !wanted;

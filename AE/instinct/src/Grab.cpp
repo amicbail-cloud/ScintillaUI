@@ -199,6 +199,8 @@ void ReportArm(std::uint32_t id) {
 constexpr unsigned kHeldBack = 0xFFFF & ~0x0030U;  // all but Start and Back, so the game can still be paused
 constexpr unsigned kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000, kPadY = 0x8000;
 Scintilla::Inspect::Gate gate;
+bool onOffer = false;
+RE::ObjectRefHandle pressedOn;  // what was on offer when the button went down
 bool releasing = false;
 std::optional<InspectView> looked;
 std::string hintSent = "null";
@@ -227,21 +229,6 @@ std::string Quoted(std::string_view text) {
         if (static_cast<unsigned char>(c) >= 0x20) out += c;
     }
     return out + '"';
-}
-
-// Where a point in the world is on the screen, as shares of it.
-std::optional<std::pair<double, double>> OnScreen(const RE::NiPoint3& p) {
-    const auto* view = RE::Main::WorldRootCamera();
-    if (!view) return std::nullopt;
-    const auto row = [&](int i) {
-        const auto& m = view->worldToCam;
-        return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3];
-    };
-    const double w = row(3);
-    if (w < 5.0) return std::nullopt;
-    const double x = (row(0) / w + 1.0) / 2.0, y = (1.0 - row(1) / w) / 2.0;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return std::nullopt;
-    return std::pair{x, y};
 }
 
 void End(RE::PlayerCharacter* player) {
@@ -627,8 +614,9 @@ void BeginInspect(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
         height, j.reaching ? "reached for" : "brought to the hand");
 }
 
-// Offers the item the prompt names, and shares the button with the game.
+// A loose item on offer: a tap of the action button takes it, as ever, and holding it looks the item over.
 void OfferStep(RE::PlayerCharacter& player, float delta, bool menu) {
+    onOffer = false;
     if (job && job->inspect) return;
     const auto pad = Scintilla::Live::ReadPadRaw();
     if (releasing) {
@@ -642,21 +630,25 @@ void OfferStep(RE::PlayerCharacter& player, float delta, bool menu) {
         Scintilla::Live::SetPadAway(false);
         gate.Reset();
     }
-    RE::NiPointer<RE::TESObjectREFR> offered;
-    if (!menu && CanInspect(player, pad) && !(job && !job->rest)) offered = PromptTarget();
-    if (offered && (!Loose(*offered) || !Model(*offered))) offered.reset();
-    const auto seen = gate.Step((pad.buttons & kPadX) != 0, static_cast<bool>(offered),
-        std::clamp<double>(delta, 0.0, 0.1));
-    HoldBack(seen.keep ? kPadX : 0, false);
-    if (seen.tapped && offered) {
-        Hint("null");
-        BeginInspect(player, *offered);
+    if (menu) {
+        gate.Reset();
+        HoldBack(0, false);
         return;
     }
-    const auto* node = offered ? Model(*offered) : nullptr;
-    const auto on = node ? OnScreen(node->worldBound.center) : std::nullopt;
-    if (on) Hint(std::format("{{\"x\":{:.3f},\"y\":{:.3f}}}", on->first, on->second));
-    else Hint("null");
+    RE::NiPointer<RE::TESObjectREFR> offered;
+    // Only where the button can be kept from the game, or it would pick the thing up as well.
+    if (StickHeldBack() && CanInspect(player, pad) && !(job && !job->rest) && PromptInReach(player)) offered = PromptTarget();
+    if (offered && (!Loose(*offered) || !Model(*offered))) offered.reset();
+    const auto seen = gate.Step((pad.buttons & kPadA) != 0, static_cast<bool>(offered),
+        std::clamp<double>(delta, 0.0, 0.1));
+    onOffer = static_cast<bool>(offered) && seen.keep;
+    if ((pad.buttons & kPadA) == 0) pressedOn = offered ? offered->GetHandle() : RE::ObjectRefHandle{};
+    HoldBack(seen.keep ? kPadA : 0, false);
+    if (seen.tapped) Tap(kPadA);
+    if (seen.held && offered && offered->GetHandle() == pressedOn) {
+        BeginInspect(player, *offered);
+        if (job && job->inspect) job->wasButtons = pad.buttons;
+    }
 }
 
 // Into the pack, by the same door as the action button, so what should happen on taking it does.
@@ -925,6 +917,7 @@ void GrabContainerMenu() { screen = true; }
 
 bool Grabbing() { return job && !job->attract; }
 bool Inspecting() { return job && job->inspect; }
+bool ItemOnOffer() { return onOffer; }
 bool InspectShowing() { return hintSent != "null"; }
 std::optional<InspectView> InspectCamera() { return looked; }
 
@@ -1048,6 +1041,7 @@ void ResetGrab() {
     looked.reset();
     toEquip.reset();
     gate.Reset();
+    onOffer = false;
     releasing = false;
     Scintilla::Live::SetPadAway(false);
     HoldBack(0, false);

@@ -26,6 +26,7 @@ bool Grabbing();  // by hand: an attracted thing does not count
 
 // Looking a loose item over. See InspectCore.h.
 bool Inspecting();         // one is in hand, or on its way there or back
+bool ItemOnOffer();        // the action button is being kept for a loose item that can be inspected
 bool InspectShowing();     // the overlay is up for its hint
 struct InspectView {
     float x = 0, y = 0, z = 0;     // the middle of the item, for the head

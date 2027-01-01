@@ -33,6 +33,8 @@ std::atomic<bool> holdAim{false}, blinkAim{false};
 // Held in blind fire, the game plays its automatic firing whatever the gun, so one that fires single shots is given
 // one pull at a time (TakeCoverCore.h). Only the controller's read touches the pulls; the rest is said by flag.
 std::atomic<bool> pulseFire{false}, shotGone{false};
+std::atomic<unsigned> tapButtons{0};  // pressed for the game, after it was kept from seeing the real press
+std::atomic<ULONGLONG> tapUntil{0};
 std::atomic<unsigned> heldBack{0}, heldTurn{0};
 std::atomic<bool> sticksBack{false};
 std::atomic<ULONGLONG> heldAt{0};  // holding lapses unless asked for again: a paused game must get its buttons back
@@ -77,6 +79,10 @@ DWORD Answer(PadFn read, DWORD index, GamePad* state) {
             state->lx = state->ly = state->rx = state->ry = 0;
         }
         state->packet += heldTurn.load() * 0x00100000;  // the game looks again when what is held changes
+    }
+    if (result == 0 && state && index == 0 && GetTickCount64() < tapUntil.load()) {
+        state->buttons |= static_cast<WORD>(tapButtons.load());
+        state->packet += 0x08000000;
     }
     return result;
 }
@@ -235,6 +241,10 @@ void HoldBack(unsigned buttons, bool sticks) {
 }
 void PulseFire(bool on) { pulseFire = on; }
 void ShotGone() { shotGone = true; }
+void Tap(unsigned buttons) {
+    tapButtons = buttons;
+    tapUntil = GetTickCount64() + 120;  // long enough to be seen at any frame rate, short enough to be a tap
+}
 bool Anchored() { return anchored; }
 bool StickHeldBack() { return padHooked; }
 bool LeanEnabled() { return wanted; }

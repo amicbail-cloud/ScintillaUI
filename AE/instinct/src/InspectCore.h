@@ -5,15 +5,16 @@
 
 namespace Scintilla::Inspect {
 
-// The inspect button also reloads (a tap) and puts the weapon away (a hold). With an item on offer a tap is ours, so
-// the game is not shown the button; held down it is handed on, and the game sees it pressed from then.
-inline constexpr double kTap = 0.35;
+// Inspecting is on the action button, held. With a loose item on offer the button is kept from the game, which would
+// pick the thing up to carry it: a tap is pressed for the game once let go, and it takes the item as it always does.
+inline constexpr double kHold = 0.4;
 
 class Gate {
 public:
     struct Seen {
         bool keep = false;    // the button is not to be shown to the game
-        bool tapped = false;  // inspect now
+        bool tapped = false;  // let go in time: press it for the game
+        bool held = false;    // held long enough: inspect now
     };
     Seen Step(bool down, bool armed, double dt) {
         const bool pressed = down && !was;
@@ -21,27 +22,30 @@ public:
         if (state == State::Idle) {
             if (pressed && armed) {
                 state = State::Waiting;
-                held = 0;
+                time = 0;
             } else if (down)
                 state = State::Theirs;  // already down when the item came up: leave it with the game
         } else if (state == State::Waiting) {
             if (!down) {
                 state = State::Idle;
-                return {armed, armed};
+                return {armed, true, false};
             }
-            held += dt;
-            if (held >= kTap) state = State::Theirs;
+            time += dt;
+            if (time >= kHold) {
+                state = State::Used;
+                return {true, false, armed};
+            }
         } else if (!down)
             state = State::Idle;
-        return {state == State::Waiting || (state == State::Idle && armed), false};
+        return {state == State::Waiting || state == State::Used || (state == State::Idle && armed), false, false};
     }
     void Reset() { *this = {}; }
 
 private:
-    enum class State { Idle, Waiting, Theirs };
+    enum class State { Idle, Waiting, Used, Theirs };
     State state = State::Idle;
     bool was = false;
-    double held = 0;
+    double time = 0;
 };
 
 inline constexpr double kCrouch = 0.45, kReach = 0.55, kGrip = 0.15, kLift = 0.6;  // on the way out

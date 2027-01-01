@@ -874,9 +874,9 @@
         },
         {
           "id": "bInspect:Main",
-          "text": "Inspect items (X)",
+          "text": "Inspect items (hold A)",
           "type": "switcher",
-          "help": "Third person, out of a fight. Tap X on a loose item to hold it up and look it over: B puts it back, A keeps it, X equips it, the right stick turns it and the triggers move the camera. Hold X to put your weapon away as usual. You cannot reload while an item is on offer.",
+          "help": "Third person, out of a fight. Tap A on a loose item to take it as usual; hold A to pick it up and look it over: B puts it back, A keeps it, X equips it, the right stick turns it and the triggers move the camera. While this is on, holding A does not carry a loose item out of a fight.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }

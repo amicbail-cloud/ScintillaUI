@@ -19,28 +19,37 @@ int main() {
         Check(gate.Step(false, true, 0.02).keep, "an item on offer keeps the button back before it is pressed");
         Check(gate.Step(true, true, 0.02).keep, "and while it is down");
         const auto let = gate.Step(false, true, 0.02);
-        Check(let.tapped && let.keep, "a tap inspects, and the game never saw it");
+        Check(let.tapped && !let.held, "a tap is handed to the game once let go");
     }
     {
         Gate gate;
         gate.Step(false, true, 0.02);
+        int held = 0;
         Gate::Seen seen;
-        for (int i = 0; i < 30; ++i) seen = gate.Step(true, true, 0.02);
-        Check(!seen.keep && !seen.tapped, "held, it is handed to the game");
-        Check(!gate.Step(false, true, 0.02).tapped, "and letting go does not inspect");
+        for (int i = 0; i < 60; ++i) {
+            seen = gate.Step(true, true, 0.02);
+            held += seen.held;
+        }
+        Check(held == 1 && seen.keep && !seen.tapped, "held, it inspects once and the game never sees it");
+        Check(!gate.Step(false, true, 0.02).tapped, "and letting go does not take the item");
         Check(gate.Step(false, true, 0.02).keep, "then it is kept back again");
     }
     {
         Gate gate;
         gate.Step(true, false, 0.02);
         Check(!gate.Step(true, true, 0.02).keep, "a button already down is left with the game");
-        Check(!gate.Step(false, true, 0.02).tapped, "and does not inspect when let go");
+        Check(!gate.Step(false, true, 0.02).tapped, "and is not pressed again when let go");
     }
     {
         Gate gate;
         gate.Step(false, true, 0.02);
         gate.Step(true, true, 0.02);
-        Check(!gate.Step(false, false, 0.02).tapped, "an item gone before the tap ends is not inspected");
+        Check(gate.Step(false, false, 0.02).tapped, "a tap still reaches the game if the item has gone");
+        gate.Step(false, true, 0.02);
+        gate.Step(true, true, 0.02);
+        bool held = false;
+        for (int i = 0; i < 60; ++i) held = held || gate.Step(true, false, 0.02).held;
+        Check(!held, "and nothing is inspected if it went while held");
     }
     Check(Out(0.2, true, true).arm == 0, "crouching comes before the reach");
     Check(Out(HeldFrom(false, true), false, true).lift == 1, "held up at the end of the way out");
