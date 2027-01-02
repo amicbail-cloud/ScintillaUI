@@ -18,11 +18,11 @@ ALL_CONTROLS = [c for page in [_CONFIG] + _CONFIG.get("pages", []) for c in page
 ELEMENTS = dict(zip(['iHealth', 'iStamina', 'iStatusIcons', 'iLevelBar', 'iLocation', 'iCompass', 'iQuestTracker', 'iCompanions', 'iWeapon', 'iLimbs', 'iEffects', 'iCrosshair'], ['health', 'stamina', 'status', 'level', 'location', 'compass', 'tracker', 'companions', 'weapon', 'limbs', 'effects', 'crosshair']))
 # checked by McmElementTests
 LAYOUT_KEYS = {f"i{p}{k}" for p in "Compass Enemy Banner Notifications Tracker Location Level Bars Limbs Equipment".split() for k in ("Zone", "Order")}
-PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "iFxStyle", "iFxWeapons", "iFxBars"}
+PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "bTrackerOnComplete", "iFxStyle", "iFxWeapons", "iFxBars"}
 CONTROLS = [c for c in ALL_CONTROLS if c["id"].split(":")[0] not in PLUGIN_ONLY]
 BOOLS = dict(zip(
-    "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder iClockFormat".split(),
-    "hideThirdPersonAimCrosshair showLevelBar hideFullVitals locationOnArrival hideHealthyFigure showAdrenaline needStageNames hideSatisfiedNeeds survivalEnemyMarkers mineWarnings mineCompass karmaReadout localReputation challengeTracker legendaryDropMarkers levelUpBanner perkReminder clock24".split()))
+    "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder bAnimateNumbers iClockFormat".split(),
+    "hideThirdPersonAimCrosshair showLevelBar hideFullVitals locationOnArrival hideHealthyFigure showAdrenaline needStageNames hideSatisfiedNeeds survivalEnemyMarkers mineWarnings mineCompass karmaReadout localReputation challengeTracker legendaryDropMarkers levelUpBanner perkReminder animateNumbers clock24".split()))
 CONTEXTS = dict(zip(
     "iCtxAds iCtxScope iCtxVats iCtxDialogue iCtxWheel iCtxWorkshop iCtxPowerArmor iCtxScene".split(),
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))
@@ -39,7 +39,7 @@ CALM = dict(zip("iCalmVitals iCalmCompass iCalmWeapon iCalmCompanions iCalmQuest
 ENUMS = {"iTextReadability": ("textReadability", ["off", "subtle", "strong"]),
          "iShowWeight": ("showWeight", ["near", "always", "never"]),
          "iMutationNotices": ("mutationNotices", ["bar", "feed", "off"]),
-         "iDistanceUnits": ("distanceUnits", ["m", "ft"]), "iFavouritesView": ("favouritesView", ["wheel", "list"]),
+         "iHudProfile": ("hudProfile", ["rustlight", "diamondback"]), "iTextColour": ("textColour", ["cream", "sage", "white"]), "iIconShadow": ("iconShadow", ["off", "soft", "strong"]), "iDistanceUnits": ("distanceUnits", ["m", "ft"]), "iFavouritesView": ("favouritesView", ["wheel", "list"]),
          "iDialogueSide": ("dialogueSide", ["right", "left"]), "iFont": ("font", ["standard", "garamond", "fell", "caveat"])}
 ACTIVATE = {"ads": {"ads": True}, "scope": {"menus": ["ScopeMenu"]},
             "vats": {"menus": ["VATSMenu"]}, "dialogue": {"menus": ["DialogueMenu"]},

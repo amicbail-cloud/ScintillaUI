@@ -46,6 +46,7 @@ void SendSettings() {
     nameEffects = effects.value("style", 1) == 1 && effects.value("weapons", std::string("dynamic")) != "off";
     packIcons = settings.value("fallUIIcons", true);
     transferMenu = settings.value("transferMenu", true);
+    statCard = settings.value("hudProfile", std::string{}) == "diamondback";
     questPanel = settings.value("questPanel", true);
     favouritesRightOnly = settings.value("favouritesRightOnly", true);
     itemInfo = settings.value("itemInfo", true);

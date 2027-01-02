@@ -1,10 +1,18 @@
 #include "PluginState.h"
+#include "CameraCore.h"
+#include "InspectCore.h"
 #include "LockOn.h"
 #include "Damage.h"
+#include "Spot.h"
+#include "EnemyCard.h"
 #include "Movement.h"
 #include "Pose.h"
 #include "Select.h"
+#include "Grab.h"
+#include "GrabCore.h"
 #include "Cover.h"
+#include "TakeCover.h"
+#include "Menu.h"
 #include "Scope.h"
 #include "LockOnCore.h"
 #include "TallyCore.h"
@@ -18,10 +26,9 @@
 namespace Scintilla::Plugin {
 namespace {
 using namespace Scintilla::LockOn;
+namespace Cam = Scintilla::Camera;
 
 constexpr double kUnitsPerMeter = 70.0;
-constexpr double kCone = 0.45;             // radians either side of the middle of the screen
-constexpr double kCombatCone = 0.9;        // wider in a fight, when nothing is near the middle
 constexpr double kLostSightSeconds = 0.5;
 constexpr double kSearchSeconds = 0.1;     // how often to look again while aiming at nothing
 constexpr double kNearTarget = 35.0;       // a hit this close to the aim point counts as the target
@@ -42,6 +49,8 @@ struct Held {
     double unsettled = 1, targetSpeed = 0;
     double targetX = 0, targetY = 0;       // its movement, metres a second
     Point targetWas;
+    KeepUp follow;                         // keeping up with it
+    double offCentre = 0;                  // how far the crosshair is from the part aimed at, in game units
     const RE::TESObjectWEAP* gun = nullptr;  // the gun whose rounds are being counted
     std::uint32_t rounds = 0;
     bool committed = false;                // the bumper is holding this target, and the stick picks its parts
@@ -51,7 +60,15 @@ struct Held {
     PartFlick parts;
     Flick pitchFlick;
     Scintilla::Perks::Focus focus;         // how long the aim has stayed on one part
+    Wander wander;                         // the player's own aiming while locked
 } held;
+
+// The target area: how big (1 is out to the corners) and how solid it is drawn. After the player has aimed away from a
+// target, nothing is taken until the stick is let go, and that target not until it has left the area.
+double areaSize = 0.5, areaOpacity = 0.3;
+double areaDrawn = 0;  // the radius wanted on screen this frame, as a share of its width; 0 for none
+std::uint32_t aimedAway = 0;
+bool waitForStick = false;
 bool modifier = false;                     // the bumper, or the VATS key on a keyboard
 bool holdWasDown = false;
 Binds binds;
@@ -127,6 +144,8 @@ double Reach() {
     return std::string_view(Scintilla::Live::WeaponType()) == "marksman" ? range * 2.0 : range;
 }
 
+bool areaShowing = false;  // the target area's circle is up
+
 // The view holds nothing but the marker, and can go on showing its last picture once the page is empty, so it is put
 // away with the marker.
 void Marker(const std::string& text) {
@@ -134,7 +153,8 @@ void Marker(const std::string& text) {
     const bool gone = text == "null";
     if (!gone) api->Show(g_view);
     api->InteropCall(g_view, "hudLock", text.c_str());
-    if (gone && !DamageShowing()) api->Hide(g_view);  // damage numbers outlast the lock
+    if (!InspectShowing() && gone && !areaShowing && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+        api->Hide(g_view);  // numbers and circles outlast the lock
 }
 
 // The equipped gun and the game's live copy of its aim model. The model names its owner, which proves the read is sound.
@@ -389,7 +409,7 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
     const double degrees = cone(chance);
     odds.radius = std::max(Scintilla::Accuracy::SpreadRadius(degrees, distance), Scintilla::Accuracy::LeastRadius(size));
     // A wall in the way does its own blocking, so cover takes from the number shown and not from the spread.
-    odds.chance = std::lround(percent(chance) * (c.cover ? Scintilla::Accuracy::kCoverShare : 1.0)) / 100.0;
+    odds.chance = std::lround(percent(chance) * (c.cover ? Scintilla::Accuracy::CoverShare() : 1.0)) / 100.0;
     odds.band = Scintilla::Accuracy::RangeName(c.meters);
 
     // Held steady on one part, the game's own perk roll for what that part allows is made likelier.
@@ -420,9 +440,11 @@ std::optional<Odds> Judge(RE::PlayerCharacter& player, RE::Actor& target, const 
         if (tallyLines <= 600)
             // "data holds" is the gun's cone before it is written again: if it is not what was last asked, the game
             // changed it, and the spread shown is not the spread used.
-            spdlog::info("Shot: {} at {:.0f}% ({}, {:.1f} m, cone asked {:.2f}, data holds {:.2f}, target size {:.0f})",
+            spdlog::info("Shot: {} at {:.0f}% ({}, {:.1f} m, cone asked {:.2f}, data holds {:.2f}, target size {:.0f}, "
+                "crosshair {:.0f} off it, target moving {:.1f} m/s)",
                 shots, odds.chance * 100, c.type, c.meters, spread ? degrees : -1.0,
-                gun.aim ? gun.aim->aimModelData.aimModelMinConeDegrees : -1.0F, size);
+                gun.aim ? gun.aim->aimModelData.aimModelMinConeDegrees : -1.0F, size, held.offCentre,
+                std::hypot(held.targetX, held.targetY));
     }
 
     if (spread && gun.aim) {
@@ -453,7 +475,7 @@ void BlockControls(unsigned wanted, bool still) {
     }
     const auto id = (*layer)->layerID;
     constexpr auto from = RE::UserEvents::SENDER_ID::kScript;
-    // In lean mode the left stick leans, so it must not walk.
+    // In lean mode the left stick leans, and in cover a push of it leaves, so it must not walk.
     if (still != heldStill) manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kMovement, !still, from);
     heldStill = still;
     const auto changed = [&](PadButton b) { return ((wanted ^ blocked) & Mask(b)) != 0; };
@@ -715,6 +737,83 @@ bool Valid(RE::PlayerCharacter& player, RE::Actor& actor) {
     return &actor != &player && !actor.IsDisabled() && !actor.IsDead(false) && actor.GetHostileToActor(&player);
 }
 
+// Width over height of what the camera draws.
+double Aspect(const RE::NiCamera& camera) {
+    const auto& m = camera.worldToCam;
+    const double wide = std::hypot(m[0][0], m[0][1], m[0][2]), high = std::hypot(m[1][0], m[1][1], m[1][2]);
+    return wide > 0 && high > 0 ? high / wide : 16.0 / 9.0;
+}
+
+// How far from the middle of the screen a place shows, for the target area.
+double OffMiddle(const Point& p) {
+    const auto* camera = RE::Main::WorldRootCamera();
+    if (!camera) return kOffScreen;
+    const auto& m = camera->worldToCam;
+    const auto row = [&](int i) { return m[i][0] * p.x + m[i][1] * p.y + m[i][2] * p.z + m[i][3]; };
+    const double depth = row(3);
+    if (depth <= 1e-4) return kOffScreen;
+    return AreaOff((row(0) / depth + 1.0) / 2.0, (1.0 - row(1) / depth) / 2.0, Aspect(*camera));
+}
+
+// The angle from the middle of the view out to the edge of the target area.
+double AreaAngle(const RE::NiCamera& camera) {
+    const auto& m = camera.worldToCam;
+    const double wide = std::hypot(m[0][0], m[0][1], m[0][2]), high = std::hypot(m[1][0], m[1][1], m[1][2]);
+    if (!(wide > 0 && high > 0)) return 0.5;
+    return std::atan(areaSize * std::hypot(1.0 / wide, 1.0 / high));
+}
+
+// Firing round a corner unseen: no lock, and the rounds go anywhere within the target area. The circle shows while
+// they fire, and the rounds in the gun before and after are written down.
+void BlindFire(RE::PlayerCharacter& player, const RE::NiCamera& camera, bool trigger, double dt) {
+    static double showing = 0, check = -1;
+    static bool was = false;
+    static int told = 0, shots = 0;
+    const Gun gun = ReadGun(player);
+    // A round fewer than last frame is a shot gone, which lets the trigger go for a single shot gun.
+    static std::uint32_t rounds = 0;
+    static const void* last = nullptr;
+    static double watched = 0;  // when it was last watched; a round spent since an earlier time in cover says nothing
+    const double seen = static_cast<double>(GetTickCount64()) / 1000.0;
+    if (gun.weapon && gun.weapon == last && gun.rounds < rounds && seen - watched < 0.3) {
+        ShotGone();
+        if (shots < 60) { ++shots; spdlog::info("Blind fire: a shot, {} left", gun.rounds); }
+    }
+    watched = seen;
+    last = gun.weapon;
+    rounds = gun.rounds;
+    if (!gun.weapon || !gun.aim) return;
+    if (!saved.model) {
+        saved.model = gun.aim;
+        saved.data = gun.aim->aimModelData;
+    }
+    const double degrees = AreaAngle(camera) * 180.0 / std::numbers::pi;
+    SetSpread(*gun.aim, degrees);
+    showing = trigger ? 1.5 : std::max(0.0, showing - dt);
+    if (showing > 0 && !Scintilla::Live::LatestNativeHud().hidden) areaDrawn = AreaRadius(areaSize, Aspect(camera));
+    static double heldFor = 0;
+    static int fired = 0, lifted = 0;
+    if (trigger) {
+        if (!was) { heldFor = 0; fired = shots; }
+        heldFor += dt;
+    } else if (was && lifted < 40) {
+        ++lifted;
+        spdlog::info("Blind fire: trigger let go after {:.1f} s, {} shots", heldFor, shots - fired);
+    }
+    if (trigger && !was && told < 40 && check < 0) {
+        ++told;
+        check = 1.0;
+        spdlog::info("Blind fire: trigger pulled, {} in the gun, cone {:.1f} degrees, gun state {}", gun.rounds, degrees,
+            static_cast<int>(player.gunState));
+    }
+    was = trigger;
+    if (check > 0 && (check -= dt) <= 0) {
+        check = -1;
+        spdlog::info("Blind fire: a second on, {} in the gun, gun state {}", gun.rounds,
+            static_cast<int>(player.gunState));
+    }
+}
+
 std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye, const Angles& view) {
     std::vector<Candidate> out;
     auto* lists = RE::ProcessLists::GetSingleton();
@@ -739,7 +838,7 @@ std::vector<Candidate> Candidates(RE::PlayerCharacter& player, const Point& eye,
             }
             continue;
         }
-        out.push_back({actor->GetFormID(), AnglesTo(eye, *point), distance});
+        out.push_back({actor->GetFormID(), AnglesTo(eye, *point), distance, OffMiddle(*point)});
     }
     return out;
 }
@@ -750,6 +849,7 @@ void Take(RE::PlayerCharacter& player, std::uint32_t id) {
     held.zone = Zone::Torso;
     held.part = -1;
     held.offset = {};
+    held.wander = {};
     held.yaw = player.data.angle.z;
     held.pitch = player.data.angle.x;
     held.first = true;
@@ -811,6 +911,26 @@ void ShowMarker(const RE::NiCamera& camera, const Point& p, const std::optional<
     markerShown = true;
 }
 
+// The target area's circle, sent only when it changes.
+void ShowArea() {
+    static std::string shown;
+    static std::uint64_t at = 0;
+    std::string next = "null";
+    if (areaDrawn > 0 && areaOpacity > 0) next = std::format("{{\"r\":{:.4f},\"a\":{:.2f}}}", areaDrawn, areaOpacity);
+    areaShowing = next != "null";
+    if (!domReady || !ViewValid()) return;
+    // Said again now and then: the view can have been put away by something else since.
+    const auto now = GetTickCount64();
+    if (next == shown && (!areaShowing || now - at < 500)) return;
+    const bool went = next == "null" && !shown.empty() && shown != "null";
+    shown = next;
+    at = now;
+    if (areaShowing) api->Show(g_view);
+    api->InteropCall(g_view, "hudArea", next.c_str());
+    if (!InspectShowing() && went && !markerShown && !DamageShowing() && !CirclesShowing() && !SpotsShowing() && !EnemyCardShowing())
+        api->Hide(g_view);
+}
+
 void Frame(RE::PlayerCharacter& player, double dt) {
     ReadSettings();
     EffectsStep(dt);
@@ -835,13 +955,16 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const bool guard = melee && meleeWanted && (pad.aim || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
     if (guard || (melee && held.id && pad.attack)) meleeLinger = kMeleeLinger;
     else meleeLinger = melee && meleeWanted ? std::max(0.0, meleeLinger - dt) : 0.0;
-    const bool locking = aimingOn && (melee ? meleeLinger > 0
+    const bool blind = CoverBlindFire();
+    const bool locking = aimingOn && !blind && (melee ? meleeLinger > 0
         : binds.lock == PadButton::Aim ? aiming : (pad.buttons & Mask(binds.lock)) != 0);
     const bool pressed = locking && !wasLocking;
     wasLocking = locking;
     if (!locking) {
         Release("aim released");
         remembered.left = 0;
+        aimedAway = 0;
+        waitForStick = false;
     } else
         remembered.left = std::max(0.0, remembered.left - dt);
     // With a scope up, holding the left stick click holds the breath.
@@ -877,6 +1000,10 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         markerShown = false;
         return;
     }
+
+    if (locking && !Scintilla::Live::LatestNativeHud().hidden) areaDrawn = AreaRadius(areaSize, Aspect(*camera));
+    if (blind)
+        BlindFire(player, *camera, (pad.attack && !(pad.buttons & 0x0200)) || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0, dt);
 
     // While aiming or locking, the swap button moves the camera to the other shoulder.
     lockingThirdPerson = aiming || locking;
@@ -917,16 +1044,27 @@ void Frame(RE::PlayerCharacter& player, double dt) {
 
     // With nothing locked, keep looking while the aim is held, so something that comes into view is picked up.
     if (!held.id) {
+        if (waitForStick) {
+            if (std::hypot(pad.x, pad.y) >= StickFlick::kRelease) return;
+            waitForStick = false;
+        }
         if (!looking) return;
         const double needed = SnapSeconds(Perception(player), PerkRank(player, Scintilla::Live::WeaponClass()));
         std::vector<Candidate> noticed;
-        for (const auto& c : inView)
+        bool stillThere = false;  // the one aimed away from, not yet out of the area
+        std::size_t inArea = 0;
+        for (const auto& c : inView) {
+            if (c.off <= areaSize) {
+                ++inArea;
+                if (c.id == aimedAway) { stillThere = true; continue; }
+            }
             if (notice.Ready(c.id, needed)) noticed.push_back(c);
-        auto picked = PickInitial(noticed, view, kCone, Reach());
-        if (!picked && player.IsInCombat()) picked = PickInitial(noticed, view, kCombatCone, Reach());
+        }
+        if (!stillThere) aimedAway = 0;
+        const auto picked = PickInitial(noticed, areaSize, Reach());
         if (!picked) {
-            if (pressed) spdlog::info("Lock-on: nothing to lock ({} in view, {} noticed, {} out of sight{}{})", inView.size(),
-                noticed.size(), hidden, blocker.empty() ? "" : "; nearest ", blocker);
+            if (pressed) spdlog::info("Lock-on: nothing to lock ({} in view, {} in the target area, {} noticed, {} out of "
+                "sight{}{})", inView.size(), inArea, noticed.size(), hidden, blocker.empty() ? "" : "; nearest ", blocker);
             return;
         }
         Take(player, *picked);
@@ -985,7 +1123,8 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         if (std::abs(pad.x) >= StickFlick::kRelease) held.flick.Reset();
         else if (const int mouse = held.flick.Feed(pushed, dt)) direction = mouse;
         if (direction) {
-            const auto candidates = Candidates(player, eye, view);
+            auto candidates = Candidates(player, eye, view);
+            std::erase_if(candidates, [](const Candidate& c) { return c.id != held.id && c.off > areaSize; });
             if (const auto next = PickSwitch(candidates, held.id, direction)) {
                 const Flick flick = held.flick;  // keep the cooldowns across the switch
                 const StickFlick stick = held.stick;
@@ -1004,6 +1143,20 @@ void Frame(RE::PlayerCharacter& player, double dt) {
         }
     }
 
+    // Aiming away from the target, as against flicking to another, breaks the lock. The bumper's hold keeps it, the
+    // stick being busy with body parts then.
+    if (!held.committed) {
+        const bool onPad = pad.aim || pad.buttons != 0 || stickMoved;  // the mouse's turning is not read then
+        const double off = held.wander.Feed(pad.x, pad.y, onPad ? 0.0 : pushed, onPad ? 0.0 : pitched, dt);
+        if (off > AreaAngle(*camera)) {
+            aimedAway = held.id;
+            waitForStick = true;
+            Release("aimed away");
+            return;
+        }
+    } else
+        held.wander = {};
+
     // The aim flows from the torso out to the chosen part and back.
     const auto part = PartPoint(*target, held.part);
     const Point wanted = part ? Point{part->x - point->x, part->y - point->y, part->z - point->z} : Point{};
@@ -1017,16 +1170,25 @@ void Frame(RE::PlayerCharacter& player, double dt) {
     const double share = Ease(turnSpeed, dt);
     // A slow shot is sent ahead of a moving target. The marker stays on the part being aimed at.
     Point aim = *point;
-    if (leadShots && !melee && held.timed == held.id) {
+    if (leadShots && !melee && held.timed == held.id && Scintilla::Live::HeldThrowsSlowly()) {
         const auto& at = player.data.location;
         aim = Lead(*point, held.targetX * kUnitsPerMeter, held.targetY * kUnitsPerMeter,
             {at.x, at.y, at.z + 100.0F}, ShotSpeed(ReadGun(player)));
     }
     const Angles want = AnglesTo(eye, aim);
+    // How far the crosshair is off the part itself, for the log.
+    const Angles on = AnglesTo(eye, *point);
+    held.offCentre = std::hypot(Wrap(on.yaw - view.yaw) * std::cos(on.pitch), on.pitch - view.pitch) *
+        std::hypot(point->x - eye.x, point->y - eye.y, point->z - eye.z);
+    // The target's own movement is kept up with, not chased. Its body is followed, not the glide from part to part.
+    const auto& stands = player.data.location;
+    const Angles keep = held.follow.Step(held.id,
+        eye, {point->x - held.offset.x, point->y - held.offset.y, point->z - held.offset.z},
+        {stands.x, stands.y, stands.z}, dt);
     const double baseYaw = pushed == 0.0 ? player.data.angle.z : held.yaw;
     const double basePitch = pitched == 0.0 ? player.data.angle.x : held.pitch;
-    held.yaw = baseYaw + Wrap(want.yaw - view.yaw) * share;
-    held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share, -1.5, 1.5);
+    held.yaw = baseYaw + Wrap(want.yaw - view.yaw) * share + keep.yaw;
+    held.pitch = std::clamp(basePitch + (want.pitch - view.pitch) * share + keep.pitch, -1.5, 1.5);
     player.data.angle.z = static_cast<float>(held.yaw);
     player.data.angle.x = static_cast<float>(held.pitch);
     // A swing has no spread or hit chance to show.
@@ -1041,6 +1203,94 @@ REL::Relocation<CameraFn> cameraOriginal;
 RE::NiPoint3 gamePlace, ourPlace;  // where the game had the camera, and where it was last moved to
 bool placed = false;
 
+// The game fades out anyone the camera comes close to, and by a wall that is them: they went see-through and vanished.
+// Its settings for that are turned right down for cover, a lean and an item looked over, and put back after.
+void HoldFade(bool on) {
+    struct Fade { const char* name; float held; RE::Setting* setting = nullptr; float usual = 0; };
+    static std::array<Fade, 3> fades{{{"fActorFadeOutBoundMax:Camera", 0.0F}, {"fActorFadeOutLimit:Camera", -100.0F},
+        {"fMinTimeInvisible:Camera", 0.0F}}};
+    static bool sought = false, holding = false;
+    if (on == holding) return;
+    if (!sought) {
+        sought = true;
+        for (auto& fade : fades) {
+            auto* setting = IniSetting(fade.name);
+            if (!setting || setting->GetType() != RE::Setting::SETTING_TYPE::kFloat) {
+                spdlog::warn("Cover camera: the game's {} was not found", fade.name);
+                continue;
+            }
+            fade.setting = setting;
+            spdlog::info("Cover camera: {} is {:.2f}, held at {:.0f} in close", fade.name, setting->GetFloat(), fade.held);
+        }
+    }
+    for (auto& fade : fades) {
+        if (!fade.setting) continue;
+        if (on) {
+            fade.usual = fade.setting->GetFloat();
+            fade.setting->SetFloat(fade.held);
+        } else {
+            fade.setting->SetFloat(fade.usual);
+        }
+    }
+    holding = on;
+}
+
+// In cover the camera stays where it would be over the shoulder in the open. There is a wall beside them, though, so
+// the step across, to the other shoulder or out to lean, stops short of it. `from` is where the game had the camera.
+RE::NiPoint3 ShortOfWall(RE::PlayerCharacter& player, const RE::NiPoint3& from, const RE::NiPoint3& to, bool covering,
+    double step) {
+    static double kept = 1.0;  // the share of the step across that is taken
+    double share = 1.0;
+    const auto move = to - from;
+    const double length = std::sqrt(move.x * move.x + move.y * move.y + move.z * move.z);
+    if (covering && length > 1.0)
+        if (const auto hit = WallDistance(player, from, to)) share = std::clamp((*hit - Cam::kMargin) / length, 0.0, 1.0);
+    kept += (share - kept) * Ease(share < kept ? 14.0 : 4.0, step);
+    return from + move * static_cast<float>(kept);
+}
+
+// Looking an item over: the camera goes over the shoulder to where it is held, looking the way the view does, so that
+// turning the view takes it round the item. The room for it is looked for again only once the view has turned: looked
+// for each frame, it shook the camera in and out.
+RE::NiPoint3 LookPlace(RE::PlayerCharacter& player, const RE::NiPoint3& usual, const Cam::At& across,
+    const Cam::At& ahead, double step) {
+    static std::optional<double> room, held;
+    static Cam::At lookedAlong{};
+    const auto item = InspectCamera();
+    if (!item || item->blend <= 0) {
+        room.reset();
+        held.reset();
+        return usual;
+    }
+    const auto& feet = player.data.location;
+    const Cam::At chest{feet.x, feet.y, feet.z + (player.IsSneaking() ? 60.0 : 95.0)};
+    const auto at = [&](double zoom) {
+        const double away = item->back * zoom;
+        return Cam::At{item->hx - ahead[0] * away + across[0] * item->right,
+            item->hy - ahead[1] * away + across[1] * item->right,
+            item->hz - ahead[2] * away + item->up};
+    };
+    const auto point = [](const Cam::At& p) {
+        return RE::NiPoint3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+    };
+    const double turned = std::hypot(ahead[0] - lookedAlong[0], ahead[1] - lookedAlong[1], ahead[2] - lookedAlong[2]);
+    if (!room || turned > 0.08) {
+        const bool first = !room;
+        lookedAlong = ahead;
+        const auto farthest = at(Scintilla::Inspect::kFarthest);
+        const auto hit = WallDistance(player, point(chest), point(farthest));
+        room = hit ? std::max(*hit - Cam::kMargin, 45.0) : 1e9;
+        if (first) spdlog::info("Inspect camera: {} behind them", hit ? std::format("{:.0f} of room", *room) : "nothing");
+    }
+    const double wanted = std::min(*room, 1000.0);
+    if (!held) held = wanted;
+    *held += (wanted - *held) * Ease(wanted < *held ? 14.0 : 4.0, step);
+    const auto place = point(Cam::Within(chest, at(item->zoom), *held));
+    return usual + (place - usual) * static_cast<float>(item->blend);
+}
+
+// All the camera work is here, so that no two things move it. The game places its third-person camera; then, in turn:
+// their shoulder, a step back at ease, a lean, and looking an item over, each taking over from the one before.
 void ShiftCamera() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* third = RE::PlayerCamera::GetSingleton();
@@ -1057,41 +1307,52 @@ void ShiftCamera() {
         ((gamePlace.x - player->data.location.x) * x + (gamePlace.y - player->data.location.y) * y) / length;
     double shift = shoulder.Shift(side);
     // Relaxed, the camera sits a little further back. It eases there and back, and stops short of anything behind.
-    static double relaxed = 0;
+    static double relaxed = 0, clock = 0;
     static std::chrono::steady_clock::time_point last{};
     const auto now = std::chrono::steady_clock::now();
     const double step = std::clamp(std::chrono::duration<double>(now - last).count(), 0.0, 0.1);
     last = now;
-    const bool atEase = relaxedPull > 0 && !wasAiming && !held.id && !FacingForAction() && !Anchored() &&
-        CurrentLean().blend <= 0;
+    clock += step;
+    const bool covering = InCover();
+    const auto item = InspectCamera();
+    const bool looking = item && item->blend > 0;
+    // Held a moment longer than it is needed: the camera takes that long to come away from them.
+    static double close = 0;
+    close = covering || looking || CurrentLean().blend > 0 ? 1.5 : std::max(0.0, close - step);
+    HoldFade(close > 0);
+    const bool atEase = relaxedPull > 0 && !looking && !wasAiming && !held.id && !FacingForAction() &&
+        !Anchored() && CurrentLean().blend <= 0;
     relaxed += ((atEase ? 1.0 : 0.0) - relaxed) * Ease(atEase ? 3.0 : 9.0, step);
     if (relaxed < 0.005) relaxed = 0;
+    const auto& forward = view->worldToCam[3];
+    const double along = std::hypot(forward[0], forward[1], forward[2]);
+    const Cam::At across{x / length, y / length, 0};
+    const Cam::At ahead = along > 1e-5 ?
+        Cam::At{forward[0] / along, forward[1] / along, forward[2] / along} : Cam::At{-across[1], across[0], 0};
+    const RE::NiPoint3 unit{static_cast<float>(ahead[0]), static_cast<float>(ahead[1]), static_cast<float>(ahead[2])};
     RE::NiPoint3 back{};
     if (relaxed > 0) {
-        const auto& ahead = view->worldToCam[3];
-        const double along = std::hypot(ahead[0], ahead[1], ahead[2]);
-        if (along > 1e-5) {
-            double pull = relaxedPull * relaxed;
-            const RE::NiPoint3 to{static_cast<float>(gamePlace.x - ahead[0] / along * (pull + 15)),
-                static_cast<float>(gamePlace.y - ahead[1] / along * (pull + 15)),
-                static_cast<float>(gamePlace.z - ahead[2] / along * (pull + 15))};
-            if (const auto wall = WallDistance(*player, gamePlace, to)) pull = std::clamp(*wall - 15.0, 0.0, pull);
-            back = {static_cast<float>(-ahead[0] / along * pull), static_cast<float>(-ahead[1] / along * pull),
-                static_cast<float>(-ahead[2] / along * pull + pull * 0.15)};
-        }
+        double pull = relaxedPull * relaxed;
+        const RE::NiPoint3 to = gamePlace - unit * static_cast<float>(pull + 15);
+        if (const auto wall = WallDistance(*player, gamePlace, to)) pull = std::clamp(*wall - 15.0, 0.0, pull);
+        back = unit * static_cast<float>(-pull);
+        back.z += static_cast<float>(pull * 0.15);
     }
     // Leaning round a corner takes the camera to that shoulder and on past the edge.
     if (const auto lean = CurrentLean(); lean.blend > 0) {
-        const double across = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
-        const double there = lean.side * (across + std::abs(lean.offset));
+        const double off = std::clamp(std::abs(side), Shoulder::kCentred, Shoulder::kFarthest);
+        const double there = lean.side * (off + std::abs(lean.offset));
         shift += (there - (side + shift)) * lean.blend;
     }
-    const bool moving = shift != 0.0 || back.x != 0 || back.y != 0 || back.z != 0;
+    RE::NiPoint3 usual = gamePlace;
+    usual.x += static_cast<float>(across[0] * shift) + back.x;
+    usual.y += static_cast<float>(across[1] * shift) + back.y;
+    usual.z += back.z;
+    RE::NiPoint3 place = ShortOfWall(*player, gamePlace, usual, covering, step);
+    place = LookPlace(*player, place, across, ahead, step);
+    const bool moving = place != gamePlace;
     if (!moving && !placed) return;
-    ourPlace = gamePlace;
-    ourPlace.x += static_cast<float>(x / length * shift) + back.x;
-    ourPlace.y += static_cast<float>(y / length * shift) + back.y;
-    ourPlace.z += back.z;
+    ourPlace = place;
     root->local.translate = ourPlace;
     placed = moving;
     RE::NiUpdateData update;
@@ -1113,17 +1374,24 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
     original(player, delta);
     MovementAfter();
     if (player) Guard([&] {
+        MenuStep();
         const bool menu = BlockingMenu();
-        CoverStep(*player, delta, menu, (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
+        CoverStep(*player, delta, menu || Inspecting(), (Scintilla::Live::ReadPadAim().buttons & Mask(binds.lean)) != 0);
+        TakeCoverStep(*player, delta, menu || Inspecting(), Mask(binds.swap));
         PoseStep(*player, delta, menu);
-        SelectStep(*player, delta, menu);
+        GrabStep(*player, delta, menu);
+        SelectStep(*player, delta, menu || Inspecting());
         DamageStep();
+        SpotStep(*player, menu);
     });
     if (player) Guard([&] {
         ScopeStep(*player, std::clamp<double>(delta, 0.0, 0.1), BlockingMenu());
         lockingThirdPerson = false;
         TallyStep(std::clamp<double>(delta, 0.0, 0.1));
+        areaDrawn = 0;
         Frame(*player, std::clamp<double>(delta, 0.0, 0.1));
+        ShowArea();
+        Guard([&] { EnemyCardStep(*player, delta, BlockingMenu()); });  // after the lock, so it follows it
         unsigned wanted = 0;
         // A button that starts the lock has to be off before it is pressed: whenever a weapon is out in third person.
         if (enabled && aimingOn && session && options.live && ThirdPerson() && player->GetWeaponMagicDrawn() && !BlockingMenu())
@@ -1134,13 +1402,24 @@ void PlayerUpdate(RE::PlayerCharacter* player, float delta) {
         if (ScopedAim()) wanted |= Mask(PadButton::Up);
         // The lean button is the lean's alone in third person, which takes VATS off the bumper.
         if (LeanEnabled() && ThirdPerson() && !BlockingMenu()) wanted |= Mask(binds.lean);
+        // In cover the swap button turns them round, and crouch is left alone.
+        if (InCover()) wanted |= Mask(binds.swap) | Mask(PadButton::RightStick);
         // Each stays off while its button is still down, so letting go does not then open VATS or start a sprint.
-        BlockControls(wanted | (blocked & padButtons), Anchored() && !StickHeldBack());
+        BlockControls(wanted | (blocked & padButtons), (Anchored() && !StickHeldBack()) || InCover());
     });
 }
 }
 
-bool MarkerShowing() { return markerShown; }
+bool MarkerShowing() { return markerShown || areaShowing; }
+std::uint32_t LockedTarget() { return held.id; }
+bool HoldingGun(RE::PlayerCharacter& player) { return ReadGun(player).weapon != nullptr; }
+bool AutomaticGun(RE::PlayerCharacter& player) {
+    const auto gun = ReadGun(player);
+    if (!gun.weapon) return false;
+    const auto flags = gun.instance ? gun.instance->flags : gun.weapon->weaponData.flags;
+    return (static_cast<std::uint32_t>(flags.underlying()) &
+        static_cast<std::uint32_t>(RE::WEAPON_FLAGS::kAutomatic)) != 0;
+}
 
 
 bool CanSee(RE::PlayerCharacter& player, RE::TESObjectREFR& target, const RE::NiPoint3& from, const RE::NiPoint3& to) {
@@ -1190,6 +1469,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     orbOpacity = solid("iLockOnOrbSeeThrough", 0);
     ringOpacity = solid("iLockOnRingSeeThrough", 30);
     textOpacity = solid("iLockOnTextSeeThrough", 0);
+    areaOpacity = solid("iLockOnAreaSeeThrough", 70);
 
     const auto choice = [&](const char* key, int fallback) {
         for (const auto* ini : {&defaults, &changes})
@@ -1198,6 +1478,7 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     };
     binds = ResolveBinds(choice("iLockOnButton", 0), choice("iLockOnHoldButton", 1), choice("iLockOnSwapButton", 6),
         choice("iLeanButton", 0));
+    areaSize = std::clamp(choice("iLockOnArea", 50), 10, 100) / 100.0;
     // Each MCM page has a switch that turns its whole section off.
     aimingOn = choice("bSectionAiming", 1) != 0;
     movementOn = choice("bSectionMovement", 1) != 0;
@@ -1208,8 +1489,16 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     if (!movementOn && shoulder.Swapped()) shoulder.Toggle();
     ReadSettings();
     if (enabled && noAutoAim) SetAutoAim(!aimingOn);
-    ConfigureMovement(movementOn && choice("bFreeMovement", 1) != 0, choice("iFreeMovementTurnSpeed", 100),
-        choice("bCameraFollow", 1) != 0);
+    MovementOptions moving;
+    moving.enabled = movementOn && choice("bFreeMovement", 1) != 0;
+    moving.turnSpeed = choice("iFreeMovementTurnSpeed", 100);
+    moving.cameraFollows = choice("bCameraFollow", 1) != 0;
+    moving.feel = movementOn ? choice("iMovementFeel", 1) : 0;
+    moving.feelAway = movementOn && choice("bFeelHolstered", 1) != 0;
+    moving.carryWeight = movementOn && choice("bCarryWeight", 1) != 0
+        ? std::clamp(choice("iCarryWeightAmount", 100), 50, 150) : 0;
+    moving.easeTurns = movementOn && choice("bEaseTurns", 1) != 0;
+    ConfigureMovement(moving);
     relaxedPull = movementOn ? std::clamp(choice("iRelaxedCamera", 40), 0, 100) : 0;
     meleeWanted = choice("bLockOnMelee", 1) != 0;
     leadShots = choice("bLeadShots", 1) != 0;
@@ -1220,7 +1509,10 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     panelView = std::clamp(choice("iAimPanelView", 2), 0, 3);
     panelZone = std::clamp(choice("iAimPanelZone", 2), 0, 7);
     ConfigurePose(headOn && choice("bLeanIntoTurns", 1) != 0,
-        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0);
+        headOn ? std::clamp(choice("iHeadTracking", 1), 0, 2) : 0, headOn && choice("bWallTouch", 1) != 0,
+        headOn && choice("bSlopeLean", 1) != 0, headOn && choice("bWallBrace", 1) != 0);
+    ConfigureBody(choice("bSectionSpots", 1) != 0 && choice("bSpotBody", 0) != 0);
+    ConfigureTakeCover(false, 0);  // taken out for now: leaning does the job better. Any saved setting is passed over
     SelectOptions selecting;
     selecting.enabled = selectOn && choice("bEasySelection", 1) != 0;
     selecting.skipEmpty = choice("bSelectSkipEmpty", 1) != 0;
@@ -1230,7 +1522,29 @@ void ConfigureLockOn(const Scintilla::Ini& defaults, const Scintilla::Ini& chang
     constexpr unsigned kNext[] = {0x0004, 0x0008, 0x0001, 0x0002, 0};
     selecting.next = kNext[std::clamp(choice("iNextItemButton", 0), 0, 4)];
     if (selecting.next == Mask(binds.lock)) selecting.next = 0;
+    selecting.circles = selectOn && choice("bSelectCircles", 1) != 0;
+    selecting.circleSize = std::clamp(choice("iSelectCircleSize", 100), 50, 300) / 100.0;
+    selecting.aim = std::clamp(choice("iSelectAim", 100), 50, 200) / 100.0;
+    selecting.items = choice("bSelectItems", 1) != 0;
+    selecting.containers = choice("bSelectContainers", 1) != 0;
+    selecting.bodies = choice("bSelectBodies", 1) != 0;
+    selecting.people = choice("bSelectPeople", 1) != 0;
+    selecting.doors = choice("bSelectDoors", 1) != 0;
+    selecting.furniture = choice("bSelectFurniture", 1) != 0;
+    selecting.plainView = choice("bSelectPlainView", 1) != 0;
+    selecting.reachMark = selectOn && choice("bSelectReachMark", 1) != 0;
+    selecting.frame = selectOn && choice("bSelectFrame", 1) != 0;
     ConfigureSelect(selecting);
+    GrabOptions grabbing;
+    grabbing.mode = static_cast<Pickup>(std::clamp(choice("iGrabMode", 2), 0, 2));
+    grabbing.needFreeHand = choice("iGrabTwoHanded", 0) == 1;
+    grabbing.reach = std::clamp(choice("iGrabReach", 100), 60, 160) / 100.0;
+    grabbing.speed = std::clamp(choice("iGrabSpeed", 100), 50, 200) / 100.0;
+    grabbing.bend = std::clamp(choice("iGrabBend", 100), 50, 200) / 100.0;
+    grabbing.containers = choice("bHandOnContainers", 1) != 0;
+    grabbing.inspect = false;  // taken out for now, as cover is: any saved setting is passed over
+    ConfigureGrab(grabbing);
+    SetSelectReach(grabbing.mode == Pickup::Grab && choice("bGrabNear", 1) != 0 ? Grab::kPickFlat * grabbing.reach : 0.0);
     ConfigureCover(coverOn && choice("bCoverLean", 1) != 0);
     ConfigureScope(movementOn && choice("bScopeThirdPerson", 1) != 0);
     spdlog::info("Lock-on: buttons lock {}, hold {}, swap {}, lean {}", static_cast<int>(binds.lock),
@@ -1248,6 +1562,7 @@ void InstallLockOn() {
     InstallMovement();  // after the shoulder swap, so it runs around it
     InstallPose();
     InstallSelect();
+    InstallGrab();
     InstallEffects();
     ReadSettings();
     spdlog::info("Lock-on: ready");
@@ -1258,7 +1573,11 @@ void ResetLockOn() {
     ResetMovement();
     ResetPose();
     ResetCover();
+    ResetTakeCover();
+    ResetGrab();
     ResetSelect();
+    ResetSpots();
+    ResetEnemyCard();
     ResetScope();
     ResetEffects();
     ResetSituation();

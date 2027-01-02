@@ -157,6 +157,7 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
         {"bLocalReputation", "localReputation", 1}, {"bChallengeTracker", "challengeTracker", 1},
         {"bLegendaryDropMarkers", "legendaryDropMarkers", 1}, {"bShowWeaponLegendary", "showWeaponLegendary", 1}, {"bLevelUpBanner", "levelUpBanner", 1},
         {"bShowArmorWheel", "showArmorWheel", 1},
+        {"bAnimateNumbers", "animateNumbers", 1},
         {"bPerkReminder", "perkReminder", 1}, {"bShowLevelBar", "showLevelBar", 1},
         {"iClockFormat", "clock24", 0},
         {"bEnemyBar", "showEnemyBar", 1},
@@ -233,6 +234,15 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
     settings["calmDelay"] = get("iCalmDelay", 5, 15);
     // Game speed while the favourites wheel is up, in percent; 100 leaves time alone.
     settings["favouritesSpeed"] = std::max(5, get("iFavouritesSpeed", 25, 100));
+    const char* profiles[] = {"rustlight", "diamondback"};
+    settings["hudProfile"] = profiles[get("iHudProfile", 0, 1)];
+    const char* inks[] = {"cream", "sage", "white"};
+    settings["textColour"] = inks[get("iTextColour", 0, 2)];
+    const char* shadows[] = {"off", "soft", "strong"};
+    settings["iconShadow"] = shadows[get("iIconShadow", 1, 2)];
+    // Unless the tracker is turned off, it can wait for something to be completed, whatever Show everything says.
+    if (get("bTrackerOnComplete", 1, 1) != 0 && settings["elements"]["tracker"] != "off")
+        settings["elements"]["tracker"] = "completion";
     const char* weights[] = {"near", "always", "never"};
     const char* mutations[] = {"bar", "feed", "off"};
     const char* readability[] = {"off", "subtle", "strong"};
@@ -315,6 +325,12 @@ std::optional<Json> Replay::Next(Clock::time_point now) {
 float XpForLevel(int level) {
     if (level <= 1) return 0.0F;
     return (level - 1.0F) * (37.5F * level + 125.0F);
+}
+std::pair<int, int> XpWithin(int level, float experience) {
+    if (level < 1) return {0, 0};
+    const float floor = XpForLevel(level), need = XpForLevel(level + 1) - floor;
+    const float into = experience >= floor ? experience - floor : experience;
+    return {static_cast<int>(std::lround(std::clamp(into, 0.0F, need))), static_cast<int>(std::lround(need))};
 }
 float XpFraction(int level, float experience) {
     if (level < 1 || experience <= 0) return 0.0F;

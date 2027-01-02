@@ -88,6 +88,8 @@ private:
 };
 float XpForLevel(int level);
 float XpFraction(int level, float experience);
+// Experience earned since this level began, and how much the whole level takes.
+std::pair<int, int> XpWithin(int level, float experience);
 Json ProgressEvents(int levelBefore, float xpBefore, int levelNow, float xpNow);
 
 class RadiationEvents {

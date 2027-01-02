@@ -1,8 +1,11 @@
 #include "PluginState.h"
 #include "Cover.h"
+#include "TakeCoverCore.h"
 #include "CoverCore.h"
+#include "TakeCover.h"
 #include "PoseCore.h"
 #include "Live.h"
+#include "Pose.h"
 
 namespace Scintilla::Plugin {
 namespace {
@@ -10,6 +13,10 @@ using namespace Scintilla::Cover;
 
 bool wanted = true, anchored = false, fired = false;
 double facing = 0;  // the camera's heading, which left and right go by
+// In cover by a corner or behind something low they are the wall's instead, so they lean round or over it.
+double wallWay = 0;
+bool alongWall = false;
+double Way() { return alongWall ? wallWay : facing; }
 
 // The drawn character as the game had it, and as it was left, so a move is never stacked on a move.
 RE::NiAVObject* moved = nullptr;
@@ -23,6 +30,14 @@ bool stood = false;  // whether pushing up has stood them
 
 // Leaning aims as well: the game is told the left trigger is held, through its own read of the controller.
 std::atomic<bool> holdAim{false}, blinkAim{false};
+// Held in blind fire, the game plays its automatic firing whatever the gun, so one that fires single shots is given
+// one pull at a time (TakeCoverCore.h). Only the controller's read touches the pulls; the rest is said by flag.
+std::atomic<bool> pulseFire{false}, shotGone{false}, gunBusy{false};
+std::atomic<unsigned> tapButtons{0};  // pressed for the game, after it was kept from seeing the real press
+std::atomic<ULONGLONG> tapUntil{0};
+std::atomic<unsigned> heldBack{0}, heldTurn{0};
+std::atomic<bool> sticksBack{false};
+std::atomic<ULONGLONG> heldAt{0};  // holding lapses unless asked for again: a paused game must get its buttons back
 struct GamePad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 using PadFn = DWORD(WINAPI*)(DWORD, GamePad*);
 PadFn padOriginal = nullptr, padExOriginal = nullptr;
@@ -35,9 +50,39 @@ DWORD Answer(PadFn read, DWORD index, GamePad* state) {
         state->lx = state->ly = 0;  // the stick leans, so the game must not walk with it; the crouch button still works
         state->packet += 0x40000000;  // a changed state has a changed number
     }
+    if (result == 0 && state && index == 0) {
+        static Scintilla::TakeCover::SingleShots pulls;
+        static bool given = false;
+        static DWORD turns = 0;
+        if (pulseFire.load()) {
+            const double now = static_cast<double>(GetTickCount64()) / 1000.0;
+            if (shotGone.exchange(false)) pulls.Shot(now);
+            const bool held = pulls.Held(state->rt > 30, now, gunBusy.load());
+            if (held != given) ++turns;
+            given = held;
+            state->rt = held ? 255 : 0;
+        } else {
+            pulls.Reset();
+            shotGone = false;
+            given = false;
+        }
+        state->packet += turns * 0x00010000;  // a changed state has a changed number
+    }
     if (result == 0 && state && blinkAim.load()) {
         state->lt = 0;
         state->packet += 0x20000000;
+    }
+    if (result == 0 && state && GetTickCount64() - heldAt.load() < 250) {  // last, so nothing above puts back what is held
+        state->buttons &= static_cast<WORD>(~heldBack.load());
+        if (sticksBack.load()) {
+            state->lt = state->rt = 0;
+            state->lx = state->ly = state->rx = state->ry = 0;
+        }
+        state->packet += heldTurn.load() * 0x00100000;  // the game looks again when what is held changes
+    }
+    if (result == 0 && state && index == 0 && GetTickCount64() < tapUntil.load()) {
+        state->buttons |= static_cast<WORD>(tapButtons.load());
+        state->packet += 0x08000000;
     }
     return result;
 }
@@ -167,18 +212,42 @@ void CoverStep(RE::PlayerCharacter& player, float delta, bool menu, bool held) {
     const double x = view->worldToCam[0][0], y = view->worldToCam[0][1];
     if (std::hypot(x, y) > 1e-5) facing = std::atan2(-y, x);
 
+    const auto pad = Scintilla::Live::ReadPadAim();
+    // In cover by a corner or behind something low, aiming leans as the button does: else they aim into what hides them.
+    // The trigger itself is asked after, not `aim`, which leaning sets too.
+    const auto peek = PeekLean();
+    held = held || (peek && (pad.trigger || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0));
     // Only with a weapon out, as leaning without aiming looks wrong.
     held = held && player.GetWeaponMagicDrawn();
     HoldAim(held);
-    const auto pad = Scintilla::Live::ReadPadAim();
     if (held != anchored) spdlog::info("Cover: lean mode {}", held ? "on" : "off");
     anchored = held;
-    anchor.Step(held, pad.lx, pad.ly, player.IsSneaking(), dt);
+    double across = pad.lx, upward = pad.ly;
+    if (held) {
+        alongWall = peek.has_value();
+        if (peek) { across = peek->x; upward = 0; wallWay = peek->heading; }
+    } else if (anchor.Amount() == 0)
+        alongWall = false;
+    anchor.Step(held, across, upward, player.IsSneaking(), dt);
     Stand(player, anchor.Up());
     NoteShot(player, facing, pad.attack || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
 }
 
 void BlinkAim(bool on) { blinkAim = on; }
+void HoldBack(unsigned buttons, bool sticks) {
+    heldAt = GetTickCount64();
+    const bool changed = heldBack.exchange(buttons) != buttons;
+    if (sticksBack.exchange(sticks) != sticks || changed) ++heldTurn;
+}
+void PulseFire(bool on, bool firing) {
+    pulseFire = on;
+    gunBusy = firing;
+}
+void ShotGone() { shotGone = true; }
+void Tap(unsigned buttons) {
+    tapButtons = buttons;
+    tapUntil = GetTickCount64() + 120;  // long enough to be seen at any frame rate, short enough to be a tap
+}
 bool Anchored() { return anchored; }
 bool StickHeldBack() { return padHooked; }
 bool LeanEnabled() { return wanted; }
@@ -194,7 +263,8 @@ void ShiftBody() {
     const RE::NiMatrix3 plain = moved == model && Same(model->local.rotate, ourTurn) ? gameTurn : model->local.rotate;
     if (std::abs(s) > 0.3) convention = std::abs(plain.entry[0][1] - s) > std::abs(plain.entry[0][1] + s) ? 1 : 0;
     const double amount = anchor.Amount();
-    if (amount == 0) {
+    const auto press = CoverPress();
+    if (amount == 0 && press.first == 0 && press.second == 0) {
         RestoreBody(model);
         return;
     }
@@ -210,12 +280,13 @@ void ShiftBody() {
     const double height = player->IsSneaking() ? 70.0 : 105.0;
     // The tilt carries the gun part of the way; the move makes up the rest.
     const double across = anchor.Side() * std::fmax(0.0, std::abs(anchor.Offset()) - std::abs(std::sin(tilt)) * height);
-    const Vec by = Right(facing) * across;
-    ourAt = {static_cast<float>(gameAt.x + by.x), static_cast<float>(gameAt.y + by.y), gameAt.z};
+    const Vec by = Right(Way()) * across;
+    ourAt = {static_cast<float>(gameAt.x + by.x) + press.first, static_cast<float>(gameAt.y + by.y) + press.second,
+        gameAt.z};
     Mat stored{};
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) stored[i][j] = gameTurn.entry[i][j];
-    const Mat turned = Turned(stored, AboutAxis(Forward(facing), tilt), convention == 1);
+    const Mat turned = Turned(stored, AboutAxis(Forward(Way()), tilt), convention == 1);
     model->local.translate = ourAt;
     model->local.rotate = gameTurn;
     for (int i = 0; i < 3; ++i)
@@ -226,12 +297,18 @@ void ShiftBody() {
     model->Update(update);
 }
 
-CoverLean CurrentLean() { return {anchor.Side(), anchor.View(), anchor.Offset()}; }
+CoverLean CurrentLean() {
+    if (!alongWall) return {anchor.Side(), anchor.View(), anchor.Offset()};
+    // Along the wall, as far as the screen shows it going left or right; looking along the wall, the camera stays.
+    const double across = std::cos(wallWay - facing);
+    return {across >= 0 ? anchor.Side() : -anchor.Side(), std::abs(across) > 0.3 ? anchor.View() : 0.0,
+        anchor.Offset() * across};
+}
 
 void ResetCover() {
     HoldAim(false);
     anchor.Reset();
-    anchored = fired = checked = stood = false;
+    anchored = fired = checked = stood = alongWall = false;
     moved = nullptr;
     shots = 0;
 }

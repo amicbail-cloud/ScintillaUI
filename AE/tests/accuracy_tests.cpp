@@ -17,7 +17,7 @@ int main() {
         c.sightedCone = (2.2 - gunPoints / 25.0 * 1.6) * (type == "shotgun" ? 12 : 1);
         return c;
     };
-    CHECK(kBasicPoints + kGunPoints + kPerkPoints + kPerceptionPoints + kLevelPoints == 100);
+    CHECK(Scintilla::tuning.ptsBasic + Scintilla::tuning.ptsGun + Scintilla::tuning.ptsPerk + Scintilla::tuning.ptsPer + Scintilla::tuning.ptsLevel == 100);
 
     // The bar.
     auto c = of("rifle", 20, 1, 0, 12);
@@ -25,7 +25,7 @@ int main() {
     c = of("rifle", 20, 50, 5, 22);
     CHECK(near(Built(c), 0.97) && pct(c) == 95);
     CHECK(near(GunPoints(of("shotgun", 5, 1, 0, 20)), 20));
-    c.sightedCone = -1; CHECK(GunPoints(c) == kTypicalGun);
+    c.sightedCone = -1; CHECK(GunPoints(c) == 15);
     c.sightedCone = 9; CHECK(near(GunPoints(c), 7.5));
     c.sightedCone = 0; CHECK(near(GunPoints(c), 25));
 
@@ -84,7 +84,7 @@ int main() {
     // mid-burst on a super mutant, and a scoped headshot.
     c = of("pistol", 6, 1, 0, 12); c.playerSpeed = 1.6; c.across = 4; CHECK(pct(c) == 32);
     c = of("shotgun", 5, 1, 0, 12); c.tight = 1; CHECK(pct(c) == 61);
-    c = of("automatic", 30, 1, 0, 12); c.crouched = true; c.unsettled = 2 * kPerShot; c.size = 1.1; CHECK(pct(c) == 34);
+    c = of("automatic", 30, 1, 0, 12); c.crouched = true; c.unsettled = 2 * PerShot(); c.size = 1.1; CHECK(pct(c) == 34);
     c = of("rifle", 60, 1, 0, 12); c.part = 0.5; c.scope = 4; c.breath = true; c.crouched = true; c.state.unaware = true;
     CHECK(pct(c) == 32);
     c.level = 30; c.perception = 8; c.perkRank = 3; c.perkWiden = 0.24; c.sightedCone = 2.2 - 19 / 25.0 * 1.6;
@@ -112,7 +112,7 @@ int main() {
     c = of("rifle", 20, 1, 0, 12); c.crippledArms = 2; CHECK(pct(c) == 30);
 
     // The cone gives back the chance it was made for, for a shot or for one pellet.
-    CHECK(near(HitChance(CircleFor(0.4, 28), 28), 0.4) && HitChance(10, 28) == kBestChance && HitChance(1e9, 28) == 0.01);
+    CHECK(near(HitChance(CircleFor(0.4, 28), 28), 0.4) && HitChance(10, 28) == BestChance() && HitChance(1e9, 28) == 0.01);
 
     // Base and parts always add up to what is shown.
     const auto percent = [](double chance) { return static_cast<int>(std::lround(chance * 100)); };
@@ -130,7 +130,7 @@ int main() {
                             std::vector<Factor> factors;
                             const Points perks[] = {{"focus", points / 2}, {"killshot", points / 2}, {"aware", 0}};
                             int total = Breakdown(d, factors, perks, percent);
-                            CHECK(total == static_cast<int>(std::lround(percent(std::min(Built(d), kBestChance)))));
+                            CHECK(total == static_cast<int>(std::lround(percent(std::min(Built(d), BestChance())))));
                             for (const auto& f : factors) {
                                 CHECK(f.delta * f.sign >= 0);
                                 total += f.delta;

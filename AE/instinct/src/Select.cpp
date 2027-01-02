@@ -1,20 +1,29 @@
 #include "PluginState.h"
+#include "Grab.h"
+#include "EnemyCard.h"
 #include "Select.h"
 #include "LockOn.h"
 #include "Movement.h"
 #include "SelectCore.h"
+#include "GrabCore.h"
 #include "HeadCore.h"
 #include "Mods.h"
 #include "Live.h"
 #include "FloatName.h"
+#include "Damage.h"
+#include "Spot.h"
+#include "Pose.h"
 #include "../../src/DamageCore.h"
 #include <REL/Trampoline.h>
+#include <array>
+#include <fstream>
 
 // The game casts a ray from the crosshair and asks what reference it hit. In third person that answer is replaced
 // with the nearest sensible thing by the character, unless the crosshair is already on something usable.
 // Where to hook, and the check that the calls are what we expect, follow Fusion Framework's CrosshairPick
 // (github.com/wushen233/fusion-framework-fo4, GPL-3.0).
 namespace Scintilla::Plugin {
+double Flat(const RE::NiPoint3& a, const RE::NiPoint3& b);
 namespace {
 using namespace Scintilla::Select;
 
@@ -23,6 +32,8 @@ constexpr std::ptrdiff_t kActivateCall = 0xA9F, kSightCall = 0x1995;  // the two
 constexpr double kLookSeconds = 0.1;
 
 SelectOptions picking;
+double handReach = 0;        // see SetSelectReach
+RE::ObjectRefHandle prompted;  // the last answer given to the game
 bool installed = false;
 double wait = 0;
 RE::ObjectRefHandle offered;  // what to answer with; empty for none
@@ -34,7 +45,9 @@ Gather gather;
 bool active = false, overrode = false;
 bool watching = false;  // what the prompt names is noted, whether or not the pick is being changed
 
-Pin pin;                 // a choice stepped to with the button
+std::uint32_t pinned = 0;  // a choice stepped to with the button
+RE::ObjectRefHandle crosshair;  // what the game's own ray last landed on, if it can be used and is in reach
+unsigned calls = 0, callsSeen = 0;  // how often the game has asked, to tell when the above is stale
 unsigned wasButtons = 0;
 std::map<std::string, std::int32_t> borrowed;  // favourite keys taken off the next-item button for now
 
@@ -43,6 +56,20 @@ RE::ObjectRefHandle interesting, talker;
 double interestWait = 0, talkerWait = 0, talking = 0, interestStep = 0;
 unsigned talkReports = 0, glanceReports = 0;
 unsigned reports = 0;
+
+struct Mark {
+    RE::ObjectRefHandle ref;
+    std::uint32_t id = 0;
+    Sighting sight;
+    std::uint64_t checked = 0;  // when its line of sight was last looked along; 0 for never
+    double distance = 0;
+};
+std::vector<Mark> marks;
+double markWait = 0;
+std::uint64_t markTurn = 0;
+std::string marksSent;       // the last thing sent to the page, so an unchanged picture is not sent again
+bool marksShowing = false;
+constexpr int kSightsAFrame = 4;
 
 using Find = RE::TESObjectREFR* (*)(RE::NiAVObject*);
 Find activateOriginal = nullptr, sightOriginal = nullptr;
@@ -55,23 +82,187 @@ std::optional<double> Usable(RE::PlayerCharacter& player, RE::TESObjectREFR& ref
     const char* name = ref.GetDisplayFullName();
     if (!name || !*name) return std::nullopt;
     using Form = RE::ENUM_FORM_ID;
+    constexpr auto kind = [](int rank) { return rank / 23.0 * 0.1; };  // the order of preference by kind
     switch (base->GetFormType()) {
-        case Form::kMISC: case Form::kWEAP: case Form::kARMO: case Form::kALCH: case Form::kAMMO:
-        case Form::kBOOK: case Form::kKEYM: case Form::kNOTE: return 0.0;
-        case Form::kCONT: case Form::kTERM: case Form::kDOOR: return 0.1;
-        case Form::kFLOR: case Form::kACTI: return 0.2;
-        case Form::kFURN: return 0.5;
+        case Form::kKEYM: return kind(1);
+        case Form::kNOTE: return kind(2);
+        case Form::kAMMO: return kind(5);
+        case Form::kALCH: return kind(7);
+        case Form::kWEAP: return kind(8);
+        case Form::kARMO: return kind(9);
+        case Form::kBOOK: return kind(12);
+        case Form::kACTI: case Form::kTERM: return kind(13);
+        case Form::kFLOR: return kind(14);
+        case Form::kMISC: return kind(18);
+        case Form::kCONT: return kind(19);
+        case Form::kFURN: return kind(20);
+        case Form::kDOOR: return kind(21);
         case Form::kNPC_: {
             auto* actor = ref.As<RE::Actor>();
             if (!actor) return std::nullopt;
-            if (actor->IsDead(false)) return 0.1;
-            return actor->GetHostileToActor(&player) ? std::nullopt : std::optional<double>(0.2);
+            if (actor->IsDead(false)) return kind(17);
+            return actor->GetHostileToActor(&player) ? std::nullopt : std::optional<double>(kind(17));
         }
         default: return std::nullopt;
     }
 }
 
-bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref);
+bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref);
+std::optional<bool> HandGets(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, double reach, bool offered);
+std::vector<HudPoint> Corners(RE::TESObjectREFR& ref);
+
+bool Body(RE::TESObjectREFR& ref) {
+    auto* actor = ref.As<RE::Actor>();
+    return actor && actor->IsDead(false);
+}
+
+// Where a thing is. A body can slide or fly a long way from where its owner fell, so it is found by its hips.
+RE::NiPoint3 Where(RE::TESObjectREFR& ref) {
+    if (auto* model = ref.Get3D()) {
+        if (!Body(ref)) return model->worldBound.center;
+        static const RE::BSFixedString hips{"COM"};
+        if (const auto* node = model->GetObjectByName(hips)) return node->world.translate;
+    }
+    return ref.data.location;
+}
+
+// The points a thing is aimed at and looked for by: a body by its limbs, anything else by its middle and a little
+// above, so that one edge in the way does not hide it.
+struct Spots {
+    std::array<RE::NiPoint3, 6> at{};
+    std::size_t count = 0;
+    void Add(RE::NiPoint3 p, float up = 0.0F) {
+        p.z += up;
+        if (count < at.size()) at[count++] = p;
+    }
+};
+
+Spots SpotsOf(RE::TESObjectREFR& ref) {
+    Spots out;
+    auto* model = ref.Get3D();
+    if (model && Body(ref)) {
+        static const RE::BSFixedString parts[]{"COM", "HEAD", "LLeg_Foot", "RLeg_Foot", "LArm_Hand", "RArm_Hand"};
+        for (const auto& part : parts)
+            if (const auto* node = model->GetObjectByName(part)) out.Add(node->world.translate, 8.0F);
+    }
+    if (!out.count) {
+        if (model) {
+            const auto& bound = model->worldBound;
+            out.Add(bound.center);
+            out.Add(bound.center, std::min(static_cast<float>(bound.fRadius) * 0.6F, 30.0F));
+        } else
+            out.Add(ref.data.location);
+    }
+    return out;
+}
+
+// From the middle of the character to the nearest part.
+double Nearest(const RE::PlayerCharacter& player, const Spots& spots) {
+    const auto& a = player.data.location;
+    double best = 1e9;
+    for (std::size_t i = 0; i < spots.count; ++i)
+        best = std::min(best, static_cast<double>(std::hypot(spots.at[i].x - a.x, spots.at[i].y - a.y,
+            spots.at[i].z - (a.z + 60.0F))));
+    return best;
+}
+
+// Several lines from across the character, at chest, head and above, so a corner or a table edge does not hide a
+// thing that can plainly be reached.
+bool InSight(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    const auto spots = SpotsOf(ref);
+    const auto& at = player.data.location;
+    const float dx = spots.at[0].x - at.x, dy = spots.at[0].y - at.y, flat = std::hypot(dx, dy);
+    const float sideX = flat > 1.0F ? dy / flat : 1.0F, sideY = flat > 1.0F ? -dx / flat : 0.0F;
+    constexpr float kAcross[]{0.0F, -30.0F, 30.0F}, kUp[]{110.0F, 145.0F, 65.0F};
+    for (std::size_t i = 0; i < 9; ++i) {
+        const RE::NiPoint3 from{at.x + sideX * kAcross[i / 3], at.y + sideY * kAcross[i / 3], at.z + kUp[i % 3]};
+        if (CanSee(player, ref, from, spots.at[i % spots.count])) return true;
+    }
+    return false;
+}
+
+// The middle of the screen: where the camera is and the way it looks.
+struct Aim { RE::NiPoint3 eye; double x, y, z; };
+
+std::optional<Aim> ReadAim(const RE::NiCamera& view) {
+    const auto& m = view.worldToCam;
+    const double length = std::hypot(m[3][0], m[3][1], m[3][2]);
+    if (!(length > 1e-5)) return std::nullopt;
+    return Aim{view.world.translate, m[3][0] / length, m[3][1] / length, m[3][2] / length};
+}
+
+double Angle(const Aim& aim, const Spots& spots) {
+    double best = std::numbers::pi;
+    for (std::size_t i = 0; i < spots.count; ++i) {
+        const double dx = spots.at[i].x - aim.eye.x, dy = spots.at[i].y - aim.eye.y, dz = spots.at[i].z - aim.eye.z;
+        const double length = std::hypot(dx, dy, dz);
+        if (length < 1.0) return 0.0;
+        best = std::min(best, std::acos(std::clamp((dx * aim.x + dy * aim.y + dz * aim.z) / length, -1.0, 1.0)));
+    }
+    return best;
+}
+
+double Price(RE::TESObjectREFR& ref) {
+    auto* form = RE::fallout_cast<RE::TESValueForm*>(ref.GetObjectReference());
+    return form ? static_cast<double>(form->GetFormValue()) : 0.0;
+}
+
+// The game only asks what is under the crosshair when its ray lands on something, and from a standing character the
+// ray often passes over a thing on the floor into the open. While there is something to offer, the ray is made long
+// enough to reach a floor or a wall, and put back as soon as there is not.
+constexpr float kStretch = 8000.0F;
+struct Ray { RE::Setting* setting = nullptr; float number = 0; std::int32_t whole = 0; };
+std::vector<Ray> rays;
+bool raysSought = false, stretched = false;
+
+// A list the library points at is only used if it is what it says it is.
+bool Genuine(const void* object, std::uintptr_t table) {
+    MEMORY_BASIC_INFORMATION memory{};
+    return object && VirtualQuery(object, &memory, sizeof(memory)) && memory.State == MEM_COMMIT &&
+        !(memory.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && *static_cast<const std::uintptr_t*>(object) == table;
+}
+
+void FindRays() {
+    raysSought = true;
+    const auto note = [](const char* list, RE::Setting* setting) {
+        if (!setting) return;
+        const auto type = setting->GetType();
+        if (type != RE::Setting::SETTING_TYPE::kFloat && type != RE::Setting::SETTING_TYPE::kInt) return;
+        rays.push_back({setting});
+        spdlog::info("Select: {} {} is {:.0f}", list, setting->GetKey(),
+            type == RE::Setting::SETTING_TYPE::kFloat ? setting->GetFloat() : static_cast<float>(setting->GetInt()));
+    };
+    auto* prefs = RE::INIPrefSettingCollection::GetSingleton();
+    auto* ini = RE::INISettingCollection::GetSingleton();
+    const bool prefsOk = Genuine(prefs, REL::Relocation<std::uintptr_t>{RE::VTABLE::INIPrefSettingCollection[0]}.address());
+    const bool iniOk = Genuine(ini, REL::Relocation<std::uintptr_t>{RE::VTABLE::INISettingCollection[0]}.address());
+    for (const char* name : {"fActivatePickLength:Interface", "iActivatePickLength:Interface"}) {
+        if (prefsOk) note("prefs", prefs->GetSetting(name));
+        if (iniOk) note("ini", ini->GetSetting(name));
+    }
+    if (auto* game = RE::GameSettingCollection::GetSingleton())
+        for (const char* name : {"fActivatePickLength", "iActivatePickLength"}) note("game", game->GetSetting(name));
+    if (rays.empty()) spdlog::warn("Select: the game's crosshair reach was not found (lists ok: {} {})", prefsOk, iniOk);
+}
+
+void Stretch(bool on) {
+    if (on == stretched) return;
+    if (on && !raysSought) FindRays();
+    for (auto& ray : rays) {
+        if (ray.setting->GetType() == RE::Setting::SETTING_TYPE::kFloat) {
+            if (on) {
+                ray.number = ray.setting->GetFloat();
+                ray.setting->SetFloat(std::max(ray.number, kStretch));
+            } else
+                ray.setting->SetFloat(ray.number);
+        } else if (on) {
+            ray.whole = ray.setting->GetInt();
+            ray.setting->SetInt(std::max(ray.whole, static_cast<std::int32_t>(kStretch)));
+        } else
+            ray.setting->SetInt(ray.whole);
+    }
+    stretched = on && !rays.empty();
+}
 
 // Whether it is something a loot list would show.
 bool Listed(const RE::TESBoundObject& object) {
@@ -82,6 +273,14 @@ bool Listed(const RE::TESBoundObject& object) {
         return !weapon.weaponData.flags.all(RE::WEAPON_FLAGS::kNotPlayable);
     }
     return true;
+}
+
+// The point looked for to know nothing stands in the way. A body's is lifted clear of the ground it lies on.
+RE::NiPoint3 Sighted(RE::TESObjectREFR& ref) {
+    if (!Body(ref)) return ref.Get3D()->worldBound.center;
+    auto at = Where(ref);
+    at.z += 15.0F;
+    return at;
 }
 
 // False only when the game has its contents and there is nothing to take.
@@ -106,10 +305,24 @@ bool Seat(RE::TESFurniture& furniture, RE::TESObjectREFR& ref) {
     return !armour && !(ref.inventoryList && Holds(ref));
 }
 
+// Whether the menu has its kind switched on.
+bool Wanted(RE::TESObjectREFR& ref, const RE::TESBoundObject& base) {
+    using Form = RE::ENUM_FORM_ID;
+    switch (base.GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC: case Form::kFLOR: return picking.items;
+        case Form::kCONT: return picking.containers;
+        case Form::kNPC_: return Body(ref) ? picking.bodies : picking.people;
+        case Form::kDOOR: return picking.doors;
+        case Form::kFURN: return picking.furniture;
+        default: return true;  // switches, terminals and the like are always offered
+    }
+}
+
 // Whether to offer it unasked. Looking straight at it always works, whatever this says.
 bool Worth(RE::TESObjectREFR& ref) {
     auto* base = ref.GetObjectReference();
-    if (!base) return false;
+    if (!base || !Wanted(ref, *base)) return false;
     using Form = RE::ENUM_FORM_ID;
     switch (base->GetFormType()) {
         case Form::kCONT: return !picking.skipEmpty || Holds(ref);
@@ -168,10 +381,212 @@ void Label(RE::PlayerCharacter& player, const RE::NiCamera* view) {
     FloatName(at);
 }
 
-bool InReach(RE::PlayerCharacter& player, const RE::TESObjectREFR& ref) {
-    const auto& a = player.data.location;
-    const auto& b = ref.data.location;
-    return std::hypot(a.x - b.x, a.y - b.y) <= kReach && std::abs(a.z + 60.0F - b.z) <= kReach;
+// Whether ScintillaUI's own button has put the HUD away.
+bool HudPutAway() {
+    const auto module = GetModuleHandleW(L"ScintillaUI.dll");
+    if (!module) return false;
+    static const auto hidden = reinterpret_cast<bool (*)()>(GetProcAddress(module, "ScintillaHudHidden"));
+    return hidden && hidden();
+}
+
+// Things get a circle; living people do not, and neither does a plant already picked.
+bool Markable(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    if (!Usable(player, ref) || !Worth(ref)) return false;
+    if (auto* actor = ref.As<RE::Actor>()) return actor->IsDead(false);
+    const auto* base = ref.GetObjectReference();
+    constexpr std::uint32_t kPicked = 1 << 13;
+    return !(base->GetFormType() == RE::ENUM_FORM_ID::kFLOR && (ref.GetFormFlags() & kPicked));
+}
+
+// Which things are close enough to be marked. What was already known about each is kept.
+void GatherMarks(RE::PlayerCharacter& player) {
+    auto* world = RE::TES::GetSingleton();
+    if (!world) return;
+    const auto& at = player.data.location;
+    std::vector<Mark> next;
+    world->ForEachReferenceInRange(at, static_cast<float>(kMarkRange), [&](RE::TESObjectREFR* ref) {
+        if (!ref || !Markable(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
+        const auto p = Where(*ref);
+        const double distance = std::hypot(p.x - at.x, p.y - at.y, p.z - (at.z + 40.0F));
+        if (distance >= kMarkRange) return RE::BSContainer::ForEachResult::kContinue;
+        Mark mark{RE::ObjectRefHandle{ref->GetHandle()}, ref->GetFormID()};
+        mark.distance = distance;
+        for (const auto& old : marks)
+            if (old.id == mark.id) { mark.sight = old.sight; mark.checked = old.checked; break; }
+        next.push_back(std::move(mark));
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    std::sort(next.begin(), next.end(), [](const Mark& a, const Mark& b) { return a.distance < b.distance; });
+    if (next.size() > kMarkMost) next.resize(kMarkMost);
+    marks = std::move(next);
+}
+
+// Once a frame while the circles are wanted: looks along a few lines of sight, the longest unlooked-at first, and
+// sends the page where each circle goes.
+void MarkStep(RE::PlayerCharacter& player, float delta, const RE::NiCamera& view) {
+    const auto aimed = shown.get();
+    const std::uint32_t aimedID = aimed ? aimed->GetFormID() : 0;
+    const double reach = handReach > 0 ? handReach : Grab::kPickFlat;
+    if (!picking.circles) {
+        marks.clear();
+        // Whatever the prompt names may be marked, skipped kind or not; a person on their feet is not taken.
+        auto* person = aimed ? aimed->As<RE::Actor>() : nullptr;
+        if (picking.reachMark && aimed && (!person || person->IsDead(false)) && Usable(player, *aimed))
+            marks.push_back({RE::ObjectRefHandle{aimed->GetHandle()}, aimedID});
+    } else if ((markWait -= delta) <= 0) {
+        markWait = 0.3;
+        GatherMarks(player);
+    }
+
+    struct Placed { Mark* mark; RE::TESObjectREFR* ref; Scintilla::Damage::Screen at; RE::NiPoint3 point; };
+    std::vector<Placed> placed;
+    for (auto& mark : marks) {
+        const auto ref = mark.ref.get();
+        if (!ref || ref->IsDisabled() || ref->IsDeleted() || !ref->Get3D()) continue;
+        const auto point = Sighted(*ref);
+        if (const auto at = Scintilla::Damage::Project(view.worldToCam, point.x, point.y, point.z))
+            placed.push_back({&mark, ref.get(), *at, point});
+    }
+
+    std::vector<Placed*> stale;
+    for (auto& item : placed) stale.push_back(&item);
+    std::stable_sort(stale.begin(), stale.end(),
+        [](const Placed* a, const Placed* b) { return a->mark->checked < b->mark->checked; });
+    const RE::NiPoint3 eye = view.world.translate;
+    for (std::size_t i = 0; i < stale.size() && i < kSightsAFrame; ++i) {
+        stale[i]->mark->checked = ++markTurn;
+        stale[i]->mark->sight.Checked(CanSee(player, *stale[i]->ref, eye, stale[i]->point));
+    }
+
+    const auto& from = player.data.location;
+    std::vector<HudMark> drawn;
+    std::string list;
+    const bool page = GameMarksFailed();
+    for (const auto& item : placed) {
+        const bool filled = item.mark->id == aimedID;  // what the prompt names
+        if (!filled && !item.mark->sight.shown) continue;
+        const auto p = Where(*item.ref);
+        const double distance = std::hypot(p.x - from.x, p.y - from.y, p.z - (from.z + 40.0F));
+        double solid = MarkOpacity(distance);
+        const bool gets = picking.reachMark && distance <= kReach * 1.5 &&
+            HandGets(player, *item.ref, reach, filled).value_or(false);
+        if (gets) solid = std::max(solid, 0.85);
+        if (!picking.circles && !gets) continue;  // without circles the mark only says "you can take this"
+        if (solid <= 0.01) continue;
+        drawn.push_back({item.point.x, item.point.y, item.point.z, static_cast<float>(solid), filled, gets});
+        if (page)
+            list += std::format("{}[{},{:.4f},{:.4f},{:.2f},{},{}]", list.empty() ? "" : ",", item.mark->id, item.at.x,
+                item.at.y, solid, filled ? 1 : 0, gets ? 1 : 0);
+    }
+    std::vector<HudPoint> frame;
+    if (picking.frame && !page && aimed && aimed->Get3D() && Usable(player, *aimed) && InReach(player, *aimed))
+        frame = Corners(*aimed);
+    if (drawn.empty() && frame.empty()) { ClearCircles(); return; }
+    if (!page) {
+        GameMarks(std::move(drawn), picking.circleSize, std::move(frame));
+        marksShowing = true;
+        return;
+    }
+    if (!domReady || !ViewValid()) return;
+    const auto message = std::format("{{\"s\":{:.2f},\"m\":[{}]}}", picking.circleSize, list);
+    api->Show(g_view);
+    if (marksShowing && message == marksSent) return;
+    api->InteropCall(g_view, "hudMarks", message.c_str());
+    marksSent = message;
+    marksShowing = true;
+}
+
+bool InReach(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    return Nearest(player, SpotsOf(ref)) <= kReach;
+}
+
+// Whether the hand gets to a thing it would take from: a loose one, or a container or body. Nothing for the rest.
+std::optional<bool> HandGets(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, double reach, bool offered) {
+    const auto* base = ref.GetObjectReference();
+    if (!base) return std::nullopt;
+    using Form = RE::ENUM_FORM_ID;
+    auto* actor = ref.As<RE::Actor>();
+    if (base->GetFormType() == Form::kCONT || (actor && actor->IsDead(false)))
+        return HandCanReach(player, ref, reach / Grab::kPickFlat, offered);
+    switch (base->GetFormType()) {
+        case Form::kKEYM: case Form::kNOTE: case Form::kAMMO: case Form::kALCH: case Form::kWEAP: case Form::kARMO:
+        case Form::kBOOK: case Form::kMISC:
+        {
+            // Floor things ask him closer than shelves do. Told by the model's middle, as the pickup itself is.
+            const auto* model = ref.Get3D();
+            const double height = (model ? model->worldBound.center.z : ref.data.location.z) - player.data.location.z;
+            return Flat(player.data.location, ref.data.location) <= reach * Grab::PickReach(height, 1.0) / Grab::kPickFlat;
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
+// A thing too far off for the hand to get to: a loose one, or a container or body and its loot list.
+bool TooFar(RE::PlayerCharacter& player, RE::TESObjectREFR& ref) {
+    if (!(handReach > 0)) return false;
+    // Only where a hand is going to do the taking: in first person and in power armor things are picked up as ever.
+    const auto* camera = RE::PlayerCamera::GetSingleton();
+    if (!camera || !camera->currentState || camera->currentState->id.get() != RE::CameraStates::k3rdPerson ||
+        RE::PowerArmor::ActorInPowerArmor(player))
+        return false;
+    const auto gets = HandGets(player, ref, handReach, prompted.get().get() == &ref);
+    return gets && !*gets;
+}
+
+// The corners of the chosen thing, for the outline to be drawn round. A body lies as it fell, so it is taken limb by
+// limb; everything else by the box of what it is, turned and sized as it stands. People on their feet get none.
+std::vector<HudPoint> Corners(RE::TESObjectREFR& ref) {
+    std::vector<HudPoint> out;
+    auto* model = ref.Get3D();
+    const auto* base = ref.GetObjectReference();
+    if (!model || !base) return out;
+    const auto cube = [&](const RE::NiPoint3& at, float half) {
+        for (int i = 0; i < 8; ++i)
+            out.push_back({at.x + (i & 1 ? half : -half), at.y + (i & 2 ? half : -half), at.z + (i & 4 ? half : -half)});
+    };
+    if (auto* actor = ref.As<RE::Actor>()) {
+        if (!actor->IsDead(false)) return out;
+        static const RE::BSFixedString parts[]{"COM", "SPINE2", "HEAD", "LLeg_Foot", "RLeg_Foot", "LArm_Hand", "RArm_Hand"};
+        for (const auto& part : parts)
+            if (const auto* node = model->GetObjectByName(part)) cube(node->world.translate, 9.0F);
+        return out;
+    }
+    const auto& low = base->boundData.boundMin;
+    const auto& high = base->boundData.boundMax;
+    if (high.x <= low.x && high.y <= low.y && high.z <= low.z) {  // nothing said of its size
+        cube(model->worldBound.center, std::clamp(static_cast<float>(model->worldBound.fRadius) * 0.6F, 4.0F, 40.0F));
+        return out;
+    }
+    Scintilla::Pose::Mat rotate{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) rotate[i][j] = model->world.rotate.entry[i][j];
+    if (RotationsTransposed()) rotate = Scintilla::Pose::Transpose(rotate);
+    const double scale = model->world.scale;
+    const auto& at = model->world.translate;
+    for (int i = 0; i < 8; ++i) {
+        const auto p = Scintilla::Pose::Apply(rotate, {(i & 1 ? high.x : low.x) * scale, (i & 2 ? high.y : low.y) * scale,
+            (i & 4 ? high.z : low.z) * scale});
+        out.push_back({at.x + static_cast<float>(p.x), at.y + static_cast<float>(p.y), at.z + static_cast<float>(p.z)});
+    }
+    return out;
+}
+
+// How much of a thing the camera cannot see, 0 to 1: lines from the eye to a few places on it.
+double Hidden(RE::PlayerCharacter& player, RE::TESObjectREFR& ref, const RE::NiPoint3& eye) {
+    auto spots = SpotsOf(ref);
+    if (const auto* model = ref.Get3D(); model && !Body(ref)) {  // and one to each side of its middle
+        const auto& middle = model->worldBound.center;
+        const float dx = middle.x - eye.x, dy = middle.y - eye.y, flat = std::max(1.0F, std::hypot(dx, dy));
+        const float out = std::min(static_cast<float>(model->worldBound.fRadius) * 0.5F, 25.0F);
+        spots.Add({middle.x + dy / flat * out, middle.y - dx / flat * out, middle.z});
+        spots.Add({middle.x - dy / flat * out, middle.y + dx / flat * out, middle.z});
+    }
+    const std::size_t looks = std::min<std::size_t>(spots.count, 4);
+    std::size_t seen = 0;
+    for (std::size_t i = 0; i < looks; ++i)
+        if (CanSee(player, ref, eye, spots.at[i])) ++seen;
+    return looks ? 1.0 - static_cast<double>(seen) / static_cast<double>(looks) : 0.0;
 }
 
 void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
@@ -179,21 +594,44 @@ void Note(RE::PlayerCharacter& player, RE::TESObjectREFR* ref) {
                                                                 : RE::ObjectRefHandle{};
 }
 
+bool Busy() {
+    const auto* ui = RE::UI::GetSingleton();
+    return !ui || ui->GetMenuOpen(RE::BSFixedString("WorkshopMenu")) || ui->GetMenuOpen(RE::BSFixedString("VATSMenu")) ||
+        ui->GetMenuOpen(RE::BSFixedString("DialogueMenu"));
+}
+
+// How often the game has asked what is under the crosshair, and how often there was anything there at all.
+unsigned asked = 0, askedSolid = 0;
+
 RE::TESObjectREFR* Activate(RE::NiAVObject* object) {
+    ++asked;
+    ++calls;
+    if (object) ++askedSolid;
     auto* found = activateOriginal(object);
     overrode = false;
-    if (!watching) return found;
+    const auto answer = [](RE::TESObjectREFR* ref) {
+        prompted = ref ? RE::ObjectRefHandle{ref->GetHandle()} : RE::ObjectRefHandle{};
+        return ref;
+    };
     auto* player = RE::PlayerCharacter::GetSingleton();
-    if (!player) return found;
-    if (!active) { Note(*player, found); return found; }
-    // The crosshair on something usable within reach wins, unless something else was stepped to with the button.
-    const bool pinned = pin.id && pin.id == offeredID;
-    if (!pinned && found && Usable(*player, *found) && InReach(*player, *found)) { Note(*player, found); return found; }
+    if (!player) return answer(found);
+    // Whether or not the weapon is up: otherwise aiming would bring up a loot list from across the room.
+    if (found && TooFar(*player, *found) && !Busy()) found = nullptr;
+    if (!watching) return answer(found);
+    if (!active) { Note(*player, found); return answer(found); }
+    const bool reached = found && Usable(*player, *found) && InReach(*player, *found);
+    crosshair = reached ? RE::ObjectRefHandle{found->GetHandle()} : RE::ObjectRefHandle{};
+    // The crosshair's own thing has had its say in the ranking, so what was chosen stands.
     const auto ref = offered.get();
-    if (!ref || !Usable(*player, *ref)) { Note(*player, found); return found; }
+    if (!ref || !Usable(*player, *ref)) {
+        // A lengthened ray must not bring up things across the room.
+        auto* kept = stretched && found && !reached ? nullptr : found;
+        Note(*player, kept);
+        return answer(kept);
+    }
     Note(*player, ref.get());
     overrode = true;
-    return ref.get();
+    return answer(ref.get());
 }
 
 // The second cast checks nothing stands in the way. Ours was checked when it was chosen.
@@ -217,10 +655,37 @@ bool CallsOrChains(std::uintptr_t site, std::uintptr_t target) {
         memory.AllocationBase != game.AllocationBase;
 }
 
-bool Busy() {
-    const auto* ui = RE::UI::GetSingleton();
-    return !ui || ui->GetMenuOpen(RE::BSFixedString("WorkshopMenu")) || ui->GetMenuOpen(RE::BSFixedString("VATSMenu")) ||
-        ui->GetMenuOpen(RE::BSFixedString("DialogueMenu"));
+// For the log: whether the game takes up a body that is offered, or never asks while standing over it.
+void Watch(RE::PlayerCharacter& player) {
+    static std::uint32_t watched = 0;
+    static int looks = 0, told = 0;
+    const auto ref = offered.get();
+    if (!ref || !Body(*ref) || offeredID != watched) {
+        watched = ref && Body(*ref) ? offeredID : 0;
+        looks = 0;
+        asked = askedSolid = 0;
+        return;
+    }
+    if (++looks != 10 || told >= 30) return;  // a second after it was first offered
+    ++told;
+    const auto taken = shown.get();
+    const auto at = Where(*ref);
+    spdlog::info("Select: body {:08X} {} by the game's prompt (asked {} times, {} with something under the crosshair, "
+        "{:.0f} away, {:.0f} below, sneaking {}, long ray {})", offeredID,
+        taken && taken->GetFormID() == offeredID ? "taken up" : "NOT taken up", asked, askedSolid,
+        Flat(player.data.location, at), player.data.location.z - at.z, player.IsSneaking(), stretched);
+}
+
+// Test builds only: the game's own crosshair code is written out, so that how it keeps what it found can be read.
+void DumpPick(std::uintptr_t update, std::uintptr_t find) {
+    MEMORY_BASIC_INFORMATION memory{};
+    if (!VirtualQuery(reinterpret_cast<const void*>(update), &memory, sizeof(memory))) return;
+    const auto end = reinterpret_cast<std::uintptr_t>(memory.BaseAddress) + memory.RegionSize;
+    const auto size = std::min<std::uintptr_t>(0x2400, end - update);
+    std::ofstream out("Data/F4SE/Plugins/WastelandInstinct_pick.bin", std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(update), static_cast<std::streamsize>(size));
+    const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    spdlog::info("Select: crosshair code at {:x}, {:x} bytes written (finder at {:x})", update - base, size, find - base);
 }
 
 }
@@ -294,9 +759,31 @@ std::optional<Scintilla::Head::Kind> Interesting(RE::PlayerCharacter& player, RE
 
 void ConfigureSelect(const SelectOptions& chosen) {
     picking = chosen;
-    spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x})",
-        picking.enabled ? "on" : "off", picking.skipEmpty, picking.skipClutter, picking.floatName, picking.next);
+    spdlog::info("Select: {} (skip empty {}, skip clutter {}, floating name {}, next button {:04x}, circles {})",
+        picking.enabled ? "on" : "off", picking.skipEmpty, picking.skipClutter, picking.floatName, picking.next,
+        picking.circles ? std::format("{:.0f}%", picking.circleSize * 100) : std::string("off"));
+    spdlog::info("Select: items {}, containers {}, bodies {}, people {}, doors {}, furniture {}; plain view {}, reach "
+        "mark {}, frame {}", picking.items, picking.containers, picking.bodies, picking.people, picking.doors,
+        picking.furniture, picking.plainView, picking.reachMark, picking.frame);
 }
+
+RE::Setting* IniSetting(const char* name) {
+    auto* prefs = RE::INIPrefSettingCollection::GetSingleton();
+    auto* ini = RE::INISettingCollection::GetSingleton();
+    if (Genuine(prefs, REL::Relocation<std::uintptr_t>{RE::VTABLE::INIPrefSettingCollection[0]}.address()))
+        if (auto* setting = prefs->GetSetting(name)) return setting;
+    if (Genuine(ini, REL::Relocation<std::uintptr_t>{RE::VTABLE::INISettingCollection[0]}.address()))
+        return ini->GetSetting(name);
+    return nullptr;
+}
+
+RE::NiPointer<RE::TESObjectREFR> PromptTarget() { return prompted.get(); }
+// The game only asks when its ray lands on something, so the last answer can be old: it has to be near still.
+bool PromptInReach(RE::PlayerCharacter& player) {
+    const auto ref = shown.get();
+    return ref && !ref->IsDisabled() && !ref->IsDeleted() && Usable(player, *ref) && InReach(player, *ref);
+}
+void SetSelectReach(double flat) { handReach = flat; }
 
 void InstallSelect() {
     static bool tried = false;
@@ -309,6 +796,7 @@ void InstallSelect() {
         spdlog::error("Select: the game's code is not as expected, left alone");
         return;
     }
+    DumpPick(update, find);
     static REL::Trampoline trampoline{ "WastelandInstinct_Select" };
     trampoline.create(64, reinterpret_cast<void*>(activate));
     activateOriginal = sightOriginal = reinterpret_cast<Find>(find);
@@ -329,11 +817,19 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     active = watching && picking.enabled;
     if (!watching) shown = {};
     Label(player, view);
+    const auto* ui = RE::UI::GetSingleton();
+    if ((picking.circles || picking.reachMark || picking.frame) && watching && ui &&
+        !ui->GetMenuOpen(RE::BSFixedString("FavoritesMenu")) &&
+        !Scintilla::Live::LatestNativeHud().hidden && !HudPutAway())
+        MarkStep(player, delta, *view);
+    else
+        ClearCircles();
     const auto pad = Scintilla::Live::ReadPadAim();
     const bool stepPressed = picking.next && (pad.buttons & picking.next) != 0 && (wasButtons & picking.next) == 0;
     wasButtons = pad.buttons;
     if (!active) {
-        offered = {}; offeredID = 0; named = {}; namedID = 0; gather.on = false; pin.id = 0;
+        offered = {}; offeredID = 0; named = {}; namedID = 0; gather.on = false; pinned = 0; crosshair = {};
+        Stretch(false);
         Borrow(picking.next, false, pad.buttons);
         return;
     }
@@ -343,7 +839,6 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     const double heading = std::atan2(-y, x);
     const auto& at = player.data.location;
 
-    pin.Step(heading, at.x, at.y);
     if (stepPressed) wait = 0;  // step at once
 
     // Checked every frame: something named a moment ago that is now gone has been picked up.
@@ -352,7 +847,7 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         const auto before = named.get();
         if (!before || before->IsDisabled() || before->IsDeleted() || !before->Get3D()) {
             gather.Taken(heading, at.x, at.y);
-            pin.id = 0;
+            pinned = 0;
             offered = {};
             offeredID = 0;
             wait = 0;
@@ -365,28 +860,52 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
     if ((wait -= delta) > 0) return;
     wait = kLookSeconds;
 
-    const RE::NiPoint3 head{at.x, at.y, at.z + 105.0F};
+    const auto aim = ReadAim(*view);
+    if (!aim) return;
+    const double cone = std::min(kCone * picking.aim, 1.4);
+    // What the game's ray is on now, if it asked since the last look.
+    const auto under = calls != callsSeen ? crosshair.get() : RE::NiPointer<RE::TESObjectREFR>{};
+    callsSeen = calls;
+    const std::uint32_t underID = under ? under->GetFormID() : 0;
 
     std::vector<Candidate> found;
     std::vector<RE::TESObjectREFR*> refs;
     auto* world = RE::TES::GetSingleton();
     if (!world) return;
-    world->ForEachReferenceInRange(at, static_cast<float>(kReach * 1.5), [&](RE::TESObjectREFR* ref) {
-        if (!ref || !InReach(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
+    world->ForEachReferenceInRange(at, static_cast<float>(kReach * 2.0), [&](RE::TESObjectREFR* ref) {
+        if (!ref) return RE::BSContainer::ForEachResult::kContinue;
         const auto penalty = Usable(player, *ref);
-        if (!penalty || !Worth(*ref)) return RE::BSContainer::ForEachResult::kContinue;
-        const auto& p = ref->data.location;
-        const double dx = p.x - at.x, dy = p.y - at.y, flat = std::hypot(dx, dy);
-        const double side = flat < 1.0 ? 0.0 : std::remainder(std::atan2(dx, dy) - heading, 2.0 * std::numbers::pi);
-        found.push_back({ref->GetFormID(), std::abs(side), flat, *penalty, side});
+        if (!penalty) return RE::BSContainer::ForEachResult::kContinue;
+        if (TooFar(player, *ref)) return RE::BSContainer::ForEachResult::kContinue;
+        const bool aimed = ref->GetFormID() == underID;  // looking straight at a thing always works
+        if (!aimed && !Worth(*ref)) return RE::BSContainer::ForEachResult::kContinue;
+        const auto spots = SpotsOf(*ref);
+        const double distance = Nearest(player, spots);
+        if (distance > kReach) return RE::BSContainer::ForEachResult::kContinue;
+        const auto* base = ref->GetObjectReference();
+        found.push_back({ref->GetFormID(), Angle(*aim, spots), distance, *penalty, Price(*ref),
+            base->GetFormID() == 0x0000000F, aimed});
         refs.push_back(ref);
         return RE::BSContainer::ForEachResult::kContinue;
     });
 
+    // The best few are looked at from the camera, so that what can be seen well comes first. The rest stay behind.
+    if (picking.plainView) {
+        std::vector<std::pair<double, std::size_t>> order;
+        for (std::size_t i = 0; i < found.size(); ++i)
+            if (gather.on || Within(found[i], cone)) order.emplace_back(Score(found[i], cone), i);
+        std::sort(order.begin(), order.end());
+        constexpr std::size_t kLooked = 8;
+        for (std::size_t k = 0; k < order.size(); ++k) {
+            const std::size_t i = order[k].second;
+            found[i].hidden = k < kLooked ? Hidden(player, *refs[i], aim->eye) : 1.0;
+        }
+    }
+
     const auto seen = [&](std::uint32_t id) {
         for (std::size_t i = 0; i < found.size(); ++i)
             if (found[i].id == id)
-                return CanSee(player, *refs[i], head, refs[i]->Get3D()->worldBound.center) ? refs[i] : nullptr;
+                return found[i].crosshair || InSight(player, *refs[i]) ? refs[i] : nullptr;
         return static_cast<RE::TESObjectREFR*>(nullptr);
     };
     const auto offer = [&](RE::TESObjectREFR* ref, std::uint32_t id) {
@@ -399,53 +918,61 @@ void SelectStep(RE::PlayerCharacter& player, float delta, bool menu) {
         }
     };
 
-    // The button steps left to right through what is in view.
-    const auto order = InView(found);
-    if (stepPressed && !order.empty()) {
-        const auto naming = shown.get();
-        std::uint32_t from = naming ? naming->GetFormID() : offeredID;
-        for (std::size_t tries = 0; tries < order.size(); ++tries) {
-            from = After(order, from);
-            if (seen(from)) {
-                pin.Set(from, heading, at.x, at.y);
-                spdlog::info("Select: stepped to {:08X} ({} close by)", from, order.size());
-                break;
-            }
-        }
+    // The button steps down the ranking, best first, and coming back to the top lets go. While there is only one
+    // thing the button is left to the favourite on it.
+    std::vector<std::uint32_t> visible;
+    for (const auto id : InView(found, cone)) {
+        if (seen(id)) visible.push_back(id);
+        if (!stepPressed && !pinned && visible.size() >= 2) break;
     }
-    // Is there anything to step between? Only then is the button taken from the favourite on it.
-    int inSight = 0;
-    for (std::size_t i = 0; i < order.size() && inSight < 2; ++i)
-        if (seen(order[i])) ++inSight;
-    Borrow(picking.next, picking.next && (inSight >= 2 || pin.id), pad.buttons);
+    if (pinned && std::find(visible.begin(), visible.end(), pinned) == visible.end()) pinned = 0;
+    if (stepPressed && !visible.empty()) {
+        const auto to = After(visible, pinned ? pinned : visible.front());
+        pinned = to == visible.front() ? 0 : to;
+        spdlog::info("Select: stepped to {:08X} ({} close by)", to, visible.size());
+    }
+    Borrow(picking.next, picking.next && (visible.size() >= 2 || pinned), pad.buttons);
 
     std::uint32_t chosen = 0;
-    if (pin.id) {
-        if (auto* ref = seen(pin.id)) {
-            chosen = pin.id;
+    if (pinned)
+        if (auto* ref = seen(pinned)) {
+            chosen = pinned;
             offer(ref, chosen);
-        } else
-            pin.id = 0;
-    }
+        }
     // Best first; the first one that can be seen is the one offered.
     while (!chosen && !found.empty()) {
-        const auto id = Pick(found, offeredID, gather.on);
+        const auto id = Pick(found, offeredID, gather.on, cone);
         if (!id) break;
-        std::size_t i = 0;
-        while (i < found.size() && found[i].id != id) ++i;
-        auto* ref = refs[i];
-        const auto& centre = ref->Get3D()->worldBound.center;
-        if (CanSee(player, *ref, head, centre)) {
+        if (auto* ref = seen(id)) {
             chosen = id;
             offer(ref, id);
             break;
         }
+        std::size_t i = 0;
+        while (i < found.size() && found[i].id != id) ++i;
         found.erase(found.begin() + static_cast<std::ptrdiff_t>(i));
         refs.erase(refs.begin() + static_cast<std::ptrdiff_t>(i));
     }
     if (!chosen) offered = {};
     offeredID = chosen;
+    Stretch(chosen != 0);
+    Watch(player);
 }
+
+void ClearCircles() {
+    if (!marksShowing) return;
+    marksShowing = false;
+    marksSent.clear();
+    if (!GameMarksFailed()) { GameMarks({}, 1.0); return; }
+    if (!domReady || !ViewValid()) return;
+    api->InteropCall(g_view, "hudMarks", "null");
+    if (!InspectShowing() && !MarkerShowing() && !DamageShowing() && !SpotsShowing() && !EnemyCardShowing()) api->Hide(g_view);
+}
+
+// Only circles on the overlay page keep the page up.
+bool CirclesShowing() { return marksShowing && GameMarksFailed(); }
+
+void RestorePick() { Stretch(false); }
 
 std::optional<RE::NiPoint3> SelectedPoint(RE::PlayerCharacter& player) {
     const auto ref = shown.get();
@@ -533,10 +1060,15 @@ void ResetSelect() {
     namedID = 0;
     gather.on = false;
     active = overrode = watching = false;
-    pin.id = 0;
+    pinned = 0;
+    crosshair = {};
+    Stretch(false);
     wasButtons = 0;
     Borrow(picking.next, false, 0);
     FloatName(std::nullopt);
+    ClearCircles();
+    marks.clear();
+    markWait = 0;
     reports = 0;
     glance.Reset();
     interesting = talker = {};

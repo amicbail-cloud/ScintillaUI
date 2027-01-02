@@ -42,6 +42,20 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 /* The chance of a shot landing, sitting on the edge of the ring. */
 #lockMark .odds { position: absolute; display: none; white-space: nowrap; font-size: 22px; font-weight: 600; color: #fff;
   padding: 2px 11px 3px; border-radius: 16px; background: rgba(16,20,26,.86); transform: translate(-50%, -50%); }
+/* A circle over each thing that can be used, filled on the one the prompt names. A dark ring under a white one keeps
+   it readable on a bright wall. */
+.mark { position: absolute; display: block; overflow: visible; pointer-events: none; z-index: 10; }
+.mark circle { fill: none; }
+.mark .under { stroke: #000; stroke-opacity: .55; stroke-width: 4; }
+.mark .ring { stroke: #fff; stroke-width: 2; }
+.mark.filled .ring { fill: #fff; }
+.mark.reach .ring { stroke: #ffe8a0; stroke-width: 3.5; }
+.mark.reach.filled .ring { fill: #ffe8a0; }
+/* The target area: only what is inside it can be locked. */
+#area { position: absolute; display: none; overflow: visible; pointer-events: none; z-index: 30; }
+#area circle { fill: none; }
+#area .under { stroke: #000; stroke-opacity: .55; stroke-width: 4; }
+#area .line { stroke: #eaf6ff; stroke-width: 2; }
 /* What is helping or hurting the shot, in a corner or along an edge of the screen. */
 #panel { position: absolute; display: none; overflow: visible; pointer-events: none; z-index: 40; }
 </style>
@@ -123,9 +137,12 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   };
   var GOOD = "#5fe3a1", BAD = "#ff6f6f", OFFER = "#ffb347";
 
+  // There is no box behind the panel, so every word carries its own dark edge.
   function text(x, y, size, anchor, colour, words, weight) {
-    return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600)
-      + '" text-anchor="' + anchor + '" fill="' + colour + '">' + words + '</text>';
+    var at = '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600)
+      + '" text-anchor="' + anchor + '" ';
+    return at + 'fill="#10141a" stroke="#10141a" stroke-width="4" stroke-linejoin="round">'
+      + words.replace(/ fill="[^"]*"/g, "") + '</text>' + at + 'fill="' + colour + '">' + words + '</text>';
   }
   // A number with a dark edge, so it reads where it hangs off its tile.
   function marked(x, y, size, colour, words) {
@@ -150,17 +167,19 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       + (worth ? marked(x + size + 4, y + size + 3, Math.round(size * .42), colour, worth) : "");
   }
   // The score, the bar with the base marked on it, and what is around the shot: the gain or loss from the base.
-  function header(w, hit, base) {
-    var left = 24, long = w - 48, place = function(v) { return left + long * Math.max(0, Math.min(100, v)) / 100; };
+  var LONG = 312, EDGE = 8;
+  function header(left, hit, base) {
+    var place = function(v) { return left + LONG * Math.max(0, Math.min(100, v)) / 100; };
     var from = place(base), to = place(hit), gain = hit - base;
-    var out = text(w / 2, 44, 38, "middle", "#fff", hit + "%", 700) + box(left, 58, long, 8, 4, "#5a6370");
+    var out = text(left + LONG / 2, 44, 38, "middle", "#fff", hit + "%", 700)
+      + box(left - 2, 56, LONG + 4, 12, 6, "#10141a", ' fill-opacity=".6"') + box(left, 58, LONG, 8, 4, "#5a6370");
     var solid = Math.min(from, to) - (gain ? 3 : 0);
     if (solid > left) out += box(left, 58, solid - left, 8, 4, "#eef2f6");
     if (gain && Math.abs(to - from) > 1) out += box(Math.min(from, to), 58, Math.abs(to - from), 8, 4, gain > 0 ? GOOD : BAD);
     out += box(from - 1.5, 53, 3, 18, 1.5, "#fff");
     var words = "base " + base + "%" + (gain ? ' <tspan fill="' + (gain > 0 ? GOOD : BAD) + '">'
       + (gain > 0 ? "\u25B2" : "\u25BC") + Math.abs(gain) + "%</tspan>" : "");
-    return out + text(Math.max(96, Math.min(w - 96, from)), 96, 18, "middle", "#dfe5ec", words);
+    return out + text(Math.max(left + 72, Math.min(left + LONG - 72, from)), 96, 18, "middle", "#dfe5ec", words);
   }
 
   // Basic bar (1), icons (2) or expanded details (3), in one of the eight places EmberUI's parts can sit.
@@ -185,31 +204,320 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
     var f = at.f || [], fx = at.fx || [];
     for (i = 0; i < f.length; i++) if (icons[f[i][0]]) items.push([f[i][0], f[i][1], f[i][2], false]);
     for (i = 0; i < fx.length; i++) if (icons[fx[i][0]]) items.push([fx[i][0], 1, fx[i][1], true]);
+    var zone = Math.max(0, Math.min(7, at.zone | 0));
+    var column = [0, 1, 2, 0, 2, 0, 1, 2][zone], line = [0, 0, 0, 1, 1, 2, 2, 2][zone];
+    // Down a side of the screen it hangs off that edge, and the icons line up inwards from it.
+    var across = function(width, inside) {
+      return column === 0 ? EDGE : column === 2 ? w - EDGE - inside : (width - inside) / 2;
+    };
     var w = 360, h = 112, n = items.length, body = "";
     if (at.view === 2) {
       var size = n ? Math.min(40, Math.floor((616 - (n - 1) * 10) / n)) : 40;
       var row = n * size + Math.max(0, n - 1) * 10;
-      w = Math.max(360, row + 40);
-      for (i = 0; i < n; i++) body += tile(items[i], (w - row) / 2 + i * (size + 10), 118, size);
+      w = Math.max(360, row + 2 * EDGE);
+      var start = across(w, row);
+      for (i = 0; i < n; i++)
+        body += tile(items[i], start + (column === 2 ? n - 1 - i : i) * (size + 10), 118, size);
       if (n) h = 118 + size + 14;
     } else if (at.view === 3) {
       for (i = 0; i < n; i++) {
-        var y = 122 + i * 44;
-        body += text(w - 74, y + 24, 20, "end", "#eef2f6", icons[items[i][0]][0]) + tile(items[i], w - 58, y, 34);
+        var y = 122 + i * 44, left = column === 0 ? EDGE : w - EDGE - 34;
+        body += text(column === 0 ? left + 50 : left - 16, y + 24, 20, column === 0 ? "start" : "end", "#eef2f6",
+          icons[items[i][0]][0]) + tile(items[i], left, y, 34);
       }
       if (n) h = 122 + n * 44 + 4;
     }
+    var head = across(w, LONG);
     if (at.res && at.view > 1) {
-      body += text(w / 2, h + 14, 18, "middle", "#dfe5ec", at.res);
+      body += text(head + LONG / 2, h + 14, 18, "middle", "#dfe5ec", at.res);
       h += 26;
     }
-    var zone = Math.max(0, Math.min(7, at.zone | 0));
-    var column = [0, 1, 2, 0, 2, 0, 1, 2][zone], line = [0, 0, 0, 1, 1, 2, 2, 2][zone];
-    panel.style.left = [48, (1920 - w) / 2, 1920 - 48 - w][column] + "px";
-    panel.style.top = [48, (tall - h) / 2, tall - 48 - h][line] + "px";
+    panel.style.left = [0, (1920 - w) / 2, 1920 - w][column] + "px";
+    panel.style.top = [0, (tall - h) / 2, tall - EDGE - h][line] + "px";
     panel.innerHTML = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" style="overflow:visible">'
-      + box(0, 0, w, h, 20, "#10141a", ' fill-opacity=".74"') + header(w, at.hit, at.fb) + body + '</svg>';
+      + header(head, at.hit, at.fb) + body + '</svg>';
   }
+
+  // Circle prompts. s is the size from the menu; m holds [id, x, y, how solid, filled] for each, x and y as shares
+  // of the screen. null takes them all down.
+  var marks = {}, ACROSS = 18;
+  window.hudMarks = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    var list = at ? at.m : [], kept = {}, i;
+    for (i = 0; i < list.length; i++) {
+      var item = list[i], id = item[0], node = marks[id];
+      if (!node) {
+        var holder = document.createElement("div");
+        holder.innerHTML = '<svg class="mark" viewBox="-11 -11 22 22"><circle class="under" r="9"></circle>'
+          + '<circle class="ring" r="9"></circle></svg>';
+        node = holder.firstChild;
+        stage.appendChild(node);
+      }
+      var across = Math.round(ACROSS * at.s * 22 / 18);
+      node.style.width = node.style.height = across + "px";
+      node.style.marginLeft = node.style.marginTop = -across / 2 + "px";
+      node.style.left = item[1] * 100 + "%";
+      node.style.top = item[2] * 100 + "%";
+      node.style.opacity = item[3];
+      node.setAttribute("class", "mark" + (item[4] ? " filled" : "") + (item[5] ? " reach" : ""));
+      kept[id] = node;
+    }
+    for (var old in marks)
+      if (!kept[old] && marks[old].parentNode) marks[old].parentNode.removeChild(marks[old]);
+    marks = kept;
+  };
+
+  // The circle in the middle of the screen. r is its radius as a share of the stage width, a how solid; null hides it.
+  var area = null;
+  window.hudArea = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!area) {
+      if (!at) return;
+      var holder = document.createElement("div");
+      holder.innerHTML = '<svg id="area"><circle class="under"></circle><circle class="line"></circle></svg>';
+      area = holder.firstChild;
+      stage.appendChild(area);
+    }
+    area.style.display = at ? "block" : "none";
+    if (!at) return;
+    var r = Math.round(at.r * 1920), half = r + 4;
+    area.setAttribute("viewBox", -half + " " + -half + " " + half * 2 + " " + half * 2);
+    area.style.width = area.style.height = half * 2 + "px";
+    area.style.left = 960 - half + "px";
+    area.style.top = (stage.clientHeight || 1080) / 2 - half + "px";
+    for (var i = 0; i < 2; i++) area.childNodes[i].setAttribute("r", r);
+    area.style.opacity = at.a;
+  };
+
+  // The cover detector. g and b are lines, green for doorway and hallway edges, blue for low cover; s and c are the
+  // corners of a standing and a crouched figure's box, the foot first. All as shares of the screen.
+  var spots = null;
+  var faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  window.hudSpots = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!spots) {
+      if (!at) return;
+      spots = document.createElement("div");
+      spots.style.cssText = "position:absolute;left:0;top:0;width:1920px;pointer-events:none;z-index:5";
+      stage.appendChild(spots);
+    }
+    spots.style.display = at ? "block" : "none";
+    if (!at) return;
+    var w = 1920, h = stage.clientHeight || 1080, out = "";
+    var p = function(x, y) { return (x * w).toFixed(1) + " " + (y * h).toFixed(1); };
+    // No line is stroked by the renderer, which draws solid wedges where it should not: each is a thin block turned to
+    // lie along it, laid over the faces, which are only filled.
+    var rule = function(x1, y1, x2, y2, colour, thick, solid) {
+      var dx = x2 - x1, dy = y2 - y1, long = Math.sqrt(dx * dx + dy * dy);
+      if (!(long > 0.5) || long > 6000) return "";
+      return '<div style="position:absolute;left:' + x1.toFixed(1) + "px;top:" + (y1 - thick / 2).toFixed(1)
+        + "px;width:" + long.toFixed(1) + "px;height:" + thick + "px;border-radius:" + thick / 2 + "px;background:"
+        + colour + ";opacity:" + solid + ";transform-origin:0 50%;transform:rotate(" + Math.atan2(dy, dx).toFixed(4)
+        + 'rad)"></div>';
+    };
+    var lines = function(list, colour, width, solid) {
+      list = list || [];  // in cover only the arrow is sent
+      var out = "", i, l;
+      for (i = 0; i < list.length; i++) {
+        l = list[i];
+        out += rule(l[0] * w, l[1] * h, l[2] * w, l[3] * h, colour, width || 6, solid || 1);
+      }
+      return out;
+    };
+    var edges = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+    var fill = "", over = "";
+    var box = function(c, colour) {
+      if (!c) return;
+      var d, i, j, f, e;
+      for (i = 0; i < faces.length; i++) {
+        f = faces[i];
+        d = "";
+        for (j = 0; j < 4; j++) d += (j ? "L" : "M") + p(c[f[j] * 2], c[f[j] * 2 + 1]);
+        fill += '<path d="' + d + 'Z" fill="' + colour + '" fill-opacity=".04" stroke="none"/>';
+      }
+      for (i = 0; i < edges.length; i++) {
+        e = edges[i];
+        over += rule(c[e[0] * 2] * w, c[e[0] * 2 + 1] * h, c[e[1] * 2] * w, c[e[1] * 2 + 1] * h, colour, 2, .9);
+      }
+    };
+    box(at.s, "#46e06a");
+    box(at.c, "#3fa9ff");
+    over += lines(at.g, "#46e06a") + lines(at.b, "#3fa9ff");
+    // The cover arrow, near cover and in it: two chevrons in cream, left, right or up, dark behind so it reads on
+    // anything.
+    var cream = "#F2E8C9";
+    if (at.a) {
+      var ax = at.a[0] * w, ay = at.a[1] * h, way = at.a[2];
+      var chevron = function(ahead, size, colour, thick, solid) {
+        var turn = function(along, across) {
+          return way === 2 ? [ax + across, ay - along] : [ax + (way === 1 ? along : -along), ay + across];
+        };
+        var tip = turn(ahead, 0), one = turn(ahead - size, -size), two = turn(ahead - size, size);
+        return rule(one[0], one[1], tip[0], tip[1], colour, thick, solid)
+          + rule(two[0], two[1], tip[0], tip[1], colour, thick, solid);
+      };
+      over += chevron(6, 20, "#14120D", 11, .45) + chevron(6, 20, cream, 5, .8) + chevron(24, 14, cream, 4, .45);
+    }
+    // The shapes the arms are kept out of, drawn finely so the body shows through.
+    over += lines(at.w || [], "#ffffff", 2, .75);
+    spots.innerHTML = '<svg width="' + w + '" height="' + h + '" style="position:absolute;left:0;top:0">' + fill
+      + "</svg>" + over;
+  };
+
+  // The enemy panel: everything read about whoever is locked on to, or under the crosshair. Plain SVG in a system
+  // face, like the condition panel, which the game's renderer draws properly.
+  var enemy = null, CARD = 560;
+  var TINT = { fight: "#ff7a66", search: "#f0a22c", calm: "#a9dcef", rest: "#d3b8f0", down: "#d9d4c3" };
+  function safe(words) { return String(words).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  var gauge = document.createElement("canvas").getContext("2d");
+  function wide(words, size, weight) {
+    gauge.font = (weight || 600) + " " + size + 'px "Segoe UI", sans-serif';
+    return gauge.measureText(String(words)).width;
+  }
+  function word(x, y, size, colour, words, anchor, weight) {
+    return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600) + '" fill="' + colour
+      + '" text-anchor="' + (anchor || "start") + '">' + words + '</text>';
+  }
+  // Words held to the room they have: drawn smaller first, and only then cut short.
+  function held(x, y, size, colour, words, room, anchor, weight) {
+    words = String(words);
+    var w = wide(words, size, weight);
+    if (w > room) size = Math.max(size * room / w, size * .68);
+    if (wide(words, size, weight) > room) {
+      while (words.length > 1 && wide(words + "\u2026", size, weight) > room) words = words.slice(0, -1);
+      words += "\u2026";
+    }
+    return word(x, y, size.toFixed(1), colour, safe(words), anchor, weight);
+  }
+  function enemyCard(c) {
+    var PAD = 18, END = CARD - PAD, INK = "#f4f1e6", DIM = "#c9c5b6", HURT = "#ffb59c";
+    var out = "", y = 44, i, x, each, v;
+    var room = CARD - 2 * PAD;
+    out += held(PAD, y, 36, INK, c.name.toUpperCase(), room - wide(c.m + " m", 24) - 18, "start", 700)
+      + word(END, y, 24, INK, c.m + " m", "end");
+    y += 30;
+    out += held(PAD, y, 21, DIM, c.sub, room - (c.locked ? wide("LOCKED", 19, 700) + 18 : 0));
+    if (c.locked) out += word(END, y, 19, "#f0a22c", "LOCKED", "end", 700);
+    y += 14;
+    var tint = TINT[c.kind] || TINT.calm;
+    out += '<rect x="' + PAD + '" y="' + y + '" width="' + (CARD - 2 * PAD) + '" height="66" fill="' + tint + '"/>';
+    out += held(PAD + 10, y + 29, 27, "#15140f", c.title, room - 20 - wide(c.since, 24, 700) - 18, "start", 700)
+      + word(END - 10, y + 29, 24, "#15140f", safe(c.since), "end", 700);
+    out += held(PAD + 10, y + 55, 20, "#15140f", c.note, room - 20 - (c.left ? wide(c.left, 20) + 18 : 0))
+      + word(END - 10, y + 55, 20, "#15140f", safe(c.left), "end");
+    y += 66 + 30;
+    if (c.max > 0) {
+      var from = PAD + 82, long = 300;
+      out += word(PAD, y, 21, INK, "Health") + word(END, y, 21, INK, c.hp + " / " + c.max, "end");
+      out += '<rect x="' + from + '" y="' + (y - 13) + '" width="' + long + '" height="13" fill="#ffffff" fill-opacity=".22"/>';
+      out += '<rect x="' + from + '" y="' + (y - 13) + '" width="' + (long * Math.max(0, Math.min(1, c.hp / c.max))).toFixed(1)
+        + '" height="13" fill="' + INK + '"/>';
+      y += 30;
+    }
+    each = (CARD - 2 * PAD) / Math.max(1, c.limbs.length);
+    for (i = 0; i < c.limbs.length; i++) {
+      x = PAD + each * (i + .5); v = c.limbs[i][1];
+      out += word(x, y, 18, DIM, safe(c.limbs[i][0]), "middle")
+        + word(x, y + 24, v ? 22 : 18, v === 0 ? HURT : INK, v === 0 ? "BROKEN" : v + "%", "middle", 700);
+    }
+    y += 58;
+    each = (CARD - 2 * PAD) / Math.max(1, c.res.length);
+    out += word(PAD, y - 2, 17, DIM, "RESISTANCE");
+    y += 22;
+    for (i = 0; i < c.res.length; i++)
+      out += word(PAD + each * i, y, 20, INK, safe(c.res[i][0]) + " " + c.res[i][1]);
+    y += 14;
+    out += '<rect x="' + PAD + '" y="' + y + '" width="' + (CARD - 2 * PAD) + '" height="1" fill="#ffffff" fill-opacity=".28"/>';
+    y += 24;
+    each = (CARD - 2 * PAD) / Math.max(1, c.special.length);
+    for (i = 0; i < c.special.length; i++) {
+      x = PAD + each * (i + .5);
+      out += word(x, y, 17, DIM, safe(c.special[i][0]), "middle") + word(x, y + 25, 23, INK, c.special[i][1], "middle", 700);
+    }
+    y += 38;
+    out += '<rect x="' + PAD + '" y="' + y + '" width="' + (CARD - 2 * PAD) + '" height="1" fill="#ffffff" fill-opacity=".28"/>';
+    y += 6;
+    for (i = 0; i < c.temper.length; i++) {
+      y += 30;
+      out += word(PAD, y, 20, DIM, safe(c.temper[i][0])) + word(PAD + 118, y, 21, INK, safe(c.temper[i][1]), "start", 700)
+        + word(END, y, 17, DIM, safe(c.temper[i][2]), "end");
+    }
+    y += 18;
+    return { tall: y, body: '<rect x="0" y="0" width="' + CARD + '" height="' + y + '" fill="#0c0c09" fill-opacity="'
+      + c.solid + '"/>' + out };
+  }
+  window.hudEnemy = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!enemy) {
+      if (!at) return;
+      enemy = document.createElement("div");
+      enemy.id = "enemy";
+      enemy.style.cssText = "position:absolute;left:0;top:0;width:1920px;pointer-events:none;z-index:35";
+      stage.appendChild(enemy);
+    }
+    enemy.style.display = at ? "block" : "none";
+    if (!at) return;
+    var card = enemyCard(at), size = at.size || 1, h = stage.clientHeight || 1080;
+    var left = at.right ? 1920 - 24 - CARD * size : 24;
+    var top = Math.max(16, Math.min(150, h - card.tall * size - 16));
+    enemy.innerHTML = '<svg width="1920" height="' + h + '" font-family="Segoe UI, sans-serif"><g transform="translate('
+      + left.toFixed(1) + " " + top.toFixed(1) + ") scale(" + size + ')">' + card.body + '</g></svg>';
+  };
+
+  // Looking a loose item over: the buttons along the foot while it is held.
+  var inspect = null;
+  function inspectKey(letter, label) {
+    var row = document.createElement("span");
+    row.style.cssText = "display:inline-block;margin:0 14px;white-space:nowrap;vertical-align:middle";
+    var key = document.createElement("b");
+    key.textContent = letter;
+    key.style.cssText = "display:inline-block;min-width:34px;height:34px;line-height:33px;border-radius:17px;" +
+      "background:#f2e8c9;color:#14120d;font-size:20px;text-align:center;vertical-align:middle;padding:0 " +
+      (letter.length > 1 ? "8px" : "0");
+    var text = document.createElement("span");
+    text.textContent = label;
+    text.style.cssText = "display:inline-block;margin-left:9px;vertical-align:middle";
+    row.appendChild(key);
+    row.appendChild(text);
+    return row;
+  }
+  window.hudInspect = function(data) {
+    var at = typeof data === "string" ? JSON.parse(data) : data;
+    if (!inspect) {
+      if (!at) return;
+      inspect = document.createElement("div");
+      inspect.id = "inspect";
+      stage.appendChild(inspect);
+    }
+    inspect.style.display = at ? "block" : "none";
+    while (inspect.firstChild) inspect.removeChild(inspect.firstChild);
+    if (!at) return;
+    var h = stage.clientHeight || 1080, box = document.createElement("div");
+    box.style.cssText = "position:absolute;transform:translate(-50%,0);padding:7px 6px 8px;border-radius:24px;" +
+      "background:rgba(20,18,13,.84);color:#f2e8c9;font-size:21px;white-space:nowrap;text-align:center;" +
+      "pointer-events:none;z-index:38";
+    // Under an item in reach: how to look it over.
+    if (at.held === undefined) {
+      box.style.left = (at.x * 1920).toFixed(1) + "px";
+      box.style.top = Math.min(at.y * h + 42, h - 70).toFixed(1) + "px";
+      box.style.padding = "8px 18px 9px";
+      box.textContent = "Hold Activate to Inspect";
+      inspect.appendChild(box);
+      return;
+    }
+    box.style.left = "960px";
+    box.style.top = (h - 200) + "px";
+    var name = document.createElement("div");
+    name.textContent = at.held;
+    name.style.cssText = "font-size:26px;font-weight:600;margin:2px 14px 9px";
+    box.appendChild(name);
+    box.appendChild(inspectKey("B", "Put back"));
+    box.appendChild(inspectKey("A", "Keep"));
+    if (at.equip) box.appendChild(inspectKey("X", "Equip"));
+    box.appendChild(inspectKey("RS", "Turn"));
+    box.appendChild(inspectKey("LT / RT", "Farther / closer"));
+    inspect.appendChild(box);
+  };
 
   window.hudLock = function(data) {
     var at = typeof data === "string" ? JSON.parse(data) : data;

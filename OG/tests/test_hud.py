@@ -238,6 +238,40 @@ class HudTests(unittest.TestCase):
         self.page.clock.fast_forward(1100)
         self.assertEqual(self.page.locator("#stage").get_attribute("data-ctx"), "calm")
 
+    def test_card_numbers_count_once_the_menu_is_shut_and_wake_a_dynamic_card(self):
+        elements = {key: "dynamic" for key in ("health", "stamina", "status", "level")}
+        stats = {"xp": [10, 275], "caps": 28, "ballistic": 8, "energy": 4, "rads": 0, "poison": 0, "speed": 100, "boosted": []}
+        self.send({"settings": {"hudProfile": "diamondback", "elements": elements, "calmDelay": 1}})
+        self.send({"snapshot": True, "hp": 105, "hpMax": 105, "ap": 100, "apMax": 100, "rads": 0, "weight": {"cur": 60, "max": 240}, "stats": stats})
+        figure = self.page.locator(".sc-fig").first
+        away = lambda: self.page.locator("#statCard").evaluate("e => e.classList.contains('away')")
+        self.page.wait_for_function("() => document.getElementById('statCard').classList.contains('away')")
+        self.send({"paused": True})
+        self.send({"stats": {**stats, "ballistic": 12}, "weight": {"cur": 68, "max": 240}})
+        self.page.wait_for_timeout(1600)  # longer than the Dynamic hold: the change must not be missed
+        self.assertEqual(figure.text_content(), "8")
+        self.send({"paused": False})
+        self.assertFalse(away())
+        seen = self.page.evaluate("""() => new Promise(done => { const seen = []; const timer = setInterval(() => {
+            const now = document.querySelector('.sc-fig b').textContent; if (seen[seen.length - 1] !== now) seen.push(now);
+            if (now === '12') { clearInterval(timer); done(seen); } }, 20); })""")
+        self.assertEqual(seen, ["8", "9", "10", "11", "12"])
+        self.assertIn("gain", figure.get_attribute("class"))
+        self.assertIn("loss", self.page.locator(".sc-top span").nth(2).get_attribute("class"))
+        self.page.wait_for_function("() => document.getElementById('statCard').classList.contains('away')", timeout=8000)
+        self.assertNotIn("gain", figure.get_attribute("class"))
+
+    def test_card_health_stays_true_in_play_and_counting_can_be_switched_off(self):
+        self.send({"settings": {"hudProfile": "diamondback"}})
+        self.send({"snapshot": True, "hp": 100, "hpMax": 105, "ap": 100, "apMax": 100, "stats": {"caps": 5}})
+        bar = lambda: self.page.locator(".sc-bars text").first.text_content()
+        self.send({"hp": 40})
+        self.assertEqual(bar(), "40 / 105")
+        self.send({"settings": {"animateNumbers": False}})
+        self.send({"paused": True})
+        self.send({"stats": {"caps": 50}})
+        self.assertEqual(self.page.locator(".sc-top span").nth(1).text_content(), "50")
+
     def test_calm_effect_illness_compass_and_companion_wakes(self):
         self.page.clock.install()
         self.send({"snapshot": True, "combat": False, "settings": {"calmDelay": 0,
@@ -1267,7 +1301,7 @@ class HudTests(unittest.TestCase):
         self.send({"snapshot": True, "limbs": limbs, "limbStatus": {"head": ["armor"], "torso": ["armor"], "rarm": ["armor"]}})
         self.assertEqual(figure(), bare, "An armor token in limbStatus draws nothing on the figure")
         self.send({"snapshot": True, "limbs": dict(limbs, rarm=0), "limbStatus": {"rarm": ["broken", "armor"]}})
-        self.assertEqual(self.zone("rarm")[0], "rgb(224, 82, 87)", "An armored crippled limb still draws its crippled tint")
+        self.assertEqual(self.zone("rarm")[0], "rgb(201, 119, 95)", "An armored crippled limb still draws its crippled tint")
         self.assertEqual(self.page.locator("#ls-rarm .lsi").count(), 1, "The broken marker stays beside the armor")
 
     def test_hit_flash_whitens_a_zone_for_a_moment_and_not_on_snapshot(self):
@@ -1277,7 +1311,7 @@ class HudTests(unittest.TestCase):
         self.send({"limbs": {"torso": 0.5}})
         self.assertEqual(self.zone("torso")[0], "rgb(255, 255, 255)")
         self.page.wait_for_timeout(450)
-        self.assertEqual(self.zone("torso")[0], "rgb(227, 194, 60)")
+        self.assertEqual(self.zone("torso")[0], "rgb(216, 185, 138)")
         self.send({"snapshot": True, "limbs": {"torso": 0.1}})
         self.assertNotEqual(self.zone("torso")[0], "rgb(255, 255, 255)")
 
@@ -1306,10 +1340,37 @@ class HudTests(unittest.TestCase):
         self.send({"limbs": {"torso": 1}})
         self.assertEqual(self.zone("torso")[0], "rgb(255, 253, 244)")
         self.page.wait_for_timeout(550)
-        self.assertEqual(self.zone("torso")[0], "rgb(230, 226, 214)")
+        self.assertEqual(self.zone("torso")[0], "rgb(240, 236, 235)")
         self.send({"snapshot": True, "limbs": {"torso": 0.3}})
         self.send({"snapshot": True, "limbs": {"torso": 0.9}})
         self.assertNotEqual(self.zone("torso")[0], "rgb(255, 253, 244)")
+
+    def test_diamondback_profile_draws_the_card_in_place_of_the_bars(self):
+        """Catches the card losing a figure, the old bars showing beside it, or the profile not switching back."""
+        on = {"health": "on", "stamina": "on", "status": "on", "level": "on"}
+        self.send({"settings": {"hudProfile": "diamondback", "elements": on}, "hp": 212, "hpMax": 310, "ap": 57, "apMax": 90, "rads": 140, "level": 23,
+                   "weight": {"cur": 318, "max": 300}, "survival": {"on": True}, "needs": {"food": 0.7, "water": 0.45, "rest": 0.1},
+                   "stats": {"xp": [1332, 1850], "caps": 2590, "ballistic": 109, "energy": 62, "rads": 135, "poison": 20, "speed": 100, "boosted": ["ballistic", "rads"]}})
+        card = self.page.locator("#statCard")
+        shown = card.evaluate("e => [e.offsetWidth, getComputedStyle(e).opacity !== '' && !e.classList.contains('away')]")
+        self.assertEqual(shown, [470, True])
+        self.assertEqual(card.locator(".sc-top span").all_text_contents(), ["1332 / 1850", "2590", "318 / 300"])
+        self.assertTrue(card.locator(".sc-top .over").count(), "Carrying too much is marked")
+        self.assertEqual(card.locator(".sc-bars text").all_text_contents(), ["212 / 310", "57 / 90", "Food", "Water", "Rest", "23"])
+        self.assertEqual(card.locator(".sc-fig b").all_text_contents(), ["109", "62", "135", "20", "100"])
+        self.assertEqual(card.locator(".sc-fig.up b").all_text_contents(), ["109", "135"], "Chem-boosted figures are marked")
+        self.assertEqual(self.page.locator("#k-hp").evaluate("e => getComputedStyle(e).display"), "none")
+        self.assertEqual(self.page.locator(".cd").count() > 0, True, "The compass keeps its letters")
+        self.send({"survival": {"on": False}, "settings": {"elements": dict(on, stamina="off", level="off")}})
+        self.assertEqual(card.locator(".sc-bars text").all_text_contents(), ["212 / 310", "23"], "Parts switched off leave the card")
+        self.assertEqual(card.locator(".sc-top span").first.text_content(), "")
+        self.send({"settings": {"ringScale": 1.3}})
+        self.assertEqual(card.evaluate("e => e.offsetWidth"), 611, "Bar and icon size scales the card")
+        self.send({"settings": {"elements": {k: "off" for k in on}}})
+        self.assertIn("away", card.get_attribute("class"))
+        self.send({"settings": {"hudProfile": "rustlight", "elements": on, "ringScale": 1}})
+        self.assertEqual(card.evaluate("e => getComputedStyle(e).display"), "none")
+        self.assertNotEqual(self.page.locator("#k-hp").evaluate("e => getComputedStyle(e).display"), "none")
 
     def test_favourites_wheel(self):
         """Catches the wheel losing its groups, quick-key numbers, equipped hub or selected panel, or lingering after the menu closes."""
@@ -1342,7 +1403,7 @@ class HudTests(unittest.TestCase):
         self.assertEqual(self.page.locator("#favSel .fav-n").inner_text(), "Stimpak")
         self.assertEqual(self.page.locator("#favSel .fav-md").count(), 0, "No modifications heading for an aid item")
         self.assertTrue(self.page.locator("#favHintUse").evaluate("e => e.classList.contains('hot')"))
-        self.assertEqual(svg.locator("path[fill='#eb9a22']").count(), 2, "The selection draws its inner and outer arcs")
+        self.assertEqual(svg.locator("path[fill='#d8b98a']").count(), 2, "The selection draws its inner and outer arcs")
         self.assertEqual(svg.locator("path.fav-eq").count(), 2, "Equipped weapon and worn apparel each get an arc")
         self.assertEqual(self.page.locator("#favSvg").evaluate("e => getComputedStyle(e).maskImage + getComputedStyle(e).webkitMaskImage"), "nonenone")
         self.send({"favourites": {"slots": [], "selected": -1}})

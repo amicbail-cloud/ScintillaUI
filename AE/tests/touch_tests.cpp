@@ -46,7 +46,31 @@ int main() {
     }
     // Out of reach, it stops just short of straight.
     const auto far = BendElbow(shoulder, {0, 4, 78}, {0, 0, 58}, 500, forward);
-    CHECK(std::abs(Length(Vec{0, 4, 78} + Apply(Matrix(far), Vec{0, -4, -20}) - shoulder) - 0.97 * (std::hypot(4, 22) + std::hypot(4, 20))) < 1e-6);
+    CHECK(std::abs(Length(Vec{0, 4, 78} + Apply(Matrix(far), Vec{0, -4, -20}) - shoulder) - kStretch * (std::hypot(4, 22) + std::hypot(4, 20))) < 1e-6);
+    // The elbow goes out and down, further back for a low reach, and does not jump as the reach moves.
+    {
+        const Vec ahead{0, 1, 0}, out{1, 0, 0};
+        const Vec level = ElbowPole(ahead, ahead, out), low = ElbowPole(Unit({0, 1, -2}), ahead, out);
+        CHECK(level.z < -0.5 && level.x > 0.2 && low.y < -0.3);
+        for (double z = -3; z <= 3; z += 0.05)
+            for (const double x : {-1.0, 0.0, 1.0}) {
+                const Vec reach = Unit({x, 1, z}), pole = ElbowPole(reach, ahead, out);
+                CHECK(std::abs(Dot(pole, reach)) < 1e-6 && std::abs(Length(pole) - 1) < 1e-6);
+                CHECK(Dot(pole, ElbowPole(Unit({x, 1, z + 0.05}), ahead, out)) > 0.95);
+            }
+    }
+    // A turn near half a circle carries on the way it was going.
+    CHECK(Unwrap(3.0, -3.1) > 3.0 && Unwrap(-3.0, 3.1) < -3.0 && std::abs(Unwrap(0.2, 0.3) - 0.3) < 1e-9);
+    CHECK(std::abs(Unwrap(4.6, 4.8)) < std::numbers::pi);
+    // A wrist goes only so far.
+    {
+        const HandWays along{{0, 1, 0}, {0, 0, -1}}, back{{0, 0, 1}, {0, 1, 0}};
+        CHECK(same(BentNoFurther(along, {0, 1, 0}).fingers, along.fingers));
+        const auto held = BentNoFurther(back, {0, 0, -1});
+        CHECK(std::abs(std::acos(Dot(held.fingers, {0, 0, -1})) - kWristMost) < 1e-6);
+        CHECK(std::abs(Dot(held.fingers, held.palm)) < 1e-6);
+    }
+
     CHECK(Point({1, 0, 0}, {1, 0, 0}).angle == 0);
     CHECK(same(Apply(Matrix(Point({1, 0, 0}, {-1, 0, 0})), {1, 0, 0}), {-1, 0, 0}));
 
@@ -67,6 +91,43 @@ int main() {
         const Mat turn = Between(now, want);
         CHECK(same(Apply(turn, now.fingers), want.fingers) && same(Apply(turn, now.palm), want.palm));
     }
+    // Straight ahead: close and facing it, nearly square on. A little further is allowed once the hands are there.
+    CHECK(FindWallAhead(30, 30, 30, false) && FindWallAhead(30, 30, 30, false)->slant == 0);
+    CHECK(std::abs(FindWallAhead(23, 37, 30, false)->slant - 0.5) < 1e-9);
+    CHECK(!FindWallAhead(10, 40, 25, false) && !FindWallAhead(30, std::nullopt, 30, false) && !FindWallAhead(30, 30, 60, false));
+    CHECK(!FindWallAhead(42, 42, 42, false) && FindWallAhead(42, 42, 42, true) && !FindWallAhead(50, 50, 50, true));
+
+    Press press;
+    for (int i = 0; i < 10; ++i) press.Step(0.02, true, wall(30));
+    CHECK(!press.on);
+    for (int i = 0; i < 100; ++i) press.Step(0.02, true, wall(24));
+    CHECK(press.on && press.amount > 0.99 && press.wall.distance == 24);
+    for (int i = 0; i < 5; ++i) press.Step(0.02, true, std::nullopt);
+    CHECK(press.on && press.amount > 0.95);
+    for (int i = 0; i < 100; ++i) press.Step(0.02, true, std::nullopt);
+    CHECK(!press.on);
+    for (int i = 0; i < 100; ++i) press.Step(0.02, true, wall(24));
+    for (int i = 0; i < 100; ++i) press.Step(0.02, false, wall(24));
+    CHECK(!press.on && press.amount < 0.02);
+
+    // Running at a wall the hands go up at once, and quickly.
+    Press brace;
+    brace.Step(0.02, true, wall(40), true);
+    CHECK(brace.on && brace.amount > 0.2 && brace.hurry > 0);
+    for (int i = 0; i < 9; ++i) brace.Step(0.02, true, wall(30), false);
+    CHECK(brace.amount > 0.9);
+    for (int i = 0; i < 60; ++i) brace.Step(0.02, true, wall(30), false);
+    CHECK(brace.on && brace.hurry == 0);
+    CHECK(RecentSpeed(350, 0, 0.1) == 260 && RecentSpeed(0, 300, 0.1) == 300);
+
+    // A hand moving from the wall beside to the one ahead goes between the two spots.
+    const HandAt beside{1.0, {30, 10, 95}, {1, 0, 0}}, infront{1.0, {14, 30, 95}, {0, 1, 0}};
+    CHECK(Blend({}, {}).amount == 0);
+    CHECK(Blend(beside, {}).amount == 1 && same(Blend(beside, {}).point, beside.point) && Blend(beside, {}).ahead == 0);
+    CHECK(same(Blend({}, infront).point, infront.point) && same(Blend({}, infront).into, infront.into));
+    const HandAt half = Blend(beside, infront);
+    CHECK(half.amount == 1 && half.ahead == 0.5 && same(half.point, {22, 20, 95}));
+    CHECK(std::abs(Length(half.into) - 1) < 1e-9);
     std::printf("wall touch: ok\n");
     return 0;
 }

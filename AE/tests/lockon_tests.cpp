@@ -36,10 +36,32 @@ int main() {
     CHECK(AnglesTo({}, {0, 10, 5}).pitch < 0);  // above is up
     CHECK(std::abs(Wrap(2 * std::numbers::pi + 0.1) - 0.1) < 1e-9);
 
-    const std::vector<Candidate> c{{1, {-0.3, 0}, 500}, {2, {0.05, 0}, 2000}, {3, {0.3, 0}, 500}, {4, {2.0, 0}, 100}};
-    CHECK(PickInitial(c, {}, 0.45, 3500) == 2u);
-    CHECK(!PickInitial(c, {-2.0, 0}, 0.45, 3500));
-    CHECK(PickInitial(c, {}, 0.45, 1000) != 2u);
+    const std::vector<Candidate> c{{1, {-0.3, 0}, 500, 0.3}, {2, {0.05, 0}, 2000, 0.05}, {3, {0.3, 0}, 500, 0.3},
+        {4, {2.0, 0}, 100, kOffScreen}};
+    CHECK(PickInitial(c, 0.45, 3500) == 2u);
+    CHECK(!PickInitial(c, 0.04, 3500));                 // a small circle with nothing in it
+    CHECK(PickInitial(c, 0.45, 1000) != 2u);
+    CHECK(!PickInitial(std::vector<Candidate>{c[3]}, 1.0, 3500));  // off the screen is out even at full size
+
+    CHECK(AreaOff(0.5, 0.5, 16.0 / 9) == 0.0 && std::abs(AreaOff(1, 1, 16.0 / 9) - 1.0) < 1e-9);
+    CHECK(AreaOff(0.75, 0.5, 16.0 / 9) > AreaOff(0.5, 0.75, 16.0 / 9));  // wider than it is tall
+    CHECK(AreaOff(1.1, 0.5, 16.0 / 9) == kOffScreen);
+    CHECK(std::abs(AreaRadius(1.0, 16.0 / 9) - 0.5737) < 1e-3);
+
+    {
+        const double frame = 1.0 / 60;
+        Wander flick;
+        for (int i = 0; i < 6; ++i) flick.Feed(1, 0, 0, 0, frame);   // a tenth of a second: a flick
+        CHECK(flick.Feed(0, 0, 0, 0, frame) == 0.0);
+        Wander push;
+        double off = 0;
+        for (int i = 0; i < 60; ++i) off = push.Feed(1, 0, 0, 0, frame);
+        CHECK(off > 0.9 && off < 1.2);                               // held over for a second
+        for (int i = 0; i < 60; ++i) off = push.Feed(0, 0, 0, 0, frame);
+        CHECK(off < 0.01);                                           // let go: back on the target
+        Wander mouse;
+        CHECK(std::abs(mouse.Feed(0, 0, 0.3, 0.4, frame) - 0.5) < 1e-9);
+    }
     CHECK(PickSwitch(c, 2, +1) == 3u);
     CHECK(PickSwitch(c, 2, -1) == 1u);
     CHECK(PickSwitch(c, 3, +1) == 4u);
@@ -134,6 +156,32 @@ int main() {
         CHECK(Lead({0, 40000, 100}, 300, 0, from, 1000).x == 450);  // no further ahead than a second and a half
         const Point away = Lead(at, 0, 800, from, 4000);     // running away takes longer to reach
         CHECK(away.y > 4900 && away.y < 5010);
+    }
+    {   // a target crossing steadily: chasing alone trails it, keeping up with it does not; the same on the move
+        for (const bool keeping : {false, true})
+            for (const bool strafing : {false, true}) {
+                const double dt = 1.0 / 60, share = 1.0 - std::exp(-9.0 * dt), pace = 140;  // units a second
+                KeepUp follow;
+                double yaw = 0;
+                Point target{0, 700, 100}, player{0, 0, 0};
+                for (int i = 0; i < 240; ++i) {
+                    if (strafing) player.x -= pace * dt;
+                    else target.x += pace * dt;
+                    // The camera sits behind and swings round with the aim.
+                    const Point eye{player.x - 150 * std::sin(yaw), player.y - 150 * std::cos(yaw), 100};
+                    const Angles want = AnglesTo(eye, target);
+                    const Angles keep = follow.Step(1, eye, target, player, dt);
+                    yaw += Wrap(want.yaw - yaw) * share + (keeping ? keep.yaw : 0.0);
+                }
+                const Point eye{player.x - 150 * std::sin(yaw), player.y - 150 * std::cos(yaw), 100};
+                const double trail = std::abs(Wrap(AnglesTo(eye, target).yaw - yaw)) * 850;
+                CHECK(keeping ? trail < 3 : trail > 8);
+            }
+        KeepUp follow;
+        const Point eye{0, -150, 100}, player{};
+        follow.Step(1, eye, {0, 700, 100}, player, 0.016);
+        CHECK(follow.Step(1, eye, {900, 700, 100}, player, 0.016).yaw == 0);  // a jump is not a movement
+        CHECK(follow.Step(2, eye, {0, 700, 100}, player, 0.016).yaw == 0);    // nor is another target
     }
     std::printf(failures ? "%d failed\n" : "lock-on tests passed\n", failures);
     return failures ? 1 : 0;

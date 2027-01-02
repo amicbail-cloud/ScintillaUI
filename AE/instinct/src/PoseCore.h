@@ -42,6 +42,18 @@ inline Mat AboutAxis(Vec a, double angle) {
              {t * a.x * a.z - s * a.y, t * a.y * a.z + s * a.x, t * a.z * a.z + c}}};
 }
 
+// How far a box with these half sizes reaches from its middle along a unit direction, turned as `rotate` says.
+// `transposed` is which way round the engine stores rotations.
+inline double Extent(const Mat& rotate, bool transposed, Vec half, Vec along) {
+    const double size[3] = {half.x, half.y, half.z};
+    double out = 0;
+    for (int axis = 0; axis < 3; ++axis) {
+        const auto at = [&](int i) { return transposed ? rotate[axis][i] : rotate[i][axis]; };
+        out += std::abs(at(0) * along.x + at(1) * along.y + at(2) * along.z) * size[axis];
+    }
+    return out;
+}
+
 // The game's headings: clockwise from +y seen from above.
 inline Vec Forward(double heading) { return {std::sin(heading), std::cos(heading), 0}; }
 inline Vec Right(double heading) { return {std::cos(heading), -std::sin(heading), 0}; }
@@ -61,6 +73,16 @@ inline Mat Turned(const Mat& stored, const Mat& turn, bool transposed) {
     return transposed ? Multiply(stored, Transpose(turn)) : Multiply(turn, stored);
 }
 
+// The head turned by `turn` and nodded by `nod` (down positive), where the animation already has it `animated` round
+// from the body. The nod is about the side of the head as it is then: about the side of the body, a head already turned
+// rolls over on to one shoulder.
+inline Mat HeadAim(double heading, double animated, double turn, double nod) {
+    return Multiply(AboutAxis({0, 0, 1}, -turn), AboutAxis(Right(heading + animated), -nod));
+}
+// Crouched with a weapon up, the stance poses the head for the weapon, and turning it further only cocks it over.
+inline bool HeadLeftToStance(bool weaponUp, bool crouched) { return weaponUp && crouched; }
+inline constexpr double kUnderfoot = 45.0;  // nearer than this along the floor, which way a thing lies means little
+
 struct Lean { double roll = 0, pitch = 0; };  // radians: roll to the right, pitch forwards
 
 inline constexpr double kRunSpeed = 350.0;  // game units a second
@@ -72,6 +94,14 @@ inline Lean WantedLean(double speed, double turnRate, double acceleration) {
     const double pace = std::clamp(speed / kRunSpeed, 0.0, 1.3);
     return {std::clamp(0.05 * turnRate * pace, -kMostRoll, kMostRoll),
             std::clamp(0.05 * acceleration / kRunSpeed, -kMostPitch, kMostPitch)};
+}
+
+inline constexpr double kMostClimb = 0.14, kMostDescent = 0.09;
+
+// Into a climb, and back on the way down. `grade` is the height gained for each unit walked.
+inline double SlopeLean(double grade, double speed) {
+    if (!std::isfinite(grade) || !std::isfinite(speed)) return 0;
+    return std::clamp(0.3 * grade, -kMostDescent, kMostClimb) * std::clamp(speed / 100.0, 0.0, 1.0);
 }
 
 struct Look { double yaw = 0, pitch = 0; };  // radians: yaw clockwise from the body, pitch downwards
@@ -90,12 +120,25 @@ inline double HeadTurn(double animated, double wanted) {
     return std::clamp(animated + (wanted - animated) * share, -kMostHeadTurn, kMostHeadTurn) - animated;
 }
 
+// The head's turn for a camera `off` radians round from where the body faces (clockwise). It goes no further than its
+// limit, and stays there on the side it went however far round the camera goes: it changes sides only once the camera
+// is well over on the other one.
+inline constexpr double kHeadSwap = 2.1;
+struct HeadHold {
+    int side = 0;
+    double Step(double off) {
+        if (std::abs(off) <= kHeadSwap || side == 0) side = off < 0 ? -1 : 1;
+        return std::abs(off) <= kHeadYaw ? off : side * kHeadYaw;
+    }
+};
+
 // Where the head should turn for a camera at `cameraYaw` / `cameraPitch`. With the camera round in front of the
-// character there is nothing to look at, and the head goes back to straight.
-inline Look WantedLook(double bodyYaw, double cameraYaw, double cameraPitch) {
-    const double yaw = std::remainder(cameraYaw - bodyYaw, 2.0 * std::numbers::pi);
-    if (!std::isfinite(yaw) || !std::isfinite(cameraPitch) || std::abs(yaw) > kHeadGiveUp) return {};
-    return {std::clamp(yaw, -kHeadYaw, kHeadYaw), std::clamp(cameraPitch * 0.7, -kHeadPitch, kHeadDown)};
+// character the head stays turned as far as it goes, but no longer nods after the camera.
+inline Look WantedLook(HeadHold& hold, double bodyYaw, double cameraYaw, double cameraPitch) {
+    const double off = std::remainder(cameraYaw - bodyYaw, 2.0 * std::numbers::pi);
+    if (!std::isfinite(off) || !std::isfinite(cameraPitch)) return {};
+    const bool front = std::abs(off) > kHeadGiveUp;
+    return {hold.Step(off), front ? 0.0 : std::clamp(cameraPitch * 0.7, -kHeadPitch, kHeadDown)};
 }
 
 // How much to take off the nod (downwards positive) once `added` has gone on to the animation, so the head stays

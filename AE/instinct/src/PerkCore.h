@@ -1,6 +1,7 @@
 #pragma once
 // What the game's own perks give the lock. Every figure here was read from the perk records in Fallout4.esm and
 // DLCNukaWorld.esm, with the same weapon conditions. No game types, so it is tested on its own.
+#include "TuningCore.h"
 #include <algorithm>
 #include <array>
 
@@ -73,11 +74,11 @@ inline std::array<int, kEffects> Chances(const Weapon& w, const Ranks& r) {
 inline double RangeBonus(const Weapon& w, const Ranks& r) {
     if (IsPistol(w)) return r.gunslinger >= 3 ? 0.5 : r.gunslinger == 2 ? 0.25 : 0.0;
     const int rank = w.heavy ? r.heavy : w.automatic ? r.commando : w.rifle ? r.rifleman : 0;
-    return 0.08 * std::clamp(rank, 0, 5);
+    return tuning.widenRank / 100.0 * std::clamp(rank, 0, 5);
 }
 
 // What holding the aim steady adds to the game's own chance, in points.
-inline constexpr int kFocusBonus = 7;
+inline int FocusBonus() { return tuning.focusBonus; }
 
 // The chance of each effect once the aim has been held.
 inline std::array<int, kEffects> Focused(const Weapon& w, const Ranks& r) {
@@ -87,9 +88,9 @@ inline std::array<int, kEffects> Focused(const Weapon& w, const Ranks& r) {
         if (i == static_cast<int>(Effect::Stagger) && w.heavy && r.heavy >= 5) {
             // Only rank 5's own roll is raised; rank 4's still rolls beside it.
             const int fourth = w.bigStagger ? 11 : 2;
-            out[i] = 100 - (100 - fourth) * (100 - 4 - kFocusBonus) / 100;
+            out[i] = 100 - (100 - fourth) * (100 - 4 - FocusBonus()) / 100;
         } else
-            out[i] += kFocusBonus;
+            out[i] += FocusBonus();
     }
     return out;
 }
@@ -164,7 +165,7 @@ inline double Bonus(const Weapon& w, const Ranks& r, Part part, bool focused, do
 }
 
 // The aim has to stay this long on one part before a perk's effect is on offer.
-inline constexpr double kFocusSeconds = 3.0;
+inline double FocusSeconds() { return tuning.focusSecs / 10.0; }
 
 struct Focus {
     unsigned id = 0;
@@ -177,7 +178,7 @@ struct Focus {
         part = static_cast<int>(on);
         if (steady) seconds += dt;
     }
-    bool Ready() const { return seconds >= kFocusSeconds; }
+    bool Ready() const { return seconds >= FocusSeconds(); }
 };
 
 }

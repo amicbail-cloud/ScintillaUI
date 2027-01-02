@@ -36,6 +36,9 @@ The files land here:
 
 With MCM installed, open **Mod Config > ScintillaUI** from the pause menu. Changes apply when you close the menu.
 
+- **HUD profile:** two looks for the health corner, on the **HUD parts** page. Everything else is the same in both.
+  - **Rustlight** (the default): separate health and AP bars, with rings for rads, weight and needs.
+  - **Diamondback:** one compact card built around a level diamond, with XP, caps, carry weight, HP, AP, survival needs, resistances (ballistic, energy, radiation, poison) and speed. Figures a chem is raising turn gold. **Bar and icon size** and **Text size** scale it, and the choices below still apply to its parts.
 - **Show on screen:** health, stamina, status icons, level bar, location, compass, quest tracker, companions, weapon, limb figure, effects and crosshair each have **Dynamic**, **Always on** and **Always off**. Dynamic parts appear when they matter and then fade. Compass and crosshair start as Always on; the rest start as Dynamic.
 - **Enemies and notices:** enemy health bars, boss health bars, enemies on compass, notices and the stealth meter are on or off. "Boss" means a legendary (starred) enemy.
 

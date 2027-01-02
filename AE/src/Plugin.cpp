@@ -19,6 +19,7 @@ bool questPanel = true, favouritesRightOnly = true, itemInfo = true;
 unsigned hideHudPad = 0x0002;
 int hideHudKey = 0, hideHudModifiers = 0;
 bool transferMenu = true;
+bool statCard = false;
 int favouritesSpeed = 25;
 std::string dialogueRule = "recommended";
 namespace {
@@ -111,6 +112,9 @@ void HideHudTick() {
 }
 }
 
+// Wasteland Instinct asks this, so its circles go away with the rest of the HUD.
+extern "C" __declspec(dllexport) bool ScintillaHudHidden() { return hudOff; }
+
 void StopLive() {
     hudOff = false;
     lootShowing = false;
@@ -187,6 +191,7 @@ void LiveTick() {
         snap["party"] = Scintilla::Live::ReadParty(&startAllies);
         snap.update(Scintilla::Live::ReadSurvival());
         snap["weight"] = Scintilla::Live::ReadWeight();
+        if (statCard) snap["stats"] = Scintilla::Live::ReadStats(raw);
         snap["target"] = Scintilla::Live::ReadTarget(lastHitId.load(), NowMs() - lastHitAt.load() < 6000);
         snap["stealth"] = Scintilla::Live::ReadStealth(nullptr);
         questBaseline = false;
@@ -291,6 +296,7 @@ void LiveTick() {
         ModEvents(current);
         current.update(Scintilla::Live::ReadSurvival());
         current["weight"] = Scintilla::Live::ReadWeight();
+        if (statCard) current["stats"] = Scintilla::Live::ReadStats(raw);
         int stealthRaw = 0;
         current["stealth"] = Scintilla::Live::ReadStealth(&stealthRaw);
         if (current["stealth"].value("sneaking", false) && std::abs(stealthRaw - lastStealthRaw) >= 10) {

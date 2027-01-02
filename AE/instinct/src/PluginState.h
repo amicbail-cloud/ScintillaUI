@@ -22,6 +22,7 @@
 #include <mutex>
 #include <numbers>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -44,4 +45,5 @@ void Guard(const std::function<void()>& task) noexcept;
 bool BlockingMenu();
 void Later(std::function<void()> task);  // on the game's main thread
 Scintilla::Ini ReadIni(const std::filesystem::path& path);
+void Configure();  // reads every setting again
 }

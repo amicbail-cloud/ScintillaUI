@@ -71,6 +71,7 @@ extern bool favouritesWheel;
 extern bool favouritesList, questHideUnstarted;
 extern bool questPanel, favouritesRightOnly, itemInfo;
 extern bool transferMenu, nameEffects, packIcons;
+extern bool statCard;
 extern int favouritesSpeed;
 extern std::string dialogueRule;
 extern Clock::time_point lastRepEvent;

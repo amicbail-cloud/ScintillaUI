@@ -18,6 +18,37 @@
       "pageDisplayName": "HUD parts",
       "content": [
         {
+          "text": "HUD profile",
+          "type": "section"
+        },
+        {
+          "id": "iHudProfile:Main",
+          "text": "HUD profile",
+          "type": "dropdown",
+          "help": "Rustlight: separate health and AP bars with rings for rads, weight and needs. Diamondback: one compact card with your level, XP, caps, weight, bars, resistances and speed. The rest of the HUD is the same in both.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Rustlight",
+              "Diamondback"
+            ]
+          }
+        },
+        {
+          "id": "iTextColour:Main",
+          "text": "Text colour",
+          "type": "dropdown",
+          "help": "The colour of the HUD's lettering. Cream is a soft off-yellow; green cream leans towards sage.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Cream",
+              "Green cream",
+              "White"
+            ]
+          }
+        },
+        {
           "text": "Quick switches",
           "type": "section"
         },
@@ -164,6 +195,15 @@
               "Always off",
               "Same as everything"
             ]
+          }
+        },
+        {
+          "id": "bTrackerOnComplete:Main",
+          "text": "Tracker only on completion",
+          "type": "switcher",
+          "help": "The quest tracker stays out of the way until you finish an objective or a quest, then shows for a few seconds. Overrides Dynamic and Always on; Always off still hides it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
           }
         },
         {
@@ -480,6 +520,20 @@
           }
         },
         {
+          "id": "iIconShadow:Main",
+          "text": "Icon shadow",
+          "type": "dropdown",
+          "help": "A dark shadow behind icons and figures so they read against bright ground.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Off",
+              "Soft",
+              "Strong"
+            ]
+          }
+        },
+        {
           "id": "iTextScale:Main",
           "text": "Text size (%)",
           "type": "slider",
@@ -556,6 +610,15 @@
               "12-hour (AM/PM)",
               "24-hour (military time)"
             ]
+          }
+        },
+        {
+          "id": "bAnimateNumbers:Main",
+          "text": "Count changing numbers",
+          "type": "switcher",
+          "help": "Diamondback stat card: when carry weight, caps, XP or a resistance changes, count to the new number, green for better and red for worse. Changes made in a menu play once you close it, and Dynamic parts show themselves for it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
           }
         },
         {

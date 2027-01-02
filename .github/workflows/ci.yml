@@ -40,7 +40,18 @@ jobs:
           g++ -std=c++23 -Iinstinct/src tests/perks_tests.cpp -o /tmp/perks_tests && /tmp/perks_tests
           g++ -std=c++23 -Iinstinct/src tests/tally_tests.cpp -o /tmp/tally_tests && /tmp/tally_tests
           g++ -std=c++23 -Iinstinct/src tests/touch_tests.cpp -o /tmp/touch_tests && /tmp/touch_tests
+          g++ -std=c++23 -Iinstinct/src tests/grab_tests.cpp -o /tmp/grab_tests && /tmp/grab_tests
+          g++ -std=c++23 -Iinstinct/src tests/takecover_tests.cpp -o /tmp/takecover_tests && /tmp/takecover_tests
+          g++ -std=c++23 -Iinstinct/src tests/inspect_tests.cpp -o /tmp/inspect_tests && /tmp/inspect_tests
+          g++ -std=c++23 -Iinstinct/src tests/camera_tests.cpp -o /tmp/camera_tests && /tmp/camera_tests
+          g++ -std=c++23 -Iinstinct/src tests/world_tests.cpp -o /tmp/world_tests && /tmp/world_tests
+          g++ -std=c++23 -Iinstinct/src tests/enemy_tests.cpp -o /tmp/enemy_tests && /tmp/enemy_tests
+          g++ -std=c++23 -Iinstinct/src tests/menu_flow_tests.cpp -o /tmp/menu_flow_tests && /tmp/menu_flow_tests
+          g++ -std=c++23 -Iinstinct/src tests/spot_tests.cpp -o /tmp/spot_tests && /tmp/spot_tests
+          g++ -std=c++23 -Iinstinct/src tests/body_tests.cpp -o /tmp/body_tests && /tmp/body_tests
           g++ -std=c++23 tests/damage_tests.cpp -o /tmp/damage_tests && /tmp/damage_tests
+          g++ -std=c++23 -Iinstinct/src tests/menu_check.cpp -o /tmp/menu_check && /tmp/menu_check | node tests/menu_check.js
+          python menu/build.py && git diff --exit-code -- mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/menu.html
           for f in damage.js fx-engine.js; do cmp mod/ScintillaUI/PrismaUI_F4/views/ScintillaUI/$f mod/WastelandInstinct/PrismaUI_F4/views/WastelandInstinct/$f; done
       - run: python tools/replay.py
       - run: python -m pytest tests/test_hud.py tests/test_ui_boundary.py -q
@@ -132,7 +143,7 @@ jobs:
 
   # Installable zips for trying a branch in game, without publishing a release.
   test-package:
-    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae' || github.head_ref == 'hud-profiles'
     needs: [hud, og-build, ae-build]
     runs-on: windows-2022
     strategy:
@@ -167,7 +178,7 @@ jobs:
           if-no-files-found: error
 
   instinct-package:
-    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae'
+    if: github.ref == 'refs/heads/qol-from-emberui' || github.ref == 'refs/heads/transfer-abilities' || github.head_ref == 'lock-on-ae' || github.head_ref == 'hud-profiles'
     needs: [hud, ae-build]
     runs-on: windows-2022
     steps:

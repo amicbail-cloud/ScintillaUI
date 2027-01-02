@@ -419,7 +419,8 @@
               "enum": [
                 "dynamic",
                 "on",
-                "off"
+                "off",
+                "completion"
               ]
             },
             "companions": {
@@ -476,6 +477,10 @@
         },
         "showLevelBar": {
           "type": "boolean"
+        },
+        "animateNumbers": {
+          "type": "boolean",
+          "description": "The stat card counts its numbers to new values (MCM Count changing numbers)."
         },
         "hideThirdPersonAimCrosshair": {
           "type": "boolean"
@@ -665,6 +670,18 @@
         },
         "fallUIIcons": {
           "type": "boolean"
+        },
+        "iconShadow": {
+          "enum": ["off", "soft", "strong"],
+          "description": "The shadow behind icons and figures (MCM Icon shadow)."
+        },
+        "textColour": {
+          "enum": ["cream", "sage", "white"],
+          "description": "The colour of the HUD's lettering (MCM Text colour)."
+        },
+        "hudProfile": {
+          "enum": ["rustlight", "diamondback"],
+          "description": "Which health corner to draw (MCM HUD profile): separate bars and rings, or one compact stat card."
         },
         "distanceUnits": {
           "enum": [
@@ -895,6 +912,27 @@
         "enemyMarkers": {
           "type": "boolean"
         }
+      }
+    },
+    "stats": {
+      "type": ["object", "null"],
+      "description": "Figures for the Diamondback stat card. Resistances are totals: the player's own plus everything worn. boosted names the ones a chem or another passing effect is raising.",
+      "additionalProperties": false,
+      "properties": {
+        "xp": {
+          "type": "array",
+          "description": "Experience since this level began, and what the whole level takes.",
+          "items": { "type": "integer", "minimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "caps": { "type": "integer", "minimum": 0 },
+        "ballistic": { "type": "integer", "minimum": 0 },
+        "energy": { "type": "integer", "minimum": 0 },
+        "rads": { "type": "integer", "minimum": 0 },
+        "poison": { "type": "integer", "minimum": 0 },
+        "speed": { "type": "integer", "minimum": 0 },
+        "boosted": { "type": "array", "items": { "enum": ["ballistic", "energy", "rads", "poison", "speed"] } }
       }
     },
     "weight": {

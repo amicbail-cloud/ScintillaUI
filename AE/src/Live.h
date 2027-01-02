@@ -57,6 +57,8 @@ std::array<int, 3> SurvivalMessageStages();
 void SetSurvivalMessageStages(const std::array<int, 3>& stages);
 // The player's carried and most weight, or another actor's.
 Json ReadWeight(RE::Actor* who = nullptr);
+// The figures only the Diamondback card shows: experience, caps, total resistances and speed.
+Json ReadStats(const Raw& raw);
 Json ReadTarget(std::uint32_t lastHitId, bool recentHit);
 Json ReadStealth(int* raw);
 struct HudText {

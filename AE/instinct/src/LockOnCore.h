@@ -13,7 +13,8 @@ namespace Scintilla::LockOn {
 struct Point { double x = 0, y = 0, z = 0; };
 // Radians. yaw grows clockwise from +y (the game's heading), pitch grows downwards.
 struct Angles { double yaw = 0, pitch = 0; };
-struct Candidate { std::uint32_t id = 0; Angles at; double distance = 0; };
+// `off` is how far from the middle of the screen it shows: see AreaOff.
+struct Candidate { std::uint32_t id = 0; Angles at; double distance = 0, off = 0; };
 
 inline double Wrap(double radians) { return std::remainder(radians, 2.0 * std::numbers::pi); }
 
@@ -42,15 +43,25 @@ inline Point Lead(const Point& at, double vx, double vy, const Point& from, doub
     return aim;
 }
 
-// The candidate nearest the middle of the screen, inside the cone; distance only breaks near ties.
-inline std::optional<std::uint32_t> PickInitial(std::span<const Candidate> candidates, const Angles& camera,
-                                                double cone, double maxDistance) {
+// The target area is a circle in the middle of the screen; only what shows inside it can be locked. How far a place
+// is from the middle, as a share of the way to a corner: x and y are shares of the screen's width and height, and
+// aspect is width over height. Off the screen altogether is nowhere near.
+inline constexpr double kOffScreen = 10.0;
+inline double AreaOff(double x, double y, double aspect) {
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return kOffScreen;
+    return std::hypot((x - 0.5) * aspect, y - 0.5) / (0.5 * std::hypot(aspect, 1.0));
+}
+// The circle's radius as a share of the screen's width, to draw it by.
+inline double AreaRadius(double size, double aspect) { return size * 0.5 * std::hypot(1.0, 1.0 / aspect); }
+
+// The candidate inside the area nearest its middle; distance only breaks near ties.
+inline std::optional<std::uint32_t> PickInitial(std::span<const Candidate> candidates, double area,
+                                                double maxDistance) {
     std::optional<std::uint32_t> best;
     double bestScore = 0;
     for (const auto& c : candidates) {
-        const double off = AngleBetween(c.at, camera);
-        if (off > cone || c.distance > maxDistance) continue;
-        const double score = off / cone + 0.25 * c.distance / maxDistance;
+        if (c.off > area || c.distance > maxDistance) continue;
+        const double score = c.off / area + 0.25 * c.distance / maxDistance;
         if (!best || score < bestScore) { best = c.id; bestScore = score; }
     }
     return best;
@@ -186,6 +197,35 @@ inline Binds ResolveBinds(int lock, int hold, int swap, int lean = 0) {
 // Share of the remaining angle to close this frame; the same feel at any frame rate.
 inline double Ease(double speed, double dt) { return 1.0 - std::exp(-speed * std::max(0.0, dt)); }
 
+// Closing a share of the gap each frame leaves the camera trailing anything that keeps moving, by how fast it moves
+// over how fast the camera turns. This is how much the aim has to turn this frame just to stay with it, to be added
+// on top. It is worked from where the camera is now, so that the camera's own swinging round does not count.
+struct KeepUp {
+    static constexpr double kSmooth = 12.0, kMost = 4.0;  // radians a second; faster than this is a jump, not a movement
+    std::uint32_t id = 0;
+    Point was, stood;
+    Angles rate;
+    Angles Step(std::uint32_t target, const Point& eye, const Point& at, const Point& player, double dt) {
+        if (target != id || !(dt > 0)) {
+            id = target;
+            was = at;
+            stood = player;
+            rate = {};
+            return {};
+        }
+        const Point before{eye.x - (player.x - stood.x), eye.y - (player.y - stood.y), eye.z - (player.z - stood.z)};
+        const Angles now = AnglesTo(eye, at), then = AnglesTo(before, was);
+        was = at;
+        stood = player;
+        Angles seen{Wrap(now.yaw - then.yaw) / dt, (now.pitch - then.pitch) / dt};
+        if (std::hypot(seen.yaw, seen.pitch) > kMost) seen = {};
+        const double share = 1.0 - std::exp(-kSmooth * dt);
+        rate.yaw += (seen.yaw - rate.yaw) * share;
+        rate.pitch += (seen.pitch - rate.pitch) * share;
+        return {rate.yaw * dt, rate.pitch * dt};
+    }
+};
+
 // The game's own points sit low for aiming: a person's "torso" is at the hips and the "head" bone is where the skull
 // meets the neck. Both are only moved for something standing upright, not a dog or a bloatfly.
 inline bool Upright(const Point& torso, const Point& head) {
@@ -253,6 +293,36 @@ public:
 private:
     struct Seen { double time = 0, away = 0; };
     std::map<std::uint32_t, Seen> seen_;
+};
+
+// Where the cross hair would be had there been no lock: moved off the target by the player's own aiming, and back on
+// to it when let be. Once it is further off than the target area reaches, the lock is dropped.
+struct Wander {
+    static constexpr double kSpeed = 1.2;      // radians a second with the stick hard over
+    static constexpr double kFlickTime = 0.15;  // a push shorter than this is a flick, to switch with
+    static constexpr double kReturn = 6.0;
+    double yaw = 0, pitch = 0, pushing = 0;
+    // The stick is -1 to 1; the mouse is how far it turned the view, in radians. Gives how far off the target it is.
+    double Feed(double stickX, double stickY, double mouseYaw, double mousePitch, double dt) {
+        if (std::hypot(stickX, stickY) >= StickFlick::kRelease) {
+            pushing += dt;
+            if (pushing > kFlickTime) {
+                yaw += stickX * kSpeed * dt;
+                pitch -= stickY * kSpeed * dt;
+            }
+        } else {
+            pushing = 0;
+            if (std::abs(mouseYaw) + std::abs(mousePitch) > 0.001) {
+                yaw += mouseYaw;
+                pitch += mousePitch;
+            } else {
+                const double left = std::exp(-kReturn * dt);
+                yaw *= left;
+                pitch *= left;
+            }
+        }
+        return std::hypot(yaw, pitch);
+    }
 };
 
 // In the half of the world the view faces, measured from the character rather than the camera, which sits behind them.

@@ -10,6 +10,17 @@
     {
       "type": "text",
       "text": "A third person overhaul. Settings are in the pages under Wasteland Instinct in the list."
+    },
+    {
+      "type": "button",
+      "text": "Open the Wasteland menu",
+      "help": "Every setting and the hit chance figures on one screen, with sliders. This closes the pause menu and opens it over the paused game. B or Escape closes it.",
+      "action": {
+        "type": "CallExternalFunction",
+        "plugin": "WastelandInstinct",
+        "function": "OpenMenu",
+        "params": []
+      }
     }
   ],
   "pages": [
@@ -24,10 +35,14 @@
           "id": "bSectionAiming:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Lock-on, melee lock, accuracy and aim information. Off leaves aiming as the game does it.",
+          "help": "Lock-on, melee lock, accuracy and aim information. Off leaves aiming as the game does it. Damage numbers have their own switch below.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Lock-on"
         },
         {
           "id": "iLockOnButton:Main",
@@ -79,16 +94,32 @@
           "id": "bLeadShots:Main",
           "text": "Lead moving targets",
           "type": "switcher",
-          "help": "While locked with a gun that fires slow shots, such as plasma, aims ahead of a moving target.",
+          "help": "Aims ahead of a moving target so a slow shot meets it. Plasma guns and launchers only.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
-          "id": "iLockOnConeSeeThrough:Main",
-          "text": "Spread circle see-through (%)",
+          "type": "section",
+          "text": "Target area"
+        },
+        {
+          "id": "iLockOnArea:Main",
+          "text": "Size (%)",
           "type": "slider",
-          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 80 is the standard look.",
+          "help": "A circle in the middle of the screen. Only what is inside it can be locked, and aiming further from your target than the circle's edge lets go. 100 takes in the whole screen. It shows while you hold the lock button.",
+          "valueOptions": {
+            "min": 10,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iLockOnAreaSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through that circle is. 0 is solid, 100 hides it; it still works when hidden.",
           "valueOptions": {
             "min": 0,
             "max": 100,
@@ -97,8 +128,21 @@
           }
         },
         {
+          "type": "section",
+          "text": "Target orb"
+        },
+        {
+          "id": "bAimOrb:Main",
+          "text": "Show orb",
+          "type": "switcher",
+          "help": "The orb on the body part you are aiming at.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iLockOnOrbSeeThrough:Main",
-          "text": "Target orb see-through (%)",
+          "text": "See-through (%)",
           "type": "slider",
           "help": "How see-through the orb on the aimed body part is. 0 is solid, 100 hides it.",
           "valueOptions": {
@@ -109,8 +153,21 @@
           }
         },
         {
+          "type": "section",
+          "text": "Lock ring"
+        },
+        {
+          "id": "bAimRing:Main",
+          "text": "Show ring",
+          "type": "switcher",
+          "help": "The spread circle and the small ring around the orb.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "iLockOnRingSeeThrough:Main",
-          "text": "Lock ring see-through (%)",
+          "text": "See-through (%)",
           "type": "slider",
           "help": "How see-through the ring around the orb is. 0 is solid, 100 hides it.",
           "valueOptions": {
@@ -121,38 +178,12 @@
           }
         },
         {
-          "id": "iLockOnTextSeeThrough:Main",
-          "text": "% chance see-through (%)",
-          "type": "slider",
-          "help": "How see-through the chance on the ring is. 0 is solid, 100 hides it.",
-          "valueOptions": {
-            "min": 0,
-            "max": 100,
-            "step": 5,
-            "sourceType": "ModSettingInt"
-          }
-        },
-        {
-          "id": "bAimOrb:Main",
-          "text": "Orbs",
-          "type": "switcher",
-          "help": "The orb on the body part you are aiming at.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bAimRing:Main",
-          "text": "Ring",
-          "type": "switcher",
-          "help": "The spread circle and the small ring around the orb.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
+          "type": "section",
+          "text": "Hit chance"
         },
         {
           "id": "bAimPercent:Main",
-          "text": "% chance",
+          "text": "Show % chance",
           "type": "switcher",
           "help": "Your chance to hit, sitting on the edge of the ring.",
           "valueOptions": {
@@ -161,7 +192,7 @@
         },
         {
           "id": "iAimPercentPlace:Main",
-          "text": "% chance position",
+          "text": "Position",
           "type": "dropdown",
           "help": "Where on the ring the number sits.",
           "valueOptions": {
@@ -179,8 +210,40 @@
           }
         },
         {
+          "id": "iLockOnTextSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through the chance on the ring is. 0 is solid, 100 hides it.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Spread circle"
+        },
+        {
+          "id": "iLockOnConeSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through the spread circle is. 0 is solid, 100 hides it. 80 is the standard look.",
+          "valueOptions": {
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Condition panel"
+        },
+        {
           "id": "iAimPanelView:Main",
-          "text": "Condition panel",
+          "text": "Style",
           "type": "dropdown",
           "help": "What is helping or hurting your shot. Basic bar shows the chance, your base and the difference. Icons adds an icon for each condition. Expanded details names each one.",
           "valueOptions": {
@@ -195,7 +258,7 @@
         },
         {
           "id": "iAimPanelZone:Main",
-          "text": "Condition panel position",
+          "text": "Position",
           "type": "dropdown",
           "help": "Where on screen the panel sits.",
           "valueOptions": {
@@ -211,6 +274,66 @@
               "Bottom right"
             ]
           }
+        },
+        {
+          "type": "section",
+          "text": "Perk Adaptation"
+        },
+        {
+          "id": "bSectionPerks:Main",
+          "text": "Perk Adaptation",
+          "type": "switcher",
+          "help": "Carries your weapon perks into the lock-on aim. Off leaves them to the game alone. Perks themselves are never changed.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkAccuracy:Main",
+          "text": "Perk accuracy",
+          "type": "switcher",
+          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Rifleman, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bPerkEffects:Main",
+          "text": "Focused aim effects",
+          "type": "switcher",
+          "help": "Hold your aim on one part for 3 seconds and your perk's own chance goes up by 7 points: knock down (body), disarm (arm), stagger (leg) or cripple (anywhere). There is no second roll.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Needs the lock-on from Dynamic Aiming and Focus."
+        },
+        {
+          "type": "section",
+          "text": "Damage numbers"
+        },
+        {
+          "id": "bDamageNumbers:Main",
+          "text": "Show damage numbers",
+          "type": "switcher",
+          "help": "A number rises from whoever you hit, one for each pellet. Burning, cryo, plasma and other weapons give it their effect. Effects go by English weapon names.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iDamageNumberSize:Main",
+          "text": "Size (%)",
+          "type": "slider",
+          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
+          "valueOptions": {
+            "min": 33,
+            "max": 200,
+            "step": 1,
+            "sourceType": "ModSettingInt"
+          }
         }
       ]
     },
@@ -225,10 +348,14 @@
           "id": "bSectionMovement:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Free movement, shoulder swap and third person scopes. Off leaves movement and camera as the game does them.",
+          "help": "Free movement, movement feel, shoulder swap and third person scopes. Off leaves movement and camera as the game does them.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Movement"
         },
         {
           "id": "bFreeMovement:Main",
@@ -237,6 +364,21 @@
           "help": "In third person, run in any direction while the camera orbits freely. Aiming, locking on and attacking use the game's usual movement.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iMovementFeel:Main",
+          "text": "Movement feel",
+          "type": "dropdown",
+          "help": "How your character sets off, stops, turns and leans in third person. Natural builds up from a walk and takes a step to stop, Quick is snappier, Heavy has more weight. With a weapon out it needs free movement on.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Game's own",
+              "Natural",
+              "Quick",
+              "Heavy"
+            ]
           }
         },
         {
@@ -250,6 +392,49 @@
             "step": 10,
             "sourceType": "ModSettingInt"
           }
+        },
+        {
+          "id": "bFeelHolstered:Main",
+          "text": "Movement feel with weapon away",
+          "type": "switcher",
+          "help": "The chosen movement feel applies with your weapon put away too: how you set off, stop, turn and lean. Off leaves movement with empty hands as the game does it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bCarryWeight:Main",
+          "text": "Carried weight slows you",
+          "type": "switcher",
+          "help": "The more you carry, the longer you take to set off and stop, and the slower you turn. Nothing changes until you carry about a third of your limit.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iCarryWeightAmount:Main",
+          "text": "Weight effect (%)",
+          "type": "slider",
+          "help": "How much a full pack slows you.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 150,
+            "step": 10
+          }
+        },
+        {
+          "id": "bEaseTurns:Main",
+          "text": "Ease off into sharp turns",
+          "type": "switcher",
+          "help": "With free movement and your weapon out, pushing the stick hard off to one side slows you going into the turn.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Camera"
         },
         {
           "id": "bCameraFollow:Main",
@@ -318,6 +503,10 @@
           }
         },
         {
+          "type": "section",
+          "text": "Lean"
+        },
+        {
           "id": "bCoverLean:Main",
           "text": "Lean mode",
           "type": "switcher",
@@ -347,6 +536,109 @@
       ]
     },
     {
+      "pageDisplayName": "Information",
+      "content": [
+        {
+          "type": "section",
+          "text": "Enemy panel"
+        },
+        {
+          "id": "bEnemyPanel:Main",
+          "text": "Show the enemy panel",
+          "type": "switcher",
+          "help": "Everything the game knows about the enemy you are locked on to, or have under the crosshair: health, limbs, resistances, SPECIAL, temperament and what they are doing.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iEnemyPanelSide:Main",
+          "text": "Side of the screen",
+          "type": "dropdown",
+          "help": "The lock-on condition panel sits top right by default, so this starts on the left.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Left",
+              "Right"
+            ]
+          }
+        },
+        {
+          "id": "iEnemyPanelSeeThrough:Main",
+          "text": "See-through (%)",
+          "type": "slider",
+          "help": "How see-through the panel behind the words is. 0 is solid.",
+          "valueOptions": {
+            "min": 0,
+            "max": 90,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "id": "iEnemyPanelSize:Main",
+          "text": "Size (%)",
+          "type": "slider",
+          "help": "How big the panel is.",
+          "valueOptions": {
+            "min": 60,
+            "max": 150,
+            "step": 5,
+            "sourceType": "ModSettingInt"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Test drawing"
+        },
+        {
+          "id": "bSectionSpots:Main",
+          "text": "Show test drawing",
+          "type": "switcher",
+          "help": "Draws the edges the game has found to lean round, so you can check they are right. Off hides every line and box below. It does not move your character.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Doorways and hallways"
+        },
+        {
+          "id": "bSpotEdges:Main",
+          "text": "Edge lines (green)",
+          "type": "switcher",
+          "help": "A green line on the floor, a metre down the wall from the edge of a doorway or hallway and round its corner.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSpotStand:Main",
+          "text": "Standing box (green)",
+          "type": "switcher",
+          "help": "A box the size of a standing person against the wall by the green line you are looking at. It slides along with your crosshair.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Body"
+        },
+        {
+          "id": "bSpotBody:Main",
+          "text": "Body and gun shapes (white)",
+          "type": "switcher",
+          "help": "Draws the shapes measured from your body, gear and gun, to check they fit. For testing.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        }
+      ]
+    },
+    {
       "pageDisplayName": "Head Tracking and Presence",
       "content": [
         {
@@ -357,10 +649,14 @@
           "id": "bSectionHead:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Head tracking, leaning into turns and touching walls.",
+          "help": "Head tracking, leaning into turns and on slopes, and hands on walls.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "type": "section",
+          "text": "Head"
         },
         {
           "id": "iHeadTracking:Main",
@@ -377,6 +673,10 @@
           }
         },
         {
+          "type": "section",
+          "text": "Posture"
+        },
+        {
           "id": "bLeanIntoTurns:Main",
           "text": "Lean into turns",
           "type": "switcher",
@@ -386,10 +686,32 @@
           }
         },
         {
+          "id": "bSlopeLean:Main",
+          "text": "Lean on slopes",
+          "type": "switcher",
+          "help": "Third person. The upper body leans into a climb and holds back on the way down.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Walls"
+        },
+        {
           "id": "bWallTouch:Main",
           "text": "Touch nearby walls",
           "type": "switcher",
-          "help": "Third person, with your weapon put away: walking or standing beside a wall, your nearest hand rests on it.",
+          "help": "Third person, with your weapon put away, standing or crouched: beside a wall your nearest hand rests on it, and facing one closely you put both hands to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bWallBrace:Main",
+          "text": "Brace against walls",
+          "type": "switcher",
+          "help": "Third person, weapon put away: run or sprint at a wall and both hands come up to meet it.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
@@ -407,25 +729,41 @@
           "id": "bSectionSelect:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Easier selection in third person.",
+          "help": "Easier selection, circle prompts and floating names. Picking up has its own settings below.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
+          "type": "section",
+          "text": "Selecting"
+        },
+        {
           "id": "bEasySelection:Main",
           "text": "Easier selection",
           "type": "switcher",
-          "help": "In third person, offers the thing beside you even when the crosshair is not on it. After you pick something up, the next closest is offered until you look or move elsewhere.",
+          "help": "In third person, aim roughly and the best thing in reach is picked, whether or not the crosshair is on it. After you pick something up, the next closest is offered until you look or move elsewhere.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iSelectAim:Main",
+          "text": "Aim tolerance (%)",
+          "type": "slider",
+          "help": "How roughly you can point at a thing and still pick it, up and down included. Higher is more forgiving.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
           }
         },
         {
           "id": "iNextItemButton:Main",
           "text": "Next item button",
           "type": "dropdown",
-          "help": "When two or more things are close, steps to the next one, left to right. The button is only taken from your favourites while there is something to step between.",
+          "help": "When two or more things are close, steps to the next best one. Coming back round to the first lets go. The button is only taken from your favourites while there is something to step between.",
           "valueOptions": {
             "sourceType": "ModSettingInt",
             "options": [
@@ -456,6 +794,77 @@
           }
         },
         {
+          "id": "bSelectPlainView:Main",
+          "text": "Favour what's in plain view",
+          "type": "switcher",
+          "help": "A thing the camera can see well is offered before one that is mostly hidden behind something.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "What gets offered"
+        },
+        {
+          "id": "bSelectItems:Main",
+          "text": "Items",
+          "type": "switcher",
+          "help": "Loose items and plants. Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectContainers:Main",
+          "text": "Containers",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectBodies:Main",
+          "text": "Bodies",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectPeople:Main",
+          "text": "People",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectDoors:Main",
+          "text": "Doors",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectFurniture:Main",
+          "text": "Furniture and workbenches",
+          "type": "switcher",
+          "help": "Off: only offered when you look straight at one.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Prompts"
+        },
+        {
           "id": "bSelectFloatName:Main",
           "text": "Floating item name",
           "type": "switcher",
@@ -463,75 +872,560 @@
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
+        },
+        {
+          "id": "bSelectCircles:Main",
+          "text": "Circle prompts",
+          "type": "switcher",
+          "help": "A small circle over each thing in sight that can be used, plainer the closer you are. It fills on the one the prompt names. Third person only.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iSelectCircleSize:Main",
+          "text": "Circle size (%)",
+          "type": "slider",
+          "help": "How big the circles are.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 300,
+            "step": 10
+          }
+        },
+        {
+          "id": "bSelectReachMark:Main",
+          "text": "In-reach mark",
+          "type": "switcher",
+          "help": "A cream double ring once your hand can take the thing. Shows on the thing the prompt names even with circle prompts off.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "bSelectFrame:Main",
+          "text": "Outline the chosen thing",
+          "type": "switcher",
+          "help": "A thin cream outline fitted round whatever the prompt names. Third person only. Trial feature.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Picking Up"
+        },
+        {
+          "id": "iGrabMode:Main",
+          "text": "Picking things up",
+          "type": "dropdown",
+          "help": "Third person, loose items. Normal Fallout: the game's own, items just go in your pack. Item attract: the item flies to your body and disappears. Grab item: your character reaches for it and carries it to the hip.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Normal Fallout",
+              "Item attract",
+              "Grab item"
+            ]
+          }
+        },
+        {
+          "id": "iGrabSpeed:Main",
+          "text": "Pickup speed (%)",
+          "type": "slider",
+          "help": "How fast the reach, or the flight of the item, goes. Lower is slower.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
+          }
+        },
+        {
+          "id": "bHandOnContainers:Main",
+          "text": "Hand on containers",
+          "type": "switcher",
+          "help": "When you take something from a container or body without opening it, your character lays a hand on it, crouching if it is low. The transfer screen opens straight away.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "section",
+          "text": "Grab item only"
+        },
+        {
+          "id": "iGrabTwoHanded:Main",
+          "text": "With a two-handed weapon out",
+          "type": "dropdown",
+          "help": "Grab one-handed: the right hand keeps the weapon and the left picks up. Needs a free hand: looting is blocked with No hands free until you put the weapon away. One-handed weapons always use the left hand.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "options": [
+              "Grab one-handed",
+              "Needs a free hand"
+            ]
+          }
+        },
+        {
+          "id": "bGrabNear:Main",
+          "text": "Only offer things within reach",
+          "type": "switcher",
+          "help": "Loose items show their prompt, and containers and bodies their loot list, only when you are close enough to take hold of them.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iGrabReach:Main",
+          "text": "Pickup distance (%)",
+          "type": "slider",
+          "help": "How far off an item can be and still be picked up by hand. Beyond the arm, the item slides into the hand. Things on the floor need you closer.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 60,
+            "max": 160,
+            "step": 10
+          }
+        },
+        {
+          "id": "iGrabBend:Main",
+          "text": "Bend amount (%)",
+          "type": "slider",
+          "help": "How far the back tips towards an item. The angle depends on how high it is.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 200,
+            "step": 10
+          }
         }
       ]
     },
     {
-      "pageDisplayName": "Perk Adaptation",
+      "pageDisplayName": "One World",
       "content": [
         {
           "type": "section",
-          "text": "Perk Adaptation"
+          "text": "One World"
         },
         {
-          "id": "bSectionPerks:Main",
+          "id": "bSectionWorld:Main",
           "text": "Turn this section on",
           "type": "switcher",
-          "help": "Carries your weapon perks into the lock-on aim. Off leaves them to the game alone. Perks themselves are never changed.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bPerkAccuracy:Main",
-          "text": "Perk accuracy",
-          "type": "switcher",
-          "help": "Awareness, Sniper, Concentrated Fire, Gunslinger, Rifleman, Commando, Heavy Gunner, Steady Aim and MacCready's Killshot, using the game's own figures. With this off, perks add nothing to the hit chance.",
-          "valueOptions": {
-            "sourceType": "ModSettingBool"
-          }
-        },
-        {
-          "id": "bPerkEffects:Main",
-          "text": "Focused aim effects",
-          "type": "switcher",
-          "help": "Hold your aim on one part for 3 seconds and your perk's own chance goes up by 7 points: knock down (body), disarm (arm), stagger (leg) or cripple (anywhere). There is no second roll.",
+          "help": "Every place gets a level of its own, rolled once for each character and never shown. Places people live are Cleared, and the odds get worse the further out you go.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
           "type": "text",
-          "text": "Needs the lock-on from Dynamic Aiming and Focus."
-        }
-      ]
-    },
-    {
-      "pageDisplayName": "Damage numbers",
-      "content": [
-        {
-          "type": "section",
-          "text": "Damage numbers"
+          "text": "Places you have already visited keep their level until they respawn."
         },
         {
-          "id": "bDamageNumbers:Main",
-          "text": "Damage numbers",
+          "type": "section",
+          "text": "Main quest"
+        },
+        {
+          "id": "bWorldQuest:Main",
+          "text": "Main Quest Progression Requirements",
           "type": "switcher",
-          "help": "A number rises from whoever you hit, one for each pellet. Burning, cryo, plasma and other weapons give it their effect. Effects go by English weapon names.",
+          "help": "Holds each main quest place at a rising level, so the story cannot be rushed. Nothing is locked: go early and it is you who suffers.",
           "valueOptions": {
             "sourceType": "ModSettingBool"
           }
         },
         {
-          "id": "iDamageNumberSize:Main",
-          "text": "Damage number size (%)",
+          "id": "iQuestConcord:Main",
+          "text": "Concord",
           "type": "slider",
-          "help": "How large the damage numbers are. 33 is the default; slide right for bigger.",
+          "help": "The Museum of Freedom. Enemy level, up to five higher.",
           "valueOptions": {
-            "min": 33,
-            "max": 200,
-            "step": 1,
-            "sourceType": "ModSettingInt"
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestVault114:Main",
+          "text": "Vault 114",
+          "type": "slider",
+          "help": "Where Nick Valentine is found. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestFortHagen:Main",
+          "text": "Fort Hagen",
+          "type": "slider",
+          "help": "Kellogg. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestVirgil:Main",
+          "text": "Virgil, Glowing Sea",
+          "type": "slider",
+          "help": "The crater and Virgil's cave. Nothing close by is Cleared. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestGreenetech:Main",
+          "text": "Greenetech",
+          "type": "slider",
+          "help": "The Courser. Nothing close by is Cleared. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestInstitute:Main",
+          "text": "The Institute",
+          "type": "slider",
+          "help": "Inside the Institute. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestFinale:Main",
+          "text": "Finale",
+          "type": "slider",
+          "help": "The Institute's reactor, its front door at CIT, and Mass Fusion. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Somewhere safe"
+        },
+        {
+          "id": "iWorldNearDistance:Main",
+          "text": "Near is within (m)",
+          "type": "slider",
+          "help": "How close to somewhere people live still counts as near.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 600,
+            "step": 10
+          }
+        },
+        {
+          "id": "iWorldFarDistance:Main",
+          "text": "Far is beyond (m)",
+          "type": "slider",
+          "help": "Past this the odds are at their worst.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 200,
+            "max": 1500,
+            "step": 10
+          }
+        },
+        {
+          "id": "iWorldStartRadius:Main",
+          "text": "Starting corner (m)",
+          "type": "slider",
+          "help": "Everything this close to Sanctuary is Cleared.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 1500,
+            "step": 10
+          }
+        },
+        {
+          "id": "iWorldStopRadius:Main",
+          "text": "Late quest stop reaches (m)",
+          "type": "slider",
+          "help": "With the quest requirements on, nothing this close to Virgil or Greenetech is Cleared.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 800,
+            "step": 10
+          }
+        },
+        {
+          "type": "section",
+          "text": "Odds near somewhere safe"
+        },
+        {
+          "id": "iWorldNearCleared:Main",
+          "text": "Cleared (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Cleared. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldNearRough:Main",
+          "text": "Rough (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Rough. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldNearDangerous:Main",
+          "text": "Dangerous (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Dangerous. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldNearDeadly:Main",
+          "text": "Deadly (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Deadly. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Odds in between"
+        },
+        {
+          "id": "iWorldMidCleared:Main",
+          "text": "Cleared (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Cleared. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldMidRough:Main",
+          "text": "Rough (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Rough. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldMidDangerous:Main",
+          "text": "Dangerous (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Dangerous. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldMidDeadly:Main",
+          "text": "Deadly (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Deadly. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Odds far out"
+        },
+        {
+          "id": "iWorldFarCleared:Main",
+          "text": "Cleared (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Cleared. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldFarRough:Main",
+          "text": "Rough (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Rough. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldFarDangerous:Main",
+          "text": "Dangerous (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Dangerous. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldFarDeadly:Main",
+          "text": "Deadly (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Deadly. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Enemy levels"
+        },
+        {
+          "id": "iWorldClearedMin:Main",
+          "text": "Cleared from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Cleared place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldClearedMax:Main",
+          "text": "Cleared to",
+          "type": "slider",
+          "help": "Highest enemy level in a Cleared place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldRoughMin:Main",
+          "text": "Rough from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Rough place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldRoughMax:Main",
+          "text": "Rough to",
+          "type": "slider",
+          "help": "Highest enemy level in a Rough place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDangerousMin:Main",
+          "text": "Dangerous from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Dangerous place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDangerousMax:Main",
+          "text": "Dangerous to",
+          "type": "slider",
+          "help": "Highest enemy level in a Dangerous place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDeadlyMin:Main",
+          "text": "Deadly from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Deadly place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDeadlyMax:Main",
+          "text": "Deadly to",
+          "type": "slider",
+          "help": "Highest enemy level in a Deadly place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
           }
         }
       ]

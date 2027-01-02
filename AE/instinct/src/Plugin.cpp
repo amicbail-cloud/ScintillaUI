@@ -2,6 +2,13 @@
 #include "PluginState.h"
 #include "LockOn.h"
 #include "Damage.h"
+#include "Spot.h"
+#include "EnemyCard.h"
+#include "TakeCover.h"
+#include "Select.h"
+#include "Grab.h"
+#include "Menu.h"
+#include "World.h"
 
 namespace Scintilla {
 Ini ReadMainIni(std::istream& input) {
@@ -62,15 +69,20 @@ constexpr const char* kBlockingMenus[] = {"MainMenu", "LoadingMenu", "FaderMenu"
     "ContainerMenu", "BarterMenu", "TerminalMenu", "ExamineMenu", "LockpickingMenu", "LevelUpMenu",
     "SleepWaitMenu", "LooksMenu", "BookMenu", "SPECIALMenu", "CreditsMenu", "CookingMenu",
     "PowerArmorModMenu"};
-
+}
 
 void Configure() {
+    LoadTuning();
     const auto defaults = ReadIni("Data/MCM/Config/WastelandInstinct/settings.ini");
     const auto changes = ReadIni("Data/MCM/Settings/WastelandInstinct.ini");
     ConfigureLockOn(defaults, changes);
     ConfigureDamage(defaults, changes);
+    ConfigureSpots(defaults, changes);
+    ConfigureEnemyCard(defaults, changes);
+    ConfigureWorld(defaults, changes);
 }
 
+namespace {
 void DomReady(PrismaView ready) noexcept {
     Guard([ready] {
         Later([ready] {
@@ -97,10 +109,24 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event,
         RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (!event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(Configure);
-        // No numbers over a menu: the frame that would take them down does not run while the game is paused.
+        // Zones take their level as a place loads, so the log is told what they took once it has.
+        if (!event.opening && (std::string_view(event.menuName.c_str()) == "LoadingMenu" ||
+                std::string_view(event.menuName.c_str()) == "PauseMenu"))
+            Later(WorldReport);
+        // The pause menu over Wasteland's own takes the controls, so ours goes. Its changes are kept.
+        if (event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(CloseMenu);
+        // No numbers or circles over a menu: the frame that would take them down does not run while the game is paused.
+        if (event.opening && std::string_view(event.menuName.c_str()) == "ContainerMenu") GrabContainerMenu();
         if (event.opening)
             for (const auto* name : kBlockingMenus)
-                if (std::string_view(event.menuName.c_str()) == name) Later(ClearDamage);
+                if (std::string_view(event.menuName.c_str()) == name) {
+                    Later(ClearCircles);
+                    Later(RestorePick);
+                    Later(ClearDamage);
+                    Later(ClearSpots);
+                    Later(ClearEnemyCard);
+                    Later(EndInspect);
+                }
         return RE::BSEventNotifyControl::kContinue;
     }
 } menuWatch;
@@ -133,19 +159,27 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
                     }
                 InstallLockOn();
                 InstallDamage();
+                TakeCoverDataReady();
                 Configure();
                 CreateView();
             });
             break;
+        case Messaging::kPreSaveGame:
+            // Before it is written, not after: a gun lent to be looked over must not be saved as theirs.
+            Guard([] { EndInspect(); });
+            break;
         case Messaging::kPreLoadGame:
-            Later([] { session = false; ResetLockOn(); });
+            Later([] { CloseMenu(); session = false; ResetLockOn(); });
             break;
         case Messaging::kPostLoadGame:
         case Messaging::kNewGame: {
-            const bool success = message->type == Messaging::kNewGame || message->data != nullptr;
-            Later([success] {
+            const bool newGame = message->type == Messaging::kNewGame;
+            const bool success = newGame || message->data != nullptr;
+            Later([success, newGame] {
                 session = success;
+                if (success) TakeCoverLoaded();
                 Configure();
+                if (success) WorldStarted(newGame);
                 CreateView();
             });
             break;
@@ -153,6 +187,13 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
         default: break;
         }
     });
+}
+}
+
+namespace {
+bool F4SEAPI KeepMachine(RE::BSScript::IVirtualMachine* vm) {
+    Scintilla::Plugin::KeepScriptMachine(vm);
+    return true;
 }
 }
 
@@ -191,6 +232,9 @@ extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadIn
             return false;
         }
         F4SE::Init(f4se, false);
+        if (const auto* papyrus = F4SE::GetPapyrusInterface()) papyrus->Register(KeepMachine);
+        if (!Scintilla::Plugin::RegisterMenuButton()) spdlog::warn("The MCM button could not be set up");
+        Scintilla::Plugin::RegisterWorldSave();
         const auto* messaging = F4SE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(Scintilla::Plugin::HandleMessage)) return false;
         spdlog::info("Wasteland Instinct 0.1.0 for AE 1.11.240");

@@ -28,10 +28,18 @@ inline double TurnStep(double delta, double dt, Gait gait, double speed = 1.0) {
     return std::clamp(delta, -most, most);
 }
 
+inline constexpr double kEaseFrom = kPi / 6;  // a turn this big starts to slow the run, when easing is on
+inline constexpr double kEaseTo = 0.4;        // the share of the push left at a right angle
+
 // The push handed to the game, which runs the character the way the body faces. Reversing direction, it is cut to
-// almost nothing so the turn happens before the run, instead of a wide loop.
-inline double Drive(double push, double delta, bool inAir) {
-    return !inAir && std::abs(delta) > kPi / 2 ? std::min(push, 0.01) : std::min(push, 1.0);
+// almost nothing so the turn happens before the run, instead of a wide loop. With `ease`, a sharp turn short of that
+// slows them going into it, and the pace comes back as they come round.
+inline double Drive(double push, double delta, bool inAir, bool ease = false) {
+    const double off = std::abs(delta);
+    if (!inAir && off > kPi / 2) return std::min(push, 0.01);
+    push = std::min(push, 1.0);
+    if (!ease || inAir || !(off > kEaseFrom)) return push;
+    return push * (1.0 - (1.0 - kEaseTo) * (off - kEaseFrom) / (kPi / 2 - kEaseFrom));
 }
 
 // A thumbstick let go can spring past the middle and read as a small push the other way, which would turn the
@@ -52,6 +60,77 @@ private:
     static constexpr double kFirm = 0.5, kWindow = 0.2;
     Stick last_;
     double since_ = 0;
+};
+
+// How the character sets off, comes to rest, turns and leans. `start` and `stop` are roughly the seconds from a walk to
+// a run and from a run to standing; nothing leaves that to the game. The choice follows the menu's order.
+struct Feel { double start = 0, stop = 0, turn = 1, lean = 1; };
+inline constexpr Feel kFeels[] = {
+    {},                      // the game's own
+    {0.35, 0.22, 1.0, 1.0},  // natural
+    {0.12, 0.10, 1.4, 0.7},  // quick
+    {0.70, 0.40, 0.7, 1.4},  // heavy
+};
+inline Feel FeelFor(int choice) { return kFeels[std::clamp(choice, 0, 3)]; }
+
+// How loaded they are, for movement: nothing up to `kLightUpTo` of what they can carry, all of it when full.
+inline constexpr double kLightUpTo = 0.3;
+inline double Heft(double carried, double most) {
+    if (!std::isfinite(carried) || !(most > 0)) return 0;
+    return std::clamp((carried / most - kLightUpTo) / (1.0 - kLightUpTo), 0.0, 1.0);
+}
+// The feel with a load on: slower to set off and to stop, and slower to turn. `weight` is the heft times the menu's
+// strength, 1 being usual.
+inline Feel Loaded(Feel feel, double weight) {
+    weight = std::clamp(weight, 0.0, 1.5);
+    if (!(weight > 0)) return feel;
+    feel.start += 0.45 * weight;
+    feel.stop += 0.25 * weight;
+    feel.turn /= 1.0 + 0.5 * weight;
+    return feel;
+}
+// Weapon away, the game turns them itself. To turn heavier than it does, its turn this frame is held to ours; it is
+// never made to go faster or the other way.
+inline double HeldTurn(double games, double ours) {
+    return games * ours > 0 && std::abs(games) > std::abs(ours) ? ours : games;
+}
+
+inline constexpr double kSetOff = 0.35;  // the push that starts them from rest: a walk
+inline constexpr double kHalt = 0.2;     // braking below this, they stand
+
+// Builds the push up from a walk as they set off, carries them on a step after it is let go, and drops back to a walk
+// to turn about.
+class Pace {
+public:
+    Stick Step(Stick in, const Feel& feel, double dt) {
+        const double length = Length(in), push = std::min(length, 1.0);
+        dt = std::clamp(dt, 0.0, 0.05);
+        braking_ = false;
+        if (push > kDeadZone) {
+            const Stick way{in.x / length, in.y / length};
+            if (feel.start > 0 && way.x * way_.x + way.y * way_.y < 0) level_ = std::min(level_, kSetOff);
+            way_ = way;
+            if (!(feel.start > 0)) level_ = push;
+            else {
+                const double from = std::max(level_, std::min(push, kSetOff));
+                level_ = std::min(push, from + (1.0 - kSetOff) / feel.start * dt);
+            }
+        } else if (!(feel.stop > 0))
+            level_ = 0;
+        else {
+            level_ -= dt / feel.stop;
+            if (level_ < kHalt) level_ = 0;
+            braking_ = level_ > 0;
+        }
+        return {way_.x * level_, way_.y * level_};
+    }
+    bool Braking() const { return braking_; }
+    void Reset() { way_ = {}; level_ = 0; braking_ = false; }
+
+private:
+    Stick way_;
+    double level_ = 0;
+    bool braking_ = false;
 };
 
 enum class Mode {
