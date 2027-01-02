@@ -1002,6 +1002,433 @@
           }
         }
       ]
+    },
+    {
+      "pageDisplayName": "One World",
+      "content": [
+        {
+          "type": "section",
+          "text": "One World"
+        },
+        {
+          "id": "bSectionWorld:Main",
+          "text": "Turn this section on",
+          "type": "switcher",
+          "help": "Every place gets a level of its own, rolled once for each character and never shown. Places people live are Cleared, and the odds get worse the further out you go.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Places you have already visited keep their level until they respawn."
+        },
+        {
+          "type": "section",
+          "text": "Main quest"
+        },
+        {
+          "id": "bWorldQuest:Main",
+          "text": "Main Quest Progression Requirements",
+          "type": "switcher",
+          "help": "Holds each main quest place at a rising level, so the story cannot be rushed. Nothing is locked: go early and it is you who suffers.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
+          "id": "iQuestConcord:Main",
+          "text": "Concord",
+          "type": "slider",
+          "help": "The Museum of Freedom. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestVault114:Main",
+          "text": "Vault 114",
+          "type": "slider",
+          "help": "Where Nick Valentine is found. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestFortHagen:Main",
+          "text": "Fort Hagen",
+          "type": "slider",
+          "help": "Kellogg. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestVirgil:Main",
+          "text": "Virgil, Glowing Sea",
+          "type": "slider",
+          "help": "The crater and Virgil's cave. Nothing close by is Cleared. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestGreenetech:Main",
+          "text": "Greenetech",
+          "type": "slider",
+          "help": "The Courser. Nothing close by is Cleared. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestInstitute:Main",
+          "text": "The Institute",
+          "type": "slider",
+          "help": "Inside the Institute. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "id": "iQuestFinale:Main",
+          "text": "Finale",
+          "type": "slider",
+          "help": "The Institute's reactor, its front door at CIT, and Mass Fusion. Enemy level, up to five higher.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 90,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Somewhere safe"
+        },
+        {
+          "id": "iWorldNearDistance:Main",
+          "text": "Near is within (m)",
+          "type": "slider",
+          "help": "How close to somewhere people live still counts as near.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 50,
+            "max": 600,
+            "step": 10
+          }
+        },
+        {
+          "id": "iWorldFarDistance:Main",
+          "text": "Far is beyond (m)",
+          "type": "slider",
+          "help": "Past this the odds are at their worst.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 200,
+            "max": 1500,
+            "step": 10
+          }
+        },
+        {
+          "id": "iWorldStartRadius:Main",
+          "text": "Starting corner (m)",
+          "type": "slider",
+          "help": "Everything this close to Sanctuary is Cleared.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 1500,
+            "step": 10
+          }
+        },
+        {
+          "id": "iWorldStopRadius:Main",
+          "text": "Late quest stop reaches (m)",
+          "type": "slider",
+          "help": "With the quest requirements on, nothing this close to Virgil or Greenetech is Cleared.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 800,
+            "step": 10
+          }
+        },
+        {
+          "type": "section",
+          "text": "Odds near somewhere safe"
+        },
+        {
+          "id": "iWorldNearCleared:Main",
+          "text": "Cleared (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Cleared. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldNearRough:Main",
+          "text": "Rough (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Rough. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldNearDangerous:Main",
+          "text": "Dangerous (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Dangerous. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldNearDeadly:Main",
+          "text": "Deadly (%)",
+          "type": "slider",
+          "help": "Chance that a place near somewhere safe is Deadly. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Odds in between"
+        },
+        {
+          "id": "iWorldMidCleared:Main",
+          "text": "Cleared (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Cleared. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldMidRough:Main",
+          "text": "Rough (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Rough. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldMidDangerous:Main",
+          "text": "Dangerous (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Dangerous. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldMidDeadly:Main",
+          "text": "Deadly (%)",
+          "type": "slider",
+          "help": "Chance that a place between near and far is Deadly. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Odds far out"
+        },
+        {
+          "id": "iWorldFarCleared:Main",
+          "text": "Cleared (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Cleared. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldFarRough:Main",
+          "text": "Rough (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Rough. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldFarDangerous:Main",
+          "text": "Dangerous (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Dangerous. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldFarDeadly:Main",
+          "text": "Deadly (%)",
+          "type": "slider",
+          "help": "Chance that a place far out is Deadly. If the four do not add up to 100 they are scaled to it.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "type": "section",
+          "text": "Enemy levels"
+        },
+        {
+          "id": "iWorldClearedMin:Main",
+          "text": "Cleared from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Cleared place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldClearedMax:Main",
+          "text": "Cleared to",
+          "type": "slider",
+          "help": "Highest enemy level in a Cleared place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldRoughMin:Main",
+          "text": "Rough from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Rough place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldRoughMax:Main",
+          "text": "Rough to",
+          "type": "slider",
+          "help": "Highest enemy level in a Rough place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDangerousMin:Main",
+          "text": "Dangerous from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Dangerous place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDangerousMax:Main",
+          "text": "Dangerous to",
+          "type": "slider",
+          "help": "Highest enemy level in a Dangerous place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDeadlyMin:Main",
+          "text": "Deadly from",
+          "type": "slider",
+          "help": "Lowest enemy level in a Deadly place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        },
+        {
+          "id": "iWorldDeadlyMax:Main",
+          "text": "Deadly to",
+          "type": "slider",
+          "help": "Highest enemy level in a Deadly place.",
+          "valueOptions": {
+            "sourceType": "ModSettingInt",
+            "min": 1,
+            "max": 99,
+            "step": 1
+          }
+        }
+      ]
     }
   ]
 }

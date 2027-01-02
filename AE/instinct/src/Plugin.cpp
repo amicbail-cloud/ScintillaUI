@@ -8,6 +8,7 @@
 #include "Select.h"
 #include "Grab.h"
 #include "Menu.h"
+#include "World.h"
 
 namespace Scintilla {
 Ini ReadMainIni(std::istream& input) {
@@ -78,6 +79,7 @@ void Configure() {
     ConfigureDamage(defaults, changes);
     ConfigureSpots(defaults, changes);
     ConfigureEnemyCard(defaults, changes);
+    ConfigureWorld(defaults, changes);
 }
 
 namespace {
@@ -107,6 +109,10 @@ class MenuWatch : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event,
         RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (!event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(Configure);
+        // Zones take their level as a place loads, so the log is told what they took once it has.
+        if (!event.opening && (std::string_view(event.menuName.c_str()) == "LoadingMenu" ||
+                std::string_view(event.menuName.c_str()) == "PauseMenu"))
+            Later(WorldReport);
         // The pause menu over Wasteland's own takes the controls, so ours goes. Its changes are kept.
         if (event.opening && std::string_view(event.menuName.c_str()) == "PauseMenu") Later(CloseMenu);
         // No numbers or circles over a menu: the frame that would take them down does not run while the game is paused.
@@ -167,11 +173,13 @@ void HandleMessage(F4SE::MessagingInterface::Message* message) {
             break;
         case Messaging::kPostLoadGame:
         case Messaging::kNewGame: {
-            const bool success = message->type == Messaging::kNewGame || message->data != nullptr;
-            Later([success] {
+            const bool newGame = message->type == Messaging::kNewGame;
+            const bool success = newGame || message->data != nullptr;
+            Later([success, newGame] {
                 session = success;
                 if (success) TakeCoverLoaded();
                 Configure();
+                if (success) WorldStarted(newGame);
                 CreateView();
             });
             break;
@@ -226,6 +234,7 @@ extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadIn
         F4SE::Init(f4se, false);
         if (const auto* papyrus = F4SE::GetPapyrusInterface()) papyrus->Register(KeepMachine);
         if (!Scintilla::Plugin::RegisterMenuButton()) spdlog::warn("The MCM button could not be set up");
+        Scintilla::Plugin::RegisterWorldSave();
         const auto* messaging = F4SE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(Scintilla::Plugin::HandleMessage)) return false;
         spdlog::info("Wasteland Instinct 0.1.0 for AE 1.11.240");
