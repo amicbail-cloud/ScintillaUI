@@ -1445,6 +1445,8 @@ constexpr const char* kSubtitles = "root.BottomCenterGroup_mc.SubtitleText_mc";
 constexpr const char* kTutorial = "root.HUDNotificationsGroup_mc.TutorialText_mc";
 constexpr const char* kMessages = "root.HUDNotificationsGroup_mc.Messages_mc";
 constexpr const char* kRollover = "root.CenterGroup_mc.RolloverWidget_mc";
+// The game's button pop-ups (such as the level-up "Hold to open Perk chart") sit in their own holder.
+constexpr const char* kPromptHolder = "root.HUDNotificationsGroup_mc.PromptMessageHolder_mc";
 }
 
 namespace {
@@ -1584,6 +1586,25 @@ HudText ReadHudText(bool gamepad) {
             if (!text.empty()) out.messages.push_back(text);
         }
     }
+    if (Var(movie, kPromptHolder, v) && Shown(v)) {
+        std::vector<std::string> parts;
+        Texts(v, parts, 0);
+        std::string all, text;
+        for (const auto& p : parts) {
+            all += '[' + p + ']';
+            if (p.size() <= 2) continue;  // a button picture drawn with a letter, not words
+            if (!text.empty()) text += ' ';
+            text += p;
+        }
+        static std::string lastPrompt;
+        static int loggedPrompts = 0;
+        if (!all.empty() && all != lastPrompt && loggedPrompts < 12) {
+            ++loggedPrompts;
+            lastPrompt = all;
+            spdlog::info("Game pop-up {}", all);
+        }
+        if (!text.empty()) out.messages.push_back(text);
+    }
     const bool lookedAway = LookedAway();
     if (Var(movie, kRollover, v) && Shown(v) && !lookedAway) {
         if (v.GetMember("RolloverName_tf", &f) && Shown(f)) {
@@ -1646,7 +1667,7 @@ void ShrinkVanillaText(bool hide, bool keepSubtitles) {
 #endif
     auto* movie = HudMovie();
     if (!movie) return;
-    for (const char* path : {kSubtitles, kTutorial, kMessages, kRollover}) {
+    for (const char* path : {kSubtitles, kTutorial, kMessages, kRollover, kPromptHolder}) {
         GValue v;
         if (!Var(movie, path, v)) continue;
         const double want = hide && !(keepSubtitles && path == kSubtitles) ? 0.001 : 1.0;
