@@ -238,6 +238,40 @@ class HudTests(unittest.TestCase):
         self.page.clock.fast_forward(1100)
         self.assertEqual(self.page.locator("#stage").get_attribute("data-ctx"), "calm")
 
+    def test_card_numbers_count_once_the_menu_is_shut_and_wake_a_dynamic_card(self):
+        elements = {key: "dynamic" for key in ("health", "stamina", "status", "level")}
+        stats = {"xp": [10, 275], "caps": 28, "ballistic": 8, "energy": 4, "rads": 0, "poison": 0, "speed": 100, "boosted": []}
+        self.send({"settings": {"hudProfile": "diamondback", "elements": elements, "calmDelay": 1}})
+        self.send({"snapshot": True, "hp": 105, "hpMax": 105, "ap": 100, "apMax": 100, "rads": 0, "weight": {"cur": 60, "max": 240}, "stats": stats})
+        figure = self.page.locator(".sc-fig").first
+        away = lambda: self.page.locator("#statCard").evaluate("e => e.classList.contains('away')")
+        self.page.wait_for_function("() => document.getElementById('statCard').classList.contains('away')")
+        self.send({"paused": True})
+        self.send({"stats": {**stats, "ballistic": 12}, "weight": {"cur": 68, "max": 240}})
+        self.page.wait_for_timeout(1600)  # longer than the Dynamic hold: the change must not be missed
+        self.assertEqual(figure.text_content(), "8")
+        self.send({"paused": False})
+        self.assertFalse(away())
+        seen = self.page.evaluate("""() => new Promise(done => { const seen = []; const timer = setInterval(() => {
+            const now = document.querySelector('.sc-fig b').textContent; if (seen[seen.length - 1] !== now) seen.push(now);
+            if (now === '12') { clearInterval(timer); done(seen); } }, 20); })""")
+        self.assertEqual(seen, ["8", "9", "10", "11", "12"])
+        self.assertIn("gain", figure.get_attribute("class"))
+        self.assertIn("loss", self.page.locator(".sc-top span").nth(2).get_attribute("class"))
+        self.page.wait_for_function("() => document.getElementById('statCard').classList.contains('away')", timeout=8000)
+        self.assertNotIn("gain", figure.get_attribute("class"))
+
+    def test_card_health_stays_true_in_play_and_counting_can_be_switched_off(self):
+        self.send({"settings": {"hudProfile": "diamondback"}})
+        self.send({"snapshot": True, "hp": 100, "hpMax": 105, "ap": 100, "apMax": 100, "stats": {"caps": 5}})
+        bar = lambda: self.page.locator(".sc-bars text").first.text_content()
+        self.send({"hp": 40})
+        self.assertEqual(bar(), "40 / 105")
+        self.send({"settings": {"animateNumbers": False}})
+        self.send({"paused": True})
+        self.send({"stats": {"caps": 50}})
+        self.assertEqual(self.page.locator(".sc-top span").nth(1).text_content(), "50")
+
     def test_calm_effect_illness_compass_and_companion_wakes(self):
         self.page.clock.install()
         self.send({"snapshot": True, "combat": False, "settings": {"calmDelay": 0,

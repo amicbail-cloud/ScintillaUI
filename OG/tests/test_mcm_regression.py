@@ -21,8 +21,8 @@ LAYOUT_KEYS = {f"i{p}{k}" for p in "Compass Enemy Banner Notifications Tracker L
 PLUGIN_ONLY = {"bQuickLootFirst", "PerkChoicesKey", *ELEMENTS, *LAYOUT_KEYS, "iAll", "bTrackerOnComplete", "iFxStyle", "iFxWeapons", "iFxBars"}
 CONTROLS = [c for c in ALL_CONTROLS if c["id"].split(":")[0] not in PLUGIN_ONLY]
 BOOLS = dict(zip(
-    "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder iClockFormat".split(),
-    "hideThirdPersonAimCrosshair showLevelBar hideFullVitals locationOnArrival hideHealthyFigure showAdrenaline needStageNames hideSatisfiedNeeds survivalEnemyMarkers mineWarnings mineCompass karmaReadout localReputation challengeTracker legendaryDropMarkers levelUpBanner perkReminder clock24".split()))
+    "bHideThirdPersonAimCrosshair bShowLevelBar bHideFullVitals bLocationOnArrival bHideHealthyFigure bShowAdrenaline bNeedStageNames bHideSatisfiedNeeds bSurvivalEnemyMarkers bMineWarnings bMineCompass bKarmaReadout bLocalReputation bChallengeTracker bLegendaryDropMarkers bLevelUpBanner bPerkReminder bAnimateNumbers iClockFormat".split(),
+    "hideThirdPersonAimCrosshair showLevelBar hideFullVitals locationOnArrival hideHealthyFigure showAdrenaline needStageNames hideSatisfiedNeeds survivalEnemyMarkers mineWarnings mineCompass karmaReadout localReputation challengeTracker legendaryDropMarkers levelUpBanner perkReminder animateNumbers clock24".split()))
 CONTEXTS = dict(zip(
     "iCtxAds iCtxScope iCtxVats iCtxDialogue iCtxWheel iCtxWorkshop iCtxPowerArmor iCtxScene".split(),
     "ads scope vats dialogue wheel workshop powerarmor scene".split()))

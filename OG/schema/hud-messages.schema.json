@@ -478,6 +478,10 @@
         "showLevelBar": {
           "type": "boolean"
         },
+        "animateNumbers": {
+          "type": "boolean",
+          "description": "The stat card counts its numbers to new values (MCM Count changing numbers)."
+        },
         "hideThirdPersonAimCrosshair": {
           "type": "boolean"
         },

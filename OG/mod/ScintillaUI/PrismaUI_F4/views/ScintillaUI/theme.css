@@ -146,6 +146,10 @@
 .sc-fig b{font-size:calc(18px*var(--cs,1));line-height:1;font-weight:500}
 .sc-fig svg{width:calc(20px*var(--cs,1));height:calc(20px*var(--cs,1));filter:drop-shadow(0 0 1px #000)}
 .sc-fig.up{color:#e2c08a}
+.sc-top span.gain,.sc-fig.gain{color:#b7e08c}
+.sc-top span.loss,.sc-fig.loss{color:#ee8f74}
+.sc-bars text.gain{fill:#b7e08c}
+.sc-bars text.loss{fill:#ee8f74}
 .statcard .pop{left:calc(300px*var(--cs,1));top:calc(-28px*var(--cs,1));color:var(--amber)}
 .stage[data-profile="diamondback"] .karma{margin-left:0}
 

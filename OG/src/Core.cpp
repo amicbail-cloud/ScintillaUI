@@ -157,6 +157,7 @@ Json MakeSettings(const Ini& defaults, const Ini& changes) {
         {"bLocalReputation", "localReputation", 1}, {"bChallengeTracker", "challengeTracker", 1},
         {"bLegendaryDropMarkers", "legendaryDropMarkers", 1}, {"bShowWeaponLegendary", "showWeaponLegendary", 1}, {"bLevelUpBanner", "levelUpBanner", 1},
         {"bShowArmorWheel", "showArmorWheel", 1},
+        {"bAnimateNumbers", "animateNumbers", 1},
         {"bPerkReminder", "perkReminder", 1}, {"bShowLevelBar", "showLevelBar", 1},
         {"iClockFormat", "clock24", 0},
         {"bEnemyBar", "showEnemyBar", 1},

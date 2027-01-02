@@ -613,6 +613,15 @@
           }
         },
         {
+          "id": "bAnimateNumbers:Main",
+          "text": "Count changing numbers",
+          "type": "switcher",
+          "help": "Diamondback stat card: when carry weight, caps, XP or a resistance changes, count to the new number, green for better and red for worse. Changes made in a menu play once you close it, and Dynamic parts show themselves for it.",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          }
+        },
+        {
           "id": "bShowArmorWheel:Main",
           "text": "Show armour wheel",
           "type": "switcher",

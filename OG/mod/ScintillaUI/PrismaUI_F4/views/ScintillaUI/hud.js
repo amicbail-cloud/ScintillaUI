@@ -3405,6 +3405,8 @@
 
   function applyModes() {
     applySwitches();
+    noteTallies();
+    tallyLater();
     var modes = S.settings.elements;
     if (!modes) return renderCard();
     stage.classList.add("modes");
@@ -3416,7 +3418,7 @@
       var state = dynamic[key] || (dynamic[key] = {sig: undefined, until: 0, needed: false});
       var done = mode === "completion";
       var sig = JSON.stringify(done ? finishedCount : SIGNATURE[key] ? SIGNATURE[key]() : null);
-      var needed = NEEDED[key] ? !!NEEDED[key]() : false;
+      var needed = (NEEDED[key] ? !!NEEDED[key]() : false) || tallying(key);
       // Waiting for a completion, there is nothing to show until one happens.
       if (done) {
         if (state.done === undefined) state.done = 0;
@@ -3457,6 +3459,119 @@
 
   function cardOn() {
     return S.settings.hudProfile === "diamondback";
+  }
+
+  // ---- The card's numbers count to their new value. A change made in a menu waits until the menu is shut ----
+  var tallies = {}, tallyTimer = 0;
+  var TALLY_WAIT = 700, TALLY_LINGER = 2200;
+
+  // name: [menu choice it belongs to, value now, moves by itself during play]
+  function tallySources() {
+    var st = S.stats || {},
+      load = S.weight.max > 0;
+    var out = {
+      hp: ["health", S.hp, true], hpMax: ["health", S.hpMax],
+      ap: ["stamina", S.ap, true], apMax: ["stamina", S.apMax],
+      caps: ["status", st.caps],
+      weight: ["status", load ? S.weight.cur : undefined], weightMax: ["status", load ? S.weight.max : undefined],
+      xp: ["level", st.xp ? st.xp[0] : undefined]
+    };
+    CARD_FIGURES.forEach(function(f) { out[f[0]] = ["status", st[f[0]]]; });
+    return out;
+  }
+
+  function noteTallies() {
+    if (!cardOn() || S.settings.animateNumbers === false) {
+      tallies = {};
+      return;
+    }
+    var now = Date.now(), src = tallySources(), started = false;
+    Object.keys(src).forEach(function(k) {
+      var v = src[k][1], live = src[k][2], t = tallies[k];
+      if (v === undefined || v === null || !isFinite(+v)) {
+        delete tallies[k];
+        return;
+      }
+      v = Math.round(+v);
+      if (!t) {
+        tallies[k] = {part: src[k][0], shown: v, from: v, to: v, start: 0, dur: 0, queued: false, until: 0, dir: 0, level: S.level};
+        return;
+      }
+      // a menu opened part way through: hold where it is and carry on afterwards
+      if (fxPaused && t.start) {
+        t.start = 0;
+        t.from = t.shown;
+        t.queued = true;
+      }
+      if (v !== t.to) {
+        // health and action points move all the time in play, and must read true there
+        if (live && !fxPaused) {
+          t.shown = t.from = t.to = v;
+          t.start = t.until = 0;
+          t.queued = false;
+          return;
+        }
+        if (k === "xp" && S.level !== t.level) t.shown = 0;
+        t.from = t.shown;
+        t.to = v;
+        t.queued = true;
+        t.until = 0;
+      }
+      t.level = S.level;
+      if (t.queued && !fxPaused) {
+        t.queued = false;
+        if (t.to === t.from) {
+          t.shown = t.to;
+          t.start = 0;
+        } else {
+          // a fifth of a second a step, so a small change can be counted by eye; long runs speed up
+          t.start = t.start && now >= t.start ? now : now + TALLY_WAIT;
+          t.dur = clamp(Math.abs(t.to - t.from) * 200, 500, 1600);
+          t.dir = t.to > t.from ? 1 : -1;
+          started = true;
+        }
+      }
+      if (t.start && !fxPaused) {
+        var done = clamp((now - t.start) / t.dur, 0, 1);
+        t.shown = Math.round(t.from + (t.to - t.from) * done);
+        if (done >= 1) {
+          t.start = 0;
+          t.until = now + TALLY_LINGER;
+        }
+      }
+    });
+    if (started) wake($("vitals"));
+  }
+
+  // While a part has a change to show, its Dynamic setting keeps it on screen.
+  function tallying(part) {
+    var now = Date.now();
+    return Object.keys(tallies).some(function(k) {
+      var t = tallies[k];
+      return t.part === part && (t.queued || t.start || now < t.until);
+    });
+  }
+
+  function tallied(k, real) {
+    return tallies[k] ? tallies[k].shown : real;
+  }
+
+  // green for a change for the better, red for the worse; carrying more is the worse one
+  function tallyTone(k) {
+    var t = tallies[k];
+    if (!t || t.queued || !(t.start || Date.now() < t.until)) return "";
+    return (t.dir > 0) === (k !== "weight") ? "gain" : "loss";
+  }
+
+  function tallyLater() {
+    clearTimeout(tallyTimer);
+    var now = Date.now(), next = Infinity;
+    Object.keys(tallies).forEach(function(k) {
+      var t = tallies[k];
+      if (t.start && !fxPaused) next = Math.min(next, now + 40);
+      else if (now < t.until) next = Math.min(next, t.until + 20);
+    });
+    if (next < Infinity) tallyTimer = setTimeout(applyModes, next - now);
   }
 
   // The outline of a bar from its left end to x, with the left end cut along the diamond.
@@ -3533,10 +3648,11 @@
     var bars = [],
       w = SHAPE.w - SHAPE.from,
       fatigue = S.survival.on ? clamp(S.survival.fatigue, 0, 0.9) : 0;
-    if (part.health) bars.push([{ id: "cardHp", from: SHAPE.from, w: w, v: S.hpMax > 0 ? S.hp / S.hpMax : 0, tone: "hp", lost: clamp(S.rads / 1000, 0, 1), hatch: "rads",
-      text: Math.round(S.hp) + " / " + Math.round(S.hpMax), cls: hasEffect("buffout") ? "up" : S.hp / S.hpMax < 0.25 ? "low" : "" }]);
-    if (part.stamina) bars.push([{ id: "cardAp", from: SHAPE.from, w: w, v: S.apMax > 0 ? S.ap / S.apMax : 0, tone: "ap", lost: fatigue, hatch: "fatigue",
-      text: Math.round(S.ap) + " / " + Math.round(S.apMax), cls: hasEffect("nuka") || hasEffect("jet") ? "up" : "" }]);
+    var hp = tallied("hp", S.hp), hpMax = tallied("hpMax", S.hpMax), ap = tallied("ap", S.ap), apMax = tallied("apMax", S.apMax);
+    if (part.health) bars.push([{ id: "cardHp", from: SHAPE.from, w: w, v: hpMax > 0 ? hp / hpMax : 0, tone: "hp", lost: clamp(S.rads / 1000, 0, 1), hatch: "rads",
+      text: Math.round(hp) + " / " + Math.round(hpMax), cls: tallyTone("hp") || tallyTone("hpMax") || (hasEffect("buffout") ? "up" : S.hp / S.hpMax < 0.25 ? "low" : "") }]);
+    if (part.stamina) bars.push([{ id: "cardAp", from: SHAPE.from, w: w, v: apMax > 0 ? ap / apMax : 0, tone: "ap", lost: fatigue, hatch: "fatigue",
+      text: Math.round(ap) + " / " + Math.round(apMax), cls: tallyTone("ap") || tallyTone("apMax") || (hasEffect("nuka") || hasEffect("jet") ? "up" : "") }]);
     if (part.status && S.survival.on) {
       var needs = CARD_NEEDS.filter(function(k) { return !S.settings.hideSatisfiedNeeds || needStage(k) > 0; });
       var each = needs.length ? (w - 5 * (needs.length - 1)) / needs.length : 0;
@@ -3548,23 +3664,27 @@
     var high = bars.length ? bars.length * (SHAPE.bar + SHAPE.gap) - SHAPE.gap : SHAPE.bar,
       mid = high / 2;
     var over = S.weight.max > 0 && S.weight.cur > S.weight.max;
+    var counting = tallies.xp && tallies.xp.start && st.xp && st.xp[1] > 0;
     var state = {
-      bars: bars, level: S.level, xp: part.level && (st.xp ? st.xp.join(" / ") : Math.round(S.xp * 100) + "%"), line: part.level && Math.round(S.xp * 1000) / 10,
-      caps: part.status && st.caps, weight: part.status && S.weight.show !== "never" && S.weight.max > 0 && Math.round(S.weight.cur) + " / " + Math.round(S.weight.max), over: over,
+      bars: bars, level: S.level, xp: part.level && (st.xp ? tallied("xp", st.xp[0]) + " / " + st.xp[1] : Math.round(S.xp * 100) + "%"),
+      line: part.level && Math.round((counting ? tallied("xp", st.xp[0]) / st.xp[1] : S.xp) * 1000) / 10,
+      caps: part.status && st.caps !== undefined ? tallied("caps", st.caps) : st.caps,
+      weight: part.status && S.weight.show !== "never" && S.weight.max > 0 && Math.round(tallied("weight", S.weight.cur)) + " / " + Math.round(tallied("weightMax", S.weight.max)), over: over,
       time: S.time.set || !IN_GAME ? $("clockTxt").textContent : "", night: $("clock").classList.contains("night"),
-      figures: part.status && CARD_FIGURES.map(function(f) { return [st[f[0]], raised.indexOf(f[0]) >= 0]; })
+      tones: [tallyTone("xp"), tallyTone("caps"), tallyTone("weight") || tallyTone("weightMax")],
+      figures: part.status && CARD_FIGURES.map(function(f) { return [st[f[0]] === undefined ? undefined : tallied(f[0], st[f[0]]), raised.indexOf(f[0]) >= 0, tallyTone(f[0])]; })
     };
     var key = JSON.stringify(state);
     if (key === cardKey) return;
     cardKey = key;
     var px = function(n) { return "calc(" + n + "px*var(--cs,1))"; };
     var figures = (state.figures || []).map(function(f, i) {
-      return f[0] === undefined ? "" : '<span class="sc-fig' + (f[1] ? " up" : "") + '" title="' + CARD_FIGURES[i][1] + '"><b>' + Math.round(f[0]) + '</b><svg viewBox="0 0 24 24" aria-label="' + CARD_FIGURES[i][1] + '">' + CARD_FIGURES[i][2] + "</svg></span>";
+      return f[0] === undefined ? "" : '<span class="sc-fig' + (f[1] ? " up" : "") + (f[2] ? " " + f[2] : "") + '" title="' + CARD_FIGURES[i][1] + '"><b>' + Math.round(f[0]) + '</b><svg viewBox="0 0 24 24" aria-label="' + CARD_FIGURES[i][1] + '">' + CARD_FIGURES[i][2] + "</svg></span>";
     }).join("");
     $("cardBody").innerHTML =
-      '<div class="sc-top"><span>' + (state.xp ? esc(state.xp) : "") + "</span>" +
-      "<span>" + (state.caps === undefined || state.caps === false ? "" : '<svg viewBox="0 0 24 24" aria-label="Caps"><circle cx="12" cy="12" r="9"/><path d="M15 9a4 4 0 100 6"/></svg>' + Math.round(state.caps)) + "</span>" +
-      '<span class="' + (over ? "over" : "") + '">' + (state.weight ? '<svg viewBox="0 0 24 24" aria-label="Carry weight"><path d="M8 9h8l3 12H5zM9 9a3 3 0 116 0"/></svg>' + state.weight : "") + "</span></div>" +
+      '<div class="sc-top"><span class="' + state.tones[0] + '">' + (state.xp ? esc(state.xp) : "") + "</span>" +
+      '<span class="' + state.tones[1] + '">' + (state.caps === undefined || state.caps === false ? "" : '<svg viewBox="0 0 24 24" aria-label="Caps"><circle cx="12" cy="12" r="9"/><path d="M15 9a4 4 0 100 6"/></svg>' + Math.round(state.caps)) + "</span>" +
+      '<span class="' + (over ? "over " : "") + state.tones[2] + '">' + (state.weight ? '<svg viewBox="0 0 24 24" aria-label="Carry weight"><path d="M8 9h8l3 12H5zM9 9a3 3 0 116 0"/></svg>' + state.weight : "") + "</span></div>" +
       '<div class="sc-line' + (state.line === false ? " off" : "") + '" id="cardXp"><i id="cardXpFill" style="width:' + (state.line || 0) + '%"></i></div>' +
       '<svg class="sc-bars" viewBox="0 0 ' + SHAPE.w + " " + high + '" style="width:' + px(SHAPE.w) + ";height:" + px(high) + '">' + cardDefs() +
       bars.map(function(row, i) { return row.map(function(b) { return cardBar(b, i * (SHAPE.bar + SHAPE.gap), mid); }).join(""); }).join("") +
@@ -3699,6 +3819,7 @@
       stage.classList.remove("awaiting");
     }
     if (d.reset) resetTransient();
+    if (d.reset || d.snapshot) tallies = {}; // a loaded game shows its numbers as they are
     if (d.markers) observeCalm("compass", d.markers.map(function(m) {
       return [m.id, m.t, m.label, m.active];
     }));
